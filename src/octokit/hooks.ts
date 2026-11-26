@@ -3,6 +3,7 @@ import { Effect } from 'effect';
 import type { Octokit } from 'octokit';
 import { register } from '../effect/callbacks/index.ts';
 import type { OctokitError } from '../effect/errors/index.ts';
+import { toHookFailure } from '../effect/errors/index.ts';
 import { operation } from '../effect/execution/index.ts';
 
 declare const upstreamHook: Octokit['hook'];
@@ -127,7 +128,7 @@ export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
 								name === 'request' && isRequestOptions(value) ? value.request?.signal : undefined,
 							),
 						options,
-					),
+					).pipe(Effect.mapError(toHookFailure)),
 			),
 		wrapRaw: <E, R>(
 			name: string,

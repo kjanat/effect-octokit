@@ -3,6 +3,7 @@ import { Context, Effect, Fiber, Stream } from 'effect';
 import { Octokit } from 'octokit';
 import { bodyStream } from '../../src/effect/body.ts';
 import { register } from '../../src/effect/callbacks/index.ts';
+import { makeGitHub } from '../../src/index.ts';
 
 class Label extends Context.Service<Label, string>()('test/Label') {}
 
@@ -176,4 +177,28 @@ test('hook invocation is cold, follows the hook chain, and passes an abort signa
 	expect(names).toEqual(['first', 'second']);
 	await Effect.runPromise(Fiber.interrupt(fiber));
 	expect(signal?.aborted).toBe(true);
+});
+
+test.each([404, 429])('delegating wrap continuations retain the original HTTP %i error', async (status) => {
+	const failure = await Effect.runPromise(
+		Effect.gen(function* () {
+			const client = yield* makeGitHub({
+				retry: { enabled: false },
+				throttle: { enabled: false },
+				request: {
+					fetch: async () =>
+						Response.json({ message: 'failure' }, { status, headers: { 'x-github-request-id': 'hook' } }),
+				},
+			});
+			yield* client.hook.wrap('request', (next, options) => next(options));
+			yield* client.hook.wrap('request', (next, options) => next(options).pipe(Effect.withSpan('wrapped')));
+			return yield* client.request('GET /user').pipe(Effect.flip);
+		}).pipe(Effect.scoped),
+	);
+	expect(failure._tag).toBe(status === 429 ? 'RateLimitError' : 'HttpError');
+	if (failure._tag === 'RateLimitError' || failure._tag === 'HttpError') {
+		expect(failure.requestId).toBe('hook');
+		expect(failure.originalCause).toBeInstanceOf(Error);
+		expect(failure.status).toBe(status);
+	}
 });

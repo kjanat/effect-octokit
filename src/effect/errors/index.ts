@@ -55,6 +55,21 @@ const numberHeader = (headers: unknown, name: string): number | undefined => {
 	return Number.isSafeInteger(number) ? number : undefined;
 };
 
+const classified = new WeakSet<object>();
+const isClassified = (cause: unknown): cause is OctokitError =>
+	typeof cause === 'object' && cause !== null && classified.has(cause);
+
+/** Restore SDK request errors for plugins that inspect response, request and retry metadata. */
+export const toHookFailure = (cause: unknown): unknown =>
+	isClassified(cause) &&
+	(cause._tag === 'HttpError' ||
+		cause._tag === 'RateLimitError' ||
+		cause._tag === 'TransportError' ||
+		cause._tag === 'GraphqlError' ||
+		cause._tag === 'UnknownError')
+		? cause.originalCause
+		: cause;
+
 const failure = <T extends OctokitError>(error: T): T => {
 	for (const key of Object.keys(error)) {
 		if (key !== '_tag' && key !== 'status') {
@@ -65,6 +80,7 @@ const failure = <T extends OctokitError>(error: T): T => {
 	Object.defineProperty(error, Symbol.for('nodejs.util.inspect.custom'), {
 		value: () => safeDiagnostic(error),
 	});
+	classified.add(error);
 	return error;
 };
 
@@ -112,6 +128,7 @@ const classify = (cause: unknown): OctokitError => {
 };
 
 export const classifyError = (cause: unknown): OctokitError => {
+	if (isClassified(cause)) return cause;
 	try {
 		return failure(classify(cause));
 	} catch {
