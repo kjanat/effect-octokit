@@ -4,7 +4,7 @@ import { repositoryDocs } from './scripts/repository-docs.ts';
 
 const base = (process.env.DOCS_BASE || '/').replace(/\/?$/, '/');
 export default defineConfig({
-	site: process.env.DOCS_ORIGIN || 'https://kjanat.github.io',
+	site: process.env.DOCS_ORIGIN || 'https://effect-octokit.kjanat.dev',
 	base,
 	integrations: [
 		repositoryDocs(base),
