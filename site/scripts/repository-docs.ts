@@ -2,7 +2,8 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import type { AstroIntegration } from 'astro';
-import { Effect, FileSystem, type PlatformError } from 'effect';
+import type { PlatformError } from 'effect';
+import { Effect, FileSystem } from 'effect';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const output = join(root, 'site/src/content/docs');

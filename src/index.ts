@@ -3,27 +3,25 @@ import type { Octokit } from 'octokit';
 import type { OctokitError } from './effect/errors/index.ts';
 import { operation } from './effect/execution/index.ts';
 import { bindAuth } from './octokit/auth/index.ts';
-import { bindRequest, type Request } from './octokit/client/index.ts';
-import { bindGraphql, type Graphql } from './octokit/graphql/index.ts';
+import type { Request } from './octokit/client/index.ts';
+import { bindRequest } from './octokit/client/index.ts';
+import type { Graphql } from './octokit/graphql/index.ts';
+import { bindGraphql } from './octokit/graphql/index.ts';
 import { bindHook } from './octokit/hooks.ts';
-import { type bindGraphqlPagination, bindPagination } from './octokit/pagination/index.ts';
+import type { bindGraphqlPagination } from './octokit/pagination/index.ts';
+import { bindPagination } from './octokit/pagination/index.ts';
 import { bindLegacy } from './octokit/plugins/profiles.ts';
-import { bindRest, type Rest } from './octokit/rest/index.ts';
+import type { Rest } from './octokit/rest/index.ts';
+import { bindRest } from './octokit/rest/index.ts';
 
 export type { Endpoints } from '@octokit/types';
 export type { PageInfoBackward, PageInfoForward } from 'octokit';
 export { bodyStream } from './effect/body.ts';
-export {
-	classifyError,
-	type OctokitError,
-	type OctokitError as GitHubError,
-	safeDiagnostic,
-} from './effect/errors/index.ts';
+export type { OctokitError, OctokitError as GitHubError } from './effect/errors/index.ts';
+export { classifyError, safeDiagnostic } from './effect/errors/index.ts';
 export { traceRequest } from './effect/tracing/index.ts';
+export type { BoundAppStrategy, BoundOAuthAppStrategy, BoundStrategy } from './octokit/auth/strategies.ts';
 export {
-	type BoundAppStrategy,
-	type BoundOAuthAppStrategy,
-	type BoundStrategy,
 	bindAppStrategy,
 	bindOAuthAppStrategy,
 	bindStrategy,

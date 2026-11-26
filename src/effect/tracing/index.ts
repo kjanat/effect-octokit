@@ -1,5 +1,6 @@
 import type { RequestRequestOptions } from '@octokit/types';
-import { Effect, Exit, type Tracer } from 'effect';
+import type { Tracer } from 'effect';
+import { Effect, Exit } from 'effect';
 import type { Octokit } from 'octokit';
 
 type Family = 'request' | 'rest' | 'graphql';

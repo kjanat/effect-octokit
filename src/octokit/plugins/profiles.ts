@@ -2,8 +2,10 @@ import type { Endpoints, RequestParameters } from '@octokit/types';
 import type { Effect } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.js';
 import type { Request } from '../client/index.js';
-import { bindRestNamespace, type Rest } from '../rest/index.js';
-import { type EnterpriseCatalog, enterpriseProfiles } from './enterprise-catalog.js';
+import type { Rest } from '../rest/index.js';
+import { bindRestNamespace } from '../rest/index.js';
+import type { EnterpriseCatalog } from './enterprise-catalog.js';
+import { enterpriseProfiles } from './enterprise-catalog.js';
 import { fingerprint } from './fingerprint.js';
 
 /** Legacy REST namespaces share their identity with the corresponding `rest` namespace. */

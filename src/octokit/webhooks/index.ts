@@ -7,7 +7,8 @@ import type {
 import * as methods from '@octokit/webhooks-methods';
 import { Effect } from 'effect';
 import { subscribe } from '../../effect/callbacks/index.ts';
-import { type OctokitError, webhookFailure } from '../../effect/errors/index.ts';
+import type { OctokitError } from '../../effect/errors/index.ts';
+import { webhookFailure } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 
 export type { EmitterWebhookEvent, EmitterWebhookEventName };

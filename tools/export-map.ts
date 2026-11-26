@@ -24,8 +24,9 @@ export function exportMapping(inventory: Inventory): string {
 	}
 	for (const [pkg, values] of Object.entries(map)) {
 		for (const [name, description] of Object.entries(values)) {
-			if (!/^(binding|passthrough|gap): \S/.test(description))
+			if (!/^(binding|passthrough|gap): \S/.test(description)) {
 				throw Error(`Invalid export mapping for ${pkg}:${name}`);
+			}
 		}
 	}
 	const lines = [
@@ -39,8 +40,9 @@ export function exportMapping(inventory: Inventory): string {
 		'| --- | --- | --- |',
 	];
 	for (const [pkg, info] of Object.entries(inventory.packages)) {
-		for (const name of info.values)
+		for (const name of info.values) {
 			lines.push(`| \`${pkg}@${info.version}\` | \`${name}\` | ${map[pkg][name]} |`);
+		}
 	}
 	lines.push(
 		'',

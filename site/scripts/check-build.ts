@@ -2,7 +2,8 @@ import { join, resolve } from 'node:path';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunRuntime from '@effect/platform-bun/BunRuntime';
 import { Console, Effect, FileSystem } from 'effect';
-import { type DefaultTreeAdapterTypes, parse } from 'parse5';
+import type { DefaultTreeAdapterTypes } from 'parse5';
+import { parse } from 'parse5';
 
 const dist = resolve(import.meta.dirname, '../dist');
 const base = (process.env.DOCS_BASE || '/').replace(/\/?$/, '/');

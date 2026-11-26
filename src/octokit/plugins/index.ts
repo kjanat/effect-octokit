@@ -1,10 +1,6 @@
-export { type ComposePaginateRest, composePaginateRest } from '../pagination/compose.ts';
+export type { ComposePaginateRest } from '../pagination/compose.ts';
+export { composePaginateRest } from '../pagination/compose.ts';
 export * from './extensions.ts';
 
-export {
-	bindEnterprise,
-	type Enterprise,
-	type EnterpriseMethod,
-	type EnterpriseNamespace,
-	type EnterpriseProfile,
-} from './profiles.js';
+export type { Enterprise, EnterpriseMethod, EnterpriseNamespace, EnterpriseProfile } from './profiles.js';
+export { bindEnterprise } from './profiles.js';

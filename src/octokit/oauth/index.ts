@@ -3,7 +3,8 @@ import type { OAuthApp } from '@octokit/oauth-app';
 import { Effect } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
-import { fromOctokit, type GitHubClient } from '../../index.ts';
+import type { GitHubClient } from '../../index.ts';
+import { fromOctokit } from '../../index.ts';
 
 type AsyncMethod<F> = F extends {
 	(...args: infer A): PromiseLike<infer R>;

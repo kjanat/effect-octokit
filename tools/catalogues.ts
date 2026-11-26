@@ -1,7 +1,8 @@
 import { dirname, join } from 'node:path';
 import { Console, Effect, FileSystem, Stream } from 'effect';
 import { exportMapping } from './export-map.ts';
-import { collectInventory, type Inventory, type MethodSpec } from './inventory.ts';
+import type { Inventory, MethodSpec } from './inventory.ts';
+import { collectInventory } from './inventory.ts';
 import { runCommand, runMain } from './runtime.ts';
 
 const docs = join(import.meta.dirname, '../docs/upstream');

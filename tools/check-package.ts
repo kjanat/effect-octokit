@@ -22,8 +22,9 @@ runMain(
 		const fs = yield* FileSystem.FileSystem;
 		const temporary = yield* fs.makeTempDirectoryScoped({ prefix: 'effect-octokit-consumer-' });
 		const args = process.argv.slice(2);
-		if (args.length > 1)
+		if (args.length > 1) {
 			return yield* Effect.fail(new Error('Usage: bun tools/check-package.ts [artifact.tgz]'));
+		}
 		let tarball = args[0] === undefined ? undefined : resolve(args[0]);
 		if (tarball === undefined) {
 			yield* runCommand('bun', ['pm', 'pack', '--destination', temporary], { cwd: root });
@@ -75,8 +76,9 @@ if (result.status !== 200 || result.data.number !== 42) throw new Error('Unexpec
 `,
 		);
 		yield* runCommand('node', ['root.mjs'], { cwd: temporary });
-		for (const name of Object.keys(packed.dependencies))
+		for (const name of Object.keys(packed.dependencies)) {
 			if (!(name in packed.peerDependencies)) yield* link(name);
+		}
 		yield* link('@types/node');
 		const imports = Object.keys(packed.exports).map((entry, index) => {
 			const name = packed.name + (entry === '.' ? '' : entry.slice(1));

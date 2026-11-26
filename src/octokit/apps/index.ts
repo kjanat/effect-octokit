@@ -1,10 +1,13 @@
 import type { App } from '@octokit/app';
 import { Effect, Stream } from 'effect';
-import { classifyError, type OctokitError } from '../../effect/errors/index.ts';
+import type { OctokitError } from '../../effect/errors/index.ts';
+import { classifyError } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 import { fromIterator } from '../../effect/streams/index.ts';
-import { fromOctokit, type GitHubClient } from '../../index.ts';
-import { fromOAuthApp, type OAuthFacade } from '../oauth/index.ts';
+import type { GitHubClient } from '../../index.ts';
+import { fromOctokit } from '../../index.ts';
+import type { OAuthFacade } from '../oauth/index.ts';
+import { fromOAuthApp } from '../oauth/index.ts';
 import { fromWebhooks } from '../webhooks/index.ts';
 
 type AppLike = Pick<

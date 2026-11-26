@@ -9,7 +9,8 @@ import type {
 } from '@octokit/types';
 import { Effect, Predicate, Stream } from 'effect';
 import type { Octokit } from 'octokit';
-import { type OctokitError, paginationFailure } from '../../effect/errors/index.ts';
+import type { OctokitError } from '../../effect/errors/index.ts';
+import { paginationFailure } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 import { fromIterator } from '../../effect/streams/index.ts';
 import { rawRequest, requestOptions } from '../client/index.ts';

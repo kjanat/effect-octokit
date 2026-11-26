@@ -1,5 +1,6 @@
 import { Effect } from 'effect';
-import { cancelled, classifyError, type OctokitError } from '../errors/index.ts';
+import type { OctokitError } from '../errors/index.ts';
+import { cancelled, classifyError } from '../errors/index.ts';
 
 export const operation = <A>(
 	thunk: (signal: AbortSignal) => PromiseLike<A>,

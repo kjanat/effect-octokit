@@ -1,7 +1,5 @@
-import {
-	type PaginatingEndpoints,
-	composePaginateRest as upstreamComposePaginateRest,
-} from '@octokit/plugin-paginate-rest';
+import type { PaginatingEndpoints } from '@octokit/plugin-paginate-rest';
+import { composePaginateRest as upstreamComposePaginateRest } from '@octokit/plugin-paginate-rest';
 import type {
 	EndpointOptions,
 	OctokitResponse,
@@ -11,19 +9,19 @@ import type {
 import type { Effect, Stream } from 'effect';
 import type { Octokit } from 'octokit';
 import type { OctokitError } from '../../effect/errors/index.ts';
-import {
-	bindPagination,
-	type Client,
-	type Data,
-	type Mapper,
-	type MapperOf,
-	type MethodInput,
-	type MethodParams,
-	type MethodResponse,
-	type Options,
-	type Page,
-	type Route,
+import type {
+	Client,
+	Data,
+	Mapper,
+	MapperOf,
+	MethodInput,
+	MethodParams,
+	MethodResponse,
+	Options,
+	Page,
+	Route,
 } from './index.ts';
+import { bindPagination } from './index.ts';
 
 type ComposeClient = Pick<Octokit, 'request'>;
 export interface ComposePageStreams {

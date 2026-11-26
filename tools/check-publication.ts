@@ -1,4 +1,5 @@
 // Exercise npm's directory publish path against a private loopback registry.
+
 import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
@@ -31,15 +32,17 @@ runMain(
 						if (
 							decodeURIComponent(new URL(request.url).pathname) !== `/${pkg.name}` ||
 							request.method !== 'PUT'
-						)
+						) {
 							return Response.json({ error: 'not found' }, { status: 404 });
+						}
 						const body = (await request.json()) as {
 							versions: Record<string, { name: string }>;
 							_attachments: Record<string, { data: string }>;
 						};
 						const attachments = Object.values(body._attachments);
-						if (body.versions[pkg.version]?.name !== pkg.name || attachments.length !== 1)
+						if (body.versions[pkg.version]?.name !== pkg.name || attachments.length !== 1) {
 							return Response.json({ error: 'unexpected package' }, { status: 400 });
+						}
 						received = digest(Buffer.from(attachments[0].data, 'base64'));
 						return Response.json({ ok: true }, { status: 201 });
 					},
@@ -69,8 +72,9 @@ runMain(
 			],
 			{ cwd },
 		);
-		if (received !== expected)
+		if (received !== expected) {
 			return yield* Effect.fail(new Error('Registry upload differs from verified release tarball'));
+		}
 		yield* Console.log(`Loopback registry received ${pkg.name}@${pkg.version} with matching SHA-512`);
 	}),
 );

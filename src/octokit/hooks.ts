@@ -1,4 +1,5 @@
-import { Effect, type Scope } from 'effect';
+import type { Scope } from 'effect';
+import { Effect } from 'effect';
 import type { Octokit } from 'octokit';
 import { register } from '../effect/callbacks/index.ts';
 import type { OctokitError } from '../effect/errors/index.ts';
