@@ -1,0 +1,58 @@
+{
+	"name": "@kjanat/effect-octokit",
+	"version": "0.0.0",
+	"private": true,
+	"description": "An Effect-native adapter for Octokit with typed GitHub requests, cancellation, and streaming pagination.",
+	"keywords": [
+		"effect",
+		"octokit",
+		"github",
+		"typescript"
+	],
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/kjanat/effect-octokit.git"
+	},
+	"funding": "https://github.com/sponsors/kjanat",
+	"license": "Unlicense",
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.mts",
+			"import": "./dist/index.mjs"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"workspaces": [
+		"site"
+	],
+	"scripts": {
+		"build": "tsdown",
+		"typecheck": "tsc --noEmit",
+		"lint": "biome lint .",
+		"fmt": "kfmt",
+		"fmt:check": "kprint check",
+		"docs:dev": "bun run --cwd site dev",
+		"docs:build": "bun run --cwd site build",
+		"docs:preview": "bun run --cwd site preview",
+		"research:check": "bun run --cwd tools check",
+		"research:update": "bun run --cwd tools update"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.9",
+		"@kjanat/fmt": "0.65.0",
+		"@kprint/kprint": "0.65.0",
+		"@types/node": "^24.19.4",
+		"tsdown": "^0.23.7",
+		"typescript": "^7.0.2"
+	},
+	"peerDependencies": {
+		"effect": "^4.1.5",
+		"octokit": "^5.0.5"
+	},
+	"packageManager": "bun@1.4.5"
+}

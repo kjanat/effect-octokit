@@ -1,0 +1,12 @@
+@import "@fontsource-variable/bricolage-grotesque";
+:root {
+	--sl-font-system: "Bricolage Grotesque Variable", system-ui, sans-serif;
+	--sl-color-accent-low: #073a3c;
+	--sl-color-accent: #39c4ae;
+	--sl-color-accent-high: #86f8dd;
+}
+:root[data-theme="light"] {
+	--sl-color-accent-low: #d4faef;
+	--sl-color-accent: #08786b;
+	--sl-color-accent-high: #075048;
+}

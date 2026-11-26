@@ -111,3 +111,7 @@ dist
 
 # TernJS port file
 .tern-port
+
+# Astro caches, generated documentation pages, and local build output
+.astro/
+site/src/content/docs/

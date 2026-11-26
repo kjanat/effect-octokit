@@ -1,5 +1,9 @@
 # effect-octokit
 
+[![Animated intro for effect-octokit](site/public/brand/intro.gif)](site/public/brand/intro.mp4)
+
+[Documentation](https://effect-octokit-docs.apt-hake-0569.chatgpt.site) · [Watch the MP4](site/public/brand/intro.mp4) · [Public API contract](docs/public-api.md)
+
 An Effect-native adapter for Octokit with typed GitHub requests, cancellation, and streaming pagination.
 
 **Adapter status:** Design and API contracts. The executable [research tools](tools/README.md) reproduce the catalogue and probes. The library itself has no implementation.
@@ -28,3 +32,16 @@ const program = title.pipe(Effect.provide(GitHub.layer(installationOctokit)))
 | [Acceptance criteria](test/README.md) | How is parity with Octokit measured? |
 
 Both source trees belong to one package. A change to an Octokit binding can affect how a caller observes interruption or failure, so the bindings and Effect behavior share a release. The upstream inventory lives in the development docs.
+
+## Development
+
+Install the tool versions in [mise.toml](mise.toml), then run from the repository root:
+
+```sh
+mise install
+mise exec -- bun install --frozen-lockfile
+mise exec -- bun install --cwd tools --frozen-lockfile
+mise exec -- bun run docs:dev
+```
+
+The root package builds ESM and declarations with `bun run build`. Its entry point is empty while the API is at the contract stage. `bun run fmt` uses @kjanat/fmt, `bun run lint` uses Biome, and `bun run research:check` verifies the locked research profile. The [site guide](site/README.md) covers production builds and hosting.
