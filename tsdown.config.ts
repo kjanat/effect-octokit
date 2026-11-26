@@ -3,7 +3,9 @@ import { defineConfig } from 'tsdown';
 export default defineConfig({
 	entry: {
 		index: 'src/index.ts',
-		auth: 'src/octokit/auth/strategies.ts',
+		auth: 'src/octokit/auth/index-public.ts',
+		actions: 'src/octokit/actions.ts',
+		types: 'src/octokit/types.ts',
 		app: 'src/octokit/apps/index.ts',
 		oauth: 'src/octokit/oauth/index.ts',
 		webhooks: 'src/octokit/webhooks/index.ts',

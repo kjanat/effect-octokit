@@ -1,6 +1,9 @@
-import { Context, Effect, Layer } from 'effect';
-import type { Octokit } from 'octokit';
+import { Config, Context, Effect, Layer, Redacted } from 'effect';
+import { Octokit } from 'octokit';
+import type { Secret } from './effect/credentials.ts';
+import { secretValue } from './effect/credentials.ts';
 import type { OctokitError } from './effect/errors/index.ts';
+import { classifyError } from './effect/errors/index.ts';
 import { operation } from './effect/execution/index.ts';
 import { bindAuth } from './octokit/auth/index.ts';
 import type { Request } from './octokit/client/index.ts';
@@ -83,7 +86,33 @@ const StandardService: Context.ServiceClass<
 	typeof serviceId,
 	GitHubClient<Octokit>
 > = Context.Service<GitHub, GitHubClient<Octokit>>()(serviceId);
-export class GitHub extends StandardService {}
+export type GitHubOptions = ConstructorParameters<typeof Octokit>[0];
+export function makeGitHub(
+	options?: GitHubOptions,
+): Effect.Effect<GitHubClient<Octokit>, import('./effect/errors/index.ts').OctokitError> {
+	return Effect.try({ try: () => fromOctokit(new Octokit(options)), catch: classifyError });
+}
+
+export class GitHub extends StandardService {
+	static layer(options?: GitHubOptions) {
+		return Layer.effect(GitHub, makeGitHub(options));
+	}
+	static layerToken(token: Secret, options?: GitHubOptions) {
+		return Layer.effect(
+			GitHub,
+			Effect.suspend(() => makeGitHub({ ...options, auth: secretValue(token) })),
+		);
+	}
+	static layerConfig(token = Config.Redacted('GITHUB_TOKEN'), options?: GitHubOptions) {
+		return Layer.effect(
+			GitHub,
+			Effect.flatMap(token, (value) => makeGitHub({ ...options, auth: Redacted.value(value) })),
+		);
+	}
+}
+export type { Secret } from './effect/credentials.ts';
+export type { PullRequestChecksOptions } from './octokit/checks.ts';
+export { waitForPullRequestChecks } from './octokit/checks.ts';
 
 export const layerFromOctokit = (client: Octokit) => Layer.succeed(GitHub, fromOctokit(client));
 

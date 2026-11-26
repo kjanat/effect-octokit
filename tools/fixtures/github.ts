@@ -14,7 +14,9 @@ globalThis.fetch = new Proxy(globalThis.fetch, {
 			const items = Array.from({ length: 5 }, (_, i) => ({ title: `page-${page}-item-${i + 1}` }));
 			url.searchParams.set('page', String(page + 1));
 			headers.set('link', `<${url.href}>; rel="next"`);
-			return Promise.resolve(Response.json(items, { headers }));
+			return Promise.resolve(
+				Object.defineProperty(Response.json(items, { headers }), 'url', { value: String(input) }),
+			);
 		}
 		assert.equal(url.pathname, '/repos/octokit/octokit.js');
 		const status = Number(process.env.EXAMPLE_STATUS);

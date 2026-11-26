@@ -1,17 +1,12 @@
 import { Console, Effect, Stream } from 'effect';
-import { Octokit } from 'octokit';
-import { fromOctokit } from '../src/index.ts';
+import type { GitHubOptions } from '../src/index.ts';
+import { makeGitHub } from '../src/index.ts';
 import { runMain } from './runtime.ts';
 
-export function openPulls(
-	owner: string,
-	repo: string,
-	limit: number,
-	options: ConstructorParameters<typeof Octokit>[0] = {},
-) {
+export function openPulls(owner: string, repo: string, limit: number, options: GitHubOptions = {}) {
 	return Stream.unwrap(
-		Effect.sync(() => {
-			const client = fromOctokit(new Octokit(options));
+		Effect.gen(function* () {
+			const client = yield* makeGitHub(options);
 			return client
 				.items('GET /repos/{owner}/{repo}/pulls', {
 					owner,

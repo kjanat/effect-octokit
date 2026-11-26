@@ -32,7 +32,7 @@ In the package settings on npm, add the GitHub Actions trusted publisher for own
 ```sh
 bun install --frozen-lockfile
 bun run build
-bash tools/pack-release.sh /tmp/effect-octokit.tgz
+bun tools/pack-release.ts /tmp/effect-octokit.tgz
 bun tools/check-package.ts /tmp/effect-octokit.tgz
 bun tools/check-publication.ts /tmp/effect-octokit.tgz
 ```

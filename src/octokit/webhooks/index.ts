@@ -7,8 +7,10 @@ import type {
 import * as methods from '@octokit/webhooks-methods';
 import { Effect } from 'effect';
 import { subscribe } from '../../effect/callbacks/index.ts';
+import type { Secret } from '../../effect/credentials.ts';
+import { secretValue } from '../../effect/credentials.ts';
 import type { OctokitError } from '../../effect/errors/index.ts';
-import { webhookFailure } from '../../effect/errors/index.ts';
+import { classifyError, webhookFailure } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 
 export type { EmitterWebhookEvent, EmitterWebhookEventName };
@@ -98,3 +100,13 @@ export const fromEventHandler = <T>(
 			),
 	};
 };
+
+export type WebhookOptions<T = unknown> = Omit<ConstructorParameters<typeof Webhooks<T>>[0], 'secret'> & {
+	secret: Secret;
+};
+export function makeWebhooks<T = unknown>(options: WebhookOptions<T>) {
+	return Effect.try({
+		try: () => fromWebhooks(new Webhooks<T>({ ...options, secret: secretValue(options.secret) })),
+		catch: classifyError,
+	});
+}

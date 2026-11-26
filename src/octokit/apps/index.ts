@@ -1,10 +1,16 @@
 import type { App } from '@octokit/app';
+import { App as SDKApp } from '@octokit/app';
+import type { EmitterWebhookEvent, EmitterWebhookEventName } from '@octokit/webhooks/types';
+import type { Scope } from 'effect';
 import { Effect, Stream } from 'effect';
+import { Octokit } from 'octokit';
+import type { Secret } from '../../effect/credentials.ts';
+import { secretValue } from '../../effect/credentials.ts';
 import type { OctokitError } from '../../effect/errors/index.ts';
 import { classifyError } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 import { fromIterator } from '../../effect/streams/index.ts';
-import type { GitHubClient } from '../../index.ts';
+import type { GitHubClient, GitHubOptions } from '../../index.ts';
 import { fromOctokit } from '../../index.ts';
 import type { OAuthFacade } from '../oauth/index.ts';
 import { fromOAuthApp } from '../oauth/index.ts';
@@ -33,8 +39,15 @@ type RepositoryRow<T extends AppLike> = WrappedRow<Row<T['eachRepository']['iter
 // biome-ignore lint/suspicious/noConfusingVoidType: upstream accepts synchronous listeners with no return value.
 type Callback<A, E = never, R = never> = (row: A) => Effect.Effect<unknown, E, R> | Promise<unknown> | void;
 export type AppFacade<T extends AppLike> = {
+	readonly raw: T;
 	octokit: GitHubClient<T['octokit']>;
 	log: T['log'];
+	onWebhook<N extends EmitterWebhookEventName, E, R>(
+		names: N | N[],
+		handler: (
+			event: EmitterWebhookEvent<N> & { octokit: GitHubClient<T['octokit']> },
+		) => Effect.Effect<unknown, E, R>,
+	): Effect.Effect<void, never, R | Scope.Scope>;
 	readonly oauth: OAuthFacade<T['oauth']>;
 	readonly webhooks: ReturnType<
 		typeof fromWebhooks<T['webhooks'] extends import('@octokit/webhooks').Webhooks<infer U> ? U : never>
@@ -93,8 +106,18 @@ export const fromApp = <T extends AppLike>(app: T): AppFacade<T> => {
 			: Stream.runForEach(eachRepositoryIterator(args[0]), (row) => invoke(args[1], row));
 	}
 	return {
+		raw: app,
 		octokit: fromOctokit(app.octokit),
 		log: app.log,
+		onWebhook: <N extends EmitterWebhookEventName, E, R>(
+			names: N | N[],
+			handler: (
+				event: EmitterWebhookEvent<N> & { octokit: GitHubClient<T['octokit']> },
+			) => Effect.Effect<unknown, E, R>,
+		) =>
+			fromWebhooks(app.webhooks).on(names, (event) =>
+				handler({ ...event, octokit: fromOctokit(event.octokit as T['octokit']) }),
+			),
 		get oauth() {
 			return fromOAuthApp(app.oauth);
 		},
@@ -115,3 +138,30 @@ export const fromApp = <T extends AppLike>(app: T): AppFacade<T> => {
 };
 
 export { App } from 'octokit';
+
+export interface AppOptions {
+	appId: string | number;
+	privateKey: Secret;
+	webhooks?: { secret: Secret };
+	oauth?: { clientId: string; clientSecret: Secret; allowSignup?: boolean };
+	clientOptions?: GitHubOptions;
+	log?: ConstructorParameters<typeof SDKApp>[0]['log'];
+}
+
+export const makeApp = (
+	options: AppOptions,
+): Effect.Effect<AppFacade<SDKApp<{ Octokit: typeof Octokit }>>, OctokitError> =>
+	Effect.try({
+		try: () =>
+			fromApp(
+				new SDKApp({
+					appId: options.appId,
+					privateKey: secretValue(options.privateKey),
+					Octokit: options.clientOptions ? Octokit.defaults(options.clientOptions) : Octokit,
+					log: options.log,
+					webhooks: options.webhooks && { secret: secretValue(options.webhooks.secret) },
+					oauth: options.oauth && { ...options.oauth, clientSecret: secretValue(options.oauth.clientSecret) },
+				}),
+			),
+		catch: classifyError,
+	});

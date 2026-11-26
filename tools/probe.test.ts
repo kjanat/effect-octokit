@@ -17,7 +17,7 @@ for (const name of ['umbrella', 'standalone']) {
 
 		const options = {
 			retry: { enabled: false },
-			throttle: { enabled: false },
+			throttle: { enabled: false as const },
 			request: {
 				fetch: async (url: string, init: RequestInit) => {
 					seen.push(init.signal);
@@ -126,7 +126,7 @@ test('interrupting the pull report aborts its in-flight page', { timeout: 5000 }
 	const entered = Promise.withResolvers<AbortSignal>();
 	const pulls = openPulls('o', 'r', 10, {
 		retry: { enabled: false },
-		throttle: { enabled: false },
+		throttle: { enabled: false as const },
 		request: {
 			fetch: (_url: string, { signal }: RequestInit) => {
 				assert.ok(signal);

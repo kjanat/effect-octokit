@@ -1,19 +1,19 @@
 # Adapter API
 
-The package wraps an existing Octokit client with `fromOctokit`. Use `GitHub`, `layerFromOctokit`, `layerFromConstructor`, or `layerFor` to provide a client through Effect services. `GitHubClient<C>` retains the supplied client's capabilities, and `GitHubError` describes adapter failures. Start with [Make a GitHub request](start.md).
+Use `GitHub.layer()`, `GitHub.layerToken(token)` or `GitHub.layerConfig()` to provide the built-in client. [Apps, authentication and PR checks](native-workflows.md) shows the Effect entry points. `fromOctokit` accepts an existing client. Use `GitHub`, `layerFromOctokit`, `layerFromConstructor`, or `layerFor` to provide a client through Effect services. `GitHubClient<C>` retains the supplied client's capabilities, and `GitHubError` describes adapter failures. Start with [Make a GitHub request](start.md).
 
 Use these package entry points to select the integration you need:
 
-| Import                                                      | Main helpers                                                                        |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `@kjanat/effect-octokit`                                    | `fromOctokit`, `GitHub`, layers, `bindStrategy`, `createStrategy`, `safeDiagnostic` |
-| `@kjanat/effect-octokit/auth`                               | `bindStrategy`, `createStrategy`                                                    |
-| `@kjanat/effect-octokit/standalone`                         | `request`, `graphql`, `withCustomRequest`, `endpoint`, `GraphqlResponseError`       |
-| `@kjanat/effect-octokit/app`                                | `fromApp`                                                                           |
-| `@kjanat/effect-octokit/oauth`                              | `fromOAuthApp`                                                                      |
-| `@kjanat/effect-octokit/webhooks`                           | `fromWebhooks`, `fromEventHandler`, signing and verification helpers                |
-| `@kjanat/effect-octokit/plugins`                            | `extend`, `bindEnterprise`, text-file helpers                                       |
-| `@kjanat/effect-octokit/middleware/node`, `/web`, `/lambda` | Host-specific middleware and invocation helpers                                     |
+| Import                                                      | Main helpers                                                                         |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `@kjanat/effect-octokit`                                    | `fromOctokit`, `GitHub`, layers, `bindStrategy`, `createStrategy`, `safeDiagnostic`  |
+| `@kjanat/effect-octokit/auth`                               | `bindStrategy`, `createStrategy`                                                     |
+| `@kjanat/effect-octokit/standalone`                         | `request`, `graphql`, `withCustomRequest`, `endpoint`, `GraphqlResponseError`        |
+| `@kjanat/effect-octokit/app`                                | `makeApp`, `fromApp`                                                                 |
+| `@kjanat/effect-octokit/oauth`                              | `makeOAuthApp`, `fromOAuthApp`                                                       |
+| `@kjanat/effect-octokit/webhooks`                           | `makeWebhooks`, `fromWebhooks`, `fromEventHandler`, signing and verification helpers |
+| `@kjanat/effect-octokit/plugins`                            | `extend`, `bindEnterprise`, text-file helpers                                        |
+| `@kjanat/effect-octokit/middleware/node`, `/web`, `/lambda` | Host-specific middleware and invocation helpers                                      |
 
 The snippets below illustrate composition; supply the imports and application values in your own program.
 
@@ -21,7 +21,7 @@ The plugins entry point also exports `composePaginateRest(client, routeOrMethod,
 
 For standalone SDK functions, import `request`, `graphql`, or `withCustomRequest` from `@kjanat/effect-octokit/standalone`. They return Effects while retaining the corresponding upstream request or GraphQL call forms; `endpoint` remains a synchronous upstream helper.
 
-For an installed Enterprise plugin, `bindEnterprise(rawClient, 'enterpriseServer316')` binds the named profile with its generated method keys. Profile validation checks method names and route metadata in each namespace. Route types use matching upstream declarations where available; unmatched routes return `unknown`. The SDK plugin itself is installed on the raw client first.
+For an installed Enterprise plugin, `bindEnterprise(rawClient, 'enterpriseServer316')` binds the named profile with its generated method keys. Profile validation checks method names and route metadata in each namespace. Route types use matching upstream declarations where available; unmatched routes return `unknown`. `makeEnterprise(profile, options)` creates a client with the matching plugin.
 
 Use `traceRequest(rawClient, 'rest', (request) => github.rest.repos.get({ owner, repo, request }))` to opt a request into tracing. It records an operation span and per-fetch attempt spans without URLs, headers, bodies or error messages. The provided request options must reach the SDK operation for its attempts to be observed. See [request tracing](../src/effect/tracing/README.md) for the other families and custom fetch behavior.
 
@@ -41,7 +41,7 @@ Calls keep their Octokit member paths. A request returns a lazy `Effect`, each p
 | `webhooks.on(name, handler)`, hook registrations                                  | Scoped registration where the upstream contract supports release | Bridge the handler's Effect environment and preserve the SDK callback contract.                                       |
 | `client.use((raw, signal) => ...)`                                                | Effect of the callback's result                                  | Pass the concrete plugin-extended client. Cancellation of its work depends on what the callback does with the signal. |
 
-### Installation-scoped read
+### Stream open pull requests
 
 ```ts
 const openPulls = Effect.gen(function* () {
@@ -67,6 +67,6 @@ const github = fromOctokit(myPluginClient);
 const result = github.use((raw, signal) => raw.myPlugin.lookup({ id, request: { signal } }));
 ```
 
-The callback operates on the actual supplied instance. For a plugin that returns an async iterable or unregister function, supply a typed Stream or scoped adapter with the matching lifetime. For a synchronous getter that reads the clock, creates a nonce or mutates state, offer deferred execution explicitly. Raw log methods stay callable at the SDK boundary; diagnostics emitted by the adapter belongs in an Effect and uses the application's redaction policy.
+The callback operates on the actual supplied instance. For a plugin that returns an async iterable or unregister function, supply a typed Stream or scoped adapter with the matching lifetime. For a synchronous getter that reads the clock, creates a nonce or mutates state, offer deferred execution explicitly. Raw log methods stay callable at the SDK boundary; diagnostics emitted by the adapter belong in an Effect and use the application's redaction policy.
 
 [Source layout](../src/README.md) · [Compatibility tests](../test/README.md)

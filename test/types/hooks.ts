@@ -12,7 +12,7 @@ hooks.after('request', (response) => Effect.sync(() => response.status));
 hooks.error('request', (error) => Effect.fail(error));
 // @ts-expect-error Request error recovery must return an Octokit response.
 hooks.error('request', () => Effect.succeed('not a response'));
-hooks.wrap('request', (request, options) => Effect.promise(() => Promise.resolve(request(options))));
+hooks.wrap('request', (request, options) => request(options));
 const result: Effect.Effect<unknown, OctokitError> = hooks('custom', (_options, signal) => {
 	signal.throwIfAborted();
 	return 42;

@@ -44,10 +44,20 @@ export type Hooks = {
 	): Effect.Effect<void, never, R | Scope.Scope>;
 	wrap<N extends string, E, R>(
 		name: N,
+		handler: (
+			next: (options: Options<N>) => Effect.Effect<Result<N>, OctokitError>,
+			options: Options<N>,
+		) => Effect.Effect<Result<N>, E, R>,
+	): Effect.Effect<void, never, R | Scope.Scope>;
+	wrapRaw<N extends string, E, R>(
+		name: N,
 		handler: (method: Method<N>, options: Options<N>) => Effect.Effect<Result<N>, E, R>,
 	): Effect.Effect<void, never, R | Scope.Scope>;
 	remove: Octokit['hook']['remove'];
 };
+
+const isRequestOptions = (value: unknown): value is Options<'request'> =>
+	typeof value === 'object' && value !== null && 'url' in value;
 
 /** Bind scoped Effect handlers to an Octokit hook collection. */
 export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
@@ -93,6 +103,33 @@ export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
 				return () => hook.remove(name, callback);
 			}, handler),
 		wrap: <E, R>(
+			name: string,
+			handler: (
+				next: (options: unknown) => Effect.Effect<unknown, OctokitError>,
+				options: unknown,
+			) => Effect.Effect<unknown, E, R>,
+		) =>
+			register(
+				(callback: (method: (options: unknown) => unknown, options: unknown) => Promise<unknown>) => {
+					hook.wrap(name, callback);
+					return () => hook.remove(name, callback);
+				},
+				(method, options) =>
+					handler(
+						(value) =>
+							operation(
+								async (signal) => {
+									if (name !== 'request' || !isRequestOptions(value)) return method(value);
+									const original = value.request?.signal;
+									const combined = original ? AbortSignal.any([original, signal]) : signal;
+									return method({ ...value, request: { ...value.request, signal: combined } });
+								},
+								name === 'request' && isRequestOptions(value) ? value.request?.signal : undefined,
+							),
+						options,
+					),
+			),
+		wrapRaw: <E, R>(
 			name: string,
 			handler: (method: (options: unknown) => unknown, options: unknown) => Effect.Effect<unknown, E, R>,
 		) =>

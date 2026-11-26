@@ -6,7 +6,7 @@ An Effect adapter for Octokit, with an endpoint reference and compatibility expe
 
 [Make a GitHub request with Octokit and Effect](https://effect-octokit.kjanat.dev/guide/start/) · [Find an endpoint](docs/upstream/rest/README.md) · [Watch the intro](site/public/brand/intro.mp4)
 
-The [adapter](docs/public-api.md) wraps an existing Octokit client. Octokit handles route expansion, authentication and plugin hooks. The [Effect modules](src/effect/README.md) define when work starts, how interruption reaches fetch, and how a stream releases its iterator. The [compatibility report](docs/compatibility.md) records the locked baseline and verification boundaries.
+The [adapter](docs/public-api.md) creates the client with `GitHub.layer()`, `GitHub.layerToken(token)` or `GitHub.layerConfig()`. Application code imports from `effect` and `@kjanat/effect-octokit`, including its [App, OAuth and webhook modules](docs/native-workflows.md). Octokit handles route expansion, authentication and plugin hooks. The [Effect modules](src/effect/README.md) define when work starts, how interruption reaches fetch, and how a stream releases its iterator. The [compatibility report](docs/compatibility.md) records the locked baseline and verification boundaries.
 
 ## Development
 
