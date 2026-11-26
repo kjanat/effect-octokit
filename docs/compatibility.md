@@ -11,7 +11,7 @@ The research workspace also locks Core `7.0.8`, REST `22.0.1`, Actions `8.0.4`, 
 
 The Bun `1.4.5` runtime fixtures use synthetic responses. Seven [profile tests](../test/profiles/plugins.test.ts) exercise custom extensions, the text-file plugin, Enterprise plugin presence and a GHES 3.16 endpoint, legacy REST and Actions clients, and the umbrella retry helper. The [transport probes](upstream/observations.md) cover specific upstream iterator and cancellation behavior.
 
-The [packed consumer check](../tools/check-package.ts) loads all nine entry points under Node 26.13.1. TypeScript 7.0.2 checks their declarations with NodeNext resolution, `skipLibCheck: false` and `@types/node` selected. The consumer also runs a REST request with a recording fetch.
+The [packed consumer check](../tools/check-package.ts) loads the nine JavaScript entry points and the package manifest under Node 26.13.1. TypeScript 7.0.2 checks their declarations with NodeNext resolution, `skipLibCheck: false` and `@types/node` selected. The consumer also runs a REST request with a recording fetch.
 
 Chromium 157.0.8103.78, Deno 2.9.8, a Deno Web Worker and Node 26.13.1 ran a browser-targeted bundle of the core request and Web OAuth middleware with synthetic responses. The middleware returned the expected redirect and delegated unmatched routes. The Lambda tests exercise the API Gateway v2 handler locally. Live AWS Lambda and GitHub Enterprise deployments remain unverified.
 

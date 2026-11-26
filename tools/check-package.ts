@@ -52,12 +52,14 @@ if (result.status !== 200 || result.data.number !== 42) throw new Error('Unexpec
 	run('node', ['root.mjs'], temporary);
 	for (const name of Object.keys(packed.dependencies)) if (!(name in packed.peerDependencies)) link(name);
 	link('@types/node');
-	const imports = Object.keys(packed.exports).map(
-		(entry) => manifest.name + (entry === '.' ? '' : entry.slice(1)),
-	);
+	const imports = Object.keys(packed.exports).map((entry, index) => {
+		const name = manifest.name + (entry === '.' ? '' : entry.slice(1));
+		const attributes = entry.endsWith('.json') ? " with { type: 'json' }" : '';
+		return `import * as entry${index} from '${name}'${attributes};`;
+	});
 	writeFileSync(
 		join(temporary, 'consumer.ts'),
-		`${imports.map((name, index) => `import * as entry${index} from '${name}';`).join('\n')}
+		`${imports.join('\n')}
 import { Effect } from 'effect';
 import { Octokit } from 'octokit';
 import { fromOctokit } from '${manifest.name}';
@@ -81,7 +83,7 @@ void [result, ${imports.map((_, index) => `entry${index}`).join(', ')}];
 		}),
 	);
 	run('node', [join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json'], temporary);
-	writeFileSync(join(temporary, 'imports.mjs'), imports.map((name) => `await import('${name}');`).join('\n'));
+	writeFileSync(join(temporary, 'imports.mjs'), imports.join('\n'));
 	run('node', ['imports.mjs'], temporary);
 	console.log(`Packed consumer verified ${imports.length} exports and root request`);
 } finally {
