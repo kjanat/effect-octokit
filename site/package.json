@@ -11,6 +11,7 @@
 		"@astrojs/markdown-remark": "catalog:",
 		"@astrojs/starlight": "catalog:",
 		"@fontsource-variable/bricolage-grotesque": "catalog:",
+		"@vercel/analytics": "^2.0.1",
 		"astro": "catalog:"
 	},
 	"devDependencies": {
