@@ -6,13 +6,7 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"includes": [
-			"**",
-			"!!**/node_modules",
-			"!!**/dist",
-			"!!**/.astro",
-			"!!site/src/content/docs"
-		]
+		"includes": ["**", "!!**/node_modules", "!!**/dist", "!!**/.astro", "!!site/src/content/docs"]
 	},
 	"formatter": {
 		"enabled": false
@@ -25,9 +19,7 @@
 	},
 	"overrides": [
 		{
-			"includes": [
-				"**/*.astro"
-			],
+			"includes": ["**/*.astro"],
 			"linter": {
 				"rules": {
 					"correctness": {

@@ -1,6 +1,6 @@
 # rest.codeScanning
 
-Method names below are relative to `github.rest.codeScanning`. The binding invokes the original method, including any listed defaults or decorations.
+Octokit exposes these methods on `octokit.rest.codeScanning`. The last column lists defaults and decorations applied by the SDK.
 
 [Catalogue and sources](README.md)
 

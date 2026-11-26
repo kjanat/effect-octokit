@@ -1,6 +1,6 @@
 # Behavioral parity and lifetime checks
 
-Compare effective fetch parameters and returned envelopes with a real Octokit client. Use a deterministic fake transport for platform requests, a controlled clock where the library owns scheduling, and a barrier at transport entry for race tests.
+Compare effective fetch parameters and returned envelopes with a real Octokit client. Use a deterministic fake transport for platform requests, a controlled clock for delays scheduled by the adapter, and a barrier at transport entry for race tests.
 
 | Case | Observable evidence |
 | --- | --- |

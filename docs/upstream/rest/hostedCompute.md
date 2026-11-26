@@ -1,6 +1,6 @@
 # rest.hostedCompute
 
-Method names below are relative to `github.rest.hostedCompute`. The binding invokes the original method, including any listed defaults or decorations.
+Octokit exposes these methods on `octokit.rest.hostedCompute`. The last column lists defaults and decorations applied by the SDK.
 
 [Catalogue and sources](README.md)
 

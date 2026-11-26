@@ -2,7 +2,7 @@
 
 Accept an iterator factory so two runs of a Stream start independently. Allocate iterator, per-run signal and finalizer at stream acquisition. Pull one page at a time. Preserve page order and upstream data. Flatten items lazily; stopping after one record can consume a fetched page but must not start another. An empty page can still have a successor. Whole-collection calls remain explicit.
 
-On early stop, failure or scope close, abort an owned in-flight fetch first and call the iterator's optional `return` when available. The REST iterator at the recorded baseline lacks `return`. Wrapping an existing promise in an async iterable is insufficient. Verify cancellation at fetch on the second page and separate simultaneous stream runs. Resource ownership differs for upstream App iterators and user-provided async iterables with hidden I/O.
+On early stop, failure or scope close, abort the active fetch started by that stream first and call the iterator's optional `return` when available. The REST iterator at the recorded baseline lacks `return`. Wrapping an existing promise in an async iterable is insufficient. Verify cancellation at fetch on the second page and separate simultaneous stream runs. An App iterator or a custom async iterable can hide its transport. Document whether stopping it can abort an active fetch.
 
 REST pages carry normalized response metadata. GraphQL pages yield query-shaped data. Installation and repository streams yield the corresponding client with each record. Push-based webhook events require a separate bounded subscription with explicit overflow/ack semantics. Global buffering, speculative page prefetch, shared cursors, silent drop and implicit accumulation do not belong in this module.
 

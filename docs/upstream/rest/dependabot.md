@@ -1,6 +1,6 @@
 # rest.dependabot
 
-Method names below are relative to `github.rest.dependabot`. The binding invokes the original method, including any listed defaults or decorations.
+Octokit exposes these methods on `octokit.rest.dependabot`. The last column lists defaults and decorations applied by the SDK.
 
 [Catalogue and sources](README.md)
 

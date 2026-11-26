@@ -1,6 +1,6 @@
 # Octokit bindings
 
-This tree owns fidelity to the supplied client. Bind each operation to its original receiver and preserve overloads, argument order, return envelopes, synchronous helper properties, callback conventions and plugin decorations. A binding hands a deferred operation to the shared [Effect implementation](../effect/README.md). A pure metadata lookup can return immediately.
+These bindings preserve the supplied client’s behavior. Bind each operation to its original receiver and preserve overloads, argument order, return envelopes, synchronous helper properties, callback conventions and plugin decorations. A binding hands a deferred operation to the shared [Effect implementation](../effect/README.md). A pure metadata lookup can return immediately.
 
 | Family | Boundary |
 | --- | --- |

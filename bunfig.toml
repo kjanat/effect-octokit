@@ -1,0 +1,5 @@
+[fmt]
+useTabs = true
+singleQuote = true
+printWidth = 110
+ignorePatterns = ["**/*.md", "**/*.svg", "site/public/brand/**", "**/bun.lock"]

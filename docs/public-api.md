@@ -1,4 +1,6 @@
-# Public API contract
+# Proposed adapter API
+
+**Design specification.** The package currently exports no runtime API. The signatures and snippets on this page describe the proposed adapter. For code you can run, start with [Make a GitHub request](start.md).
 
 Calls keep their Octokit member paths. A request returns a lazy `Effect`, each page iterator returns a `Stream`, and endpoint preparation runs synchronously. The table specifies the result and execution rules for each family.
 
@@ -36,6 +38,6 @@ const result = github.use((raw, signal) =>
 )
 ```
 
-The callback operates on the actual supplied instance. For a plugin that returns an async iterable or unregister function, supply a typed Stream or scoped adapter with the matching lifetime. For a synchronous getter that reads the clock, creates a nonce or mutates state, offer deferred execution explicitly. Raw log methods stay callable at the SDK boundary; adapter-owned diagnostic logging belongs in an Effect and uses the application's redaction policy.
+The callback operates on the actual supplied instance. For a plugin that returns an async iterable or unregister function, supply a typed Stream or scoped adapter with the matching lifetime. For a synchronous getter that reads the clock, creates a nonce or mutates state, offer deferred execution explicitly. Raw log methods stay callable at the SDK boundary; diagnostics emitted by the adapter belongs in an Effect and uses the application's redaction policy.
 
-[Directory owners](../src/README.md) · [Compatibility tests](../test/README.md)
+[Source layout](../src/README.md) · [Compatibility tests](../test/README.md)

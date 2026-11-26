@@ -1,6 +1,6 @@
 # rest.orgs
 
-Method names below are relative to `github.rest.orgs`. The binding invokes the original method, including any listed defaults or decorations.
+Octokit exposes these methods on `octokit.rest.orgs`. The last column lists defaults and decorations applied by the SDK.
 
 [Catalogue and sources](README.md)
 

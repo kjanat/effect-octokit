@@ -1,4 +1,4 @@
-# Implementation order and parity gates
+# Implementation sequence
 
 The request and service contracts underpin named methods and pagination. App traversal reuses those client bindings. Webhook and middleware integration depend on callback lifetimes. The table orders the work by dependency and defines what counts as complete.
 
@@ -12,4 +12,4 @@ The request and service contracts underpin named methods and pagination. App tra
 | 6 | Official optional profiles and third-party extension API | Exercise Actions, Enterprise and custom plugin clients. Compare factory exports, hook order, globals touched and runtime import graphs. |
 | 7 | Release compatibility report | Record exact dependency resolutions, peer range, supported hosts and exceptions. Run [type and behavioral contracts](../../test/README.md) against each advertised profile. |
 
-On an upstream upgrade, regenerate and diff the [inventories](../upstream/README.md). Review added, removed and renamed members, route type drift, deprecations, conditional exports, transport behavior and new callback lifetimes. Assign every new member a binding owner and an acceptance case. A compatibility exception must identify the upstream version, exposed alternative and specific observable limitation.
+On an upstream upgrade, regenerate and diff the [inventories](../upstream/README.md). Review added, removed and renamed members, route type drift, deprecations, conditional exports, transport behavior and new callback lifetimes. Identify the module and a test case for each new member. A compatibility exception must identify the upstream version, exposed alternative and specific observable limitation.

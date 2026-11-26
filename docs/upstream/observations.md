@@ -1,6 +1,6 @@
 # Behavior observed in the published SDK
 
-The following probes used Node 24, Effect 4.1.5, Core 7.0.8, request 10.0.16, REST endpoint methods 17.0.0 and paginate-rest 14.0.0. The fake fetch returned synthetic responses locally. Run the [transport probes](../../tools/probe.test.mjs) with `bun run --cwd tools probe` after installing the locked research dependencies.
+The following probes run under Bun 1.4.5 with Effect 4.1.5, Core 7.0.8, request 10.0.16, the umbrella’s REST endpoint methods 17.0.0 and paginate-rest 14.0.0, and the separately installed methods 18.0.0 and paginator 16.0.0. The fake fetch returned synthetic responses locally. Run the [transport probes](../../tools/probe.test.ts) with `bun run --cwd tools probe` after installing the locked research dependencies.
 
 | Probe | Setup | Result and design implication |
 | --- | --- | --- |
@@ -13,9 +13,9 @@ A minimal reproduction of the signal comparison:
 ```ts
 const args = { owner: "o", repo: "r", request: { signal } }
 const route = "GET /repos/{owner}/{repo}/pulls"
-const method = client.rest.pulls.list.defaults({ request: { signal } })
+const method = client.rest.pulls.list.defaults(args)
 for await (const page of client.paginate.iterator(route, args)) { /* drain */ }
-for await (const page of client.paginate.iterator(method, args)) { /* drain */ }
+for await (const page of client.paginate.iterator(method)) { /* drain */ }
 // In fake fetch record init.signal === signal separately for each run.
 ```
 
@@ -26,4 +26,4 @@ for await (const page of client.paginate.iterator(method, args)) { /* drain */ }
 - A transport rejection can appear as an Octokit RequestError with status 500 but no response. A received GraphQL error can carry data even when HTTP succeeded. Preserve both distinctions. [Fetch wrapper](https://unpkg.com/@octokit/request@10.0.16/dist-src/fetch-wrapper.js) · [GraphQL](https://unpkg.com/@octokit/graphql@9.0.5/dist-src/graphql.js)
 - App's optional OAuth and webhooks properties throw when absent. Its installation URL builder can perform I/O. OAuthApp's authorization URL builder returns synchronously and can generate state. [App](https://unpkg.com/@octokit/app@16.1.4/dist-src/index.js) · [Installation URL](https://unpkg.com/@octokit/app@16.1.4/dist-src/get-installation-url.js) · [OAuth URL](https://unpkg.com/@octokit/oauth-authorization-url@8.0.0/dist-src/index.js)
 - OAuth event registration has no corresponding public remove. Webhooks has removal for named/wildcard listeners; the runtime uses a special error key that the public removal type does not advertise. Handle lifetime explicitly. [OAuthApp](https://unpkg.com/@octokit/oauth-app@8.0.4/dist-types/index.d.ts) · [Webhooks](https://unpkg.com/@octokit/webhooks@14.2.0/dist-types/index.d.ts)
-- The named-method and pagination packages resolved `@octokit/types@16.0.0`; the request package resolved 18.0.0. The two declaration sets cover different routes. [Route differences](rest/routes.md)
+- The umbrella’s named-method and pagination packages resolved `@octokit/types@16.0.0`; the request package resolved 18.0.0. The standalone research plugins resolve their own declarations. See the [plugin comparison](rest/plugins.md). [Route differences](rest/routes.md)

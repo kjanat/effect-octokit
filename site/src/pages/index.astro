@@ -2,46 +2,13 @@
 import '@fontsource-variable/bricolage-grotesque';
 import '../styles/home.css';
 import { Code } from '@astrojs/starlight/components';
+import start from '../../../docs/start.md?raw';
 import catalogue from '../../../docs/upstream/rest/README.md?raw';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const href = (path: string) => base + path;
 const stats = [...catalogue.matchAll(/\*\*([\d,]+) (named methods|namespaces|known routes)\*\*/g)];
-const examples = [
-	{
-		name: 'Request',
-		path: 'architecture/octokit/rest/',
-		code: `const pull = Effect.gen(function* () {
-  const github = yield* GitHub
-  return yield* github.rest.pulls.get({
-    owner: "kjanat", repo: "effect-octokit",
-    pull_number: 1,
-  })
-})`,
-	},
-	{
-		name: 'Stream',
-		path: 'architecture/effect/streams/',
-		code: `const pulls = github.items(
-  "GET /repos/{owner}/{repo}/pulls",
-  { owner: "kjanat", repo: "effect-octokit" },
-).pipe(
-  Stream.take(10),
-  Stream.map(pr => pr.title),
-)`,
-	},
-	{
-		name: 'Layer',
-		path: 'architecture/effect/service/',
-		code: `const program = pull.pipe(
-  Effect.provide(
-    GitHub.layer(installationOctokit),
-  ),
-)
-
-// The caller owns the installation client.`,
-	},
-];
+const example = start.split('```ts\n')[1].split('\n```')[0];
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -53,7 +20,7 @@ const examples = [
 		<title>effect-octokit — Octokit, in Effect.</title>
 		<meta
 			name="description"
-			content="Explore the API contracts, upstream research and architecture of an Effect-native adapter for Octokit."
+			content="Run Octokit requests with Effect, look up GitHub endpoints, and explore the proposed adapter."
 		/>
 		<link rel="icon" href={href('brand/mark.svg')} type="image/svg+xml" />
 	</head>
@@ -68,7 +35,7 @@ const examples = [
 						alt=""
 					/>effect-octokit</a>
 				<div class="navlinks">
-					<a href={href('guide/public-api/')}>Docs</a><a href={href('guide/upstream/rest/')}>Reference</a><a
+					<a href={href('guide/start/')}>Docs</a><a href={href('guide/upstream/rest/')}>Reference</a><a
 						href="https://github.com/kjanat/effect-octokit"
 					>GitHub <span aria-hidden="true">↗</span></a>
 				</div>
@@ -78,13 +45,13 @@ const examples = [
 			<section class="hero">
 				<img class="art" src={href('brand/medusa.webp')} alt="" fetchpriority="high" />
 				<div class="frame front">
-					<p class="category"><i></i> API DESIGN &amp; REFERENCE</p>
+					<p class="category"><i></i> OCTOKIT + EFFECT</p>
 					<h1>Octokit,<br /><em>in Effect.</em></h1>
 					<p class="lead">
-						The GitHub SDK, expressed as typed Effects, interruptible requests and pull-based Streams.
+						Run GitHub requests with Octokit and Effect. The adapter is still a design. The examples use the published upstream packages.
 					</p>
 					<div class="actions">
-						<a class="primary" href={href('guide/public-api/')}>Explore the API</a><button
+						<a class="primary" href={href('guide/start/')}>Make a request</a><button
 							id="watch"
 							type="button"
 						>
@@ -97,34 +64,21 @@ const examples = [
 				<div class="frame stats-inner">
 					{stats.map(([, value, name]) => (
 						<a href={href('guide/upstream/rest/')}><strong>{value}</strong><span
-							>{name === 'known routes' ? 'paginating routes' : name === 'named methods' ? 'REST methods' : 'namespaces'}</span></a>
+							>{name === 'known routes' ? 'paginating routes' : name === 'named methods' ? 'Octokit methods' : 'namespaces'}</span></a>
 					))}
 				</div>
 			</div>
 			<section class="frame contract" aria-labelledby="contract-title">
 				<div>
-					<p class="category"><i></i> CALLER CONTRACT</p>
+					<p class="category"><i></i> TYPESCRIPT</p>
 					<h2 id="contract-title">One request.<br />One <em>Effect.</em></h2>
 					<p class="bodycopy">
-						Keep Octokit’s method names and response types. The fiber controls when a request starts and when
-						it stops.
-					</p><a class="textlink" href={href('architecture/')}>Read the architecture <span aria-hidden="true"
+						Pass the fiber’s signal to Octokit so interrupting the request can cancel the fetch.
+					</p><a class="textlink" href={href('guide/pagination/')}>Read multiple pages <span aria-hidden="true"
 						>↗</span></a>
 				</div>
 				<div class="editor">
-					<div class="tabs" aria-label="Code examples">
-						{examples.map((ex, i) => (
-							<button type="button" data-example={i} aria-pressed={i === 0} aria-controls={'example-' + i}>
-								{ex.name}
-							</button>
-						))}
-					</div>
-					{examples.map((ex, i) => (
-						<div id={'example-' + i} class="snippet" hidden={i !== 0}>
-							<Code code={ex.code} lang="ts" frame="none" /><a href={href(ex.path)}
-							>View {ex.name.toLowerCase()} contract ↗</a>
-						</div>
-					))}
+					<div class="snippet"><Code code={example} lang="ts" frame="none" /></div>
 				</div>
 			</section>
 		</main>
@@ -146,26 +100,6 @@ const examples = [
 			>
 			</video>
 		</dialog>
-		<script>
-		const dialog = document.querySelector<HTMLDialogElement>('#film')!;
-		const film = dialog.querySelector('video')!;
-		document.querySelector('#watch')!.addEventListener('click', () => {
-			dialog.showModal();
-			film.currentTime = 0;
-			void film.play().catch(() => {});
-		});
-		document.querySelector('#close')!.addEventListener('click', () => dialog.close());
-		dialog.addEventListener('close', () => film.pause());
-		const tabs = document.querySelectorAll<HTMLButtonElement>('[data-example]');
-		for (const tab of tabs) {
-			tab.addEventListener('click', () => {
-				for (const option of tabs) {
-					const active = option === tab;
-					option.setAttribute('aria-pressed', String(active));
-					document.getElementById('example-' + option.dataset.example)!.hidden = !active;
-				}
-			});
-		}
-		</script>
+		<script src="../intro.ts"></script>
 	</body>
 </html>

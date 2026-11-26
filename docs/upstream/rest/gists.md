@@ -1,6 +1,6 @@
 # rest.gists
 
-Method names below are relative to `github.rest.gists`. The binding invokes the original method, including any listed defaults or decorations.
+Octokit exposes these methods on `octokit.rest.gists`. The last column lists defaults and decorations applied by the SDK.
 
 [Catalogue and sources](README.md)
 
