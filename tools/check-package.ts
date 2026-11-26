@@ -75,6 +75,12 @@ runMain(
 		});
 		yield* fs.copyFile(join(root, 'test/consumer/native.ts'), join(temporary, 'consumer.ts'));
 		yield* fs.writeFileString(join(temporary, 'imports.ts'), imports.join('\n'));
+		const guide = yield* fs.readFileString(join(root, 'docs/native-workflows.md'));
+		let exampleCount = 0;
+		for (const block of guide.matchAll(/^```ts\n([\s\S]*?)\n```$/gm)) {
+			yield* fs.writeFileString(join(temporary, `example-${++exampleCount}.ts`), block[1]);
+		}
+		if (!exampleCount) return yield* Effect.fail(new Error('Expected TypeScript workflow examples'));
 		yield* fs.writeFileString(
 			join(temporary, 'tsconfig.json'),
 			JSON.stringify({
@@ -87,7 +93,7 @@ runMain(
 					skipLibCheck: false,
 					types: ['node'],
 				},
-				include: ['consumer.ts', 'imports.ts'],
+				include: ['consumer.ts', 'imports.ts', 'example-*.ts'],
 			}),
 		);
 		yield* runCommand('node', [join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json'], {

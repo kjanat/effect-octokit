@@ -11,3 +11,9 @@ export function createOAuthAWSLambdaAPIGatewayV2Handler(
 	const handler = createAWSLambdaAPIGatewayV2Handler(...args);
 	return (event) => handler(normalizeEvent(event));
 }
+
+import type { HostFactory } from './invoke.ts';
+import { bindHost } from './invoke.ts';
+export const makeOAuthLambdaHandler: HostFactory<typeof createOAuthAWSLambdaAPIGatewayV2Handler> = bindHost(
+	createOAuthAWSLambdaAPIGatewayV2Handler,
+);

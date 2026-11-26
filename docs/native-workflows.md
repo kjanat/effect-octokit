@@ -27,7 +27,7 @@ import { Config, Effect } from 'effect';
 
 const repositories = Effect.gen(function* () {
 	const app = yield* makeApp({
-		appId: yield* Config.string('GITHUB_APP_ID'),
+		appId: yield* Config.String('GITHUB_APP_ID'),
 		privateKey: yield* Config.Redacted('GITHUB_PRIVATE_KEY'),
 	});
 	const installation = yield* app.getInstallationOctokit(42);
@@ -36,7 +36,7 @@ const repositories = Effect.gen(function* () {
 
 const login = Effect.gen(function* () {
 	const app = yield* makeOAuthApp({
-		clientId: yield* Config.string('GITHUB_CLIENT_ID'),
+		clientId: yield* Config.String('GITHUB_CLIENT_ID'),
 		clientSecret: yield* Config.Redacted('GITHUB_CLIENT_SECRET'),
 	});
 	return yield* app.getWebFlowAuthorizationUrlEffect({ state: crypto.randomUUID() });
@@ -65,3 +65,21 @@ Inside `Effect.scoped`, register a request wrapper with `yield* client.hook.wrap
 Use `makeEnterprise('enterpriseServer316', { baseUrl })` from `/plugins` for a typed Enterprise profile. Every SDK package in the [inventory](upstream/export-mapping.md) has a type namespace under `@kjanat/effect-octokit/types`. Common types such as `Endpoints`, `RequestParameters` and `EmitterWebhookEvent` are named type exports there.
 
 For a file update, `updateTextFile({owner, repo, path, message, content})` from `/plugins` uses the current `GitHub` service. Supply text to write, `null` to delete, or an Effect callback that computes the replacement from the current contents. Equal contents skip the write.
+
+## Serve OAuth requests
+
+```ts
+import { makeOAuthWebHandler } from '@kjanat/effect-octokit/middleware/web';
+import { makeOAuthApp } from '@kjanat/effect-octokit/oauth';
+import { Config, Effect } from 'effect';
+
+const setup = Effect.gen(function* () {
+	const app = yield* makeOAuthApp({
+		clientId: yield* Config.String('GITHUB_CLIENT_ID'),
+		clientSecret: yield* Config.Redacted('GITHUB_CLIENT_SECRET'),
+	});
+	return yield* makeOAuthWebHandler(app, { pathPrefix: '/auth' });
+});
+```
+
+Run setup once. Each call to the resulting handler takes a Web Request and returns an Effect with a Response or `undefined` for an unmatched route. The Node entry point exposes `makeAppNodeHandler`, `makeOAuthNodeHandler` and `makeWebhooksNodeHandler`. Use `makeOAuthLambdaHandler` for API Gateway v2 events and `makeWebhooksWebHandler` for Web webhook requests.

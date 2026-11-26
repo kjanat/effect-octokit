@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 import { GitHub, waitForPullRequestChecks } from '@kjanat/effect-octokit';
 import { makeApp } from '@kjanat/effect-octokit/app';
 import { authenticateDevice, createStrategy, createTokenAuth } from '@kjanat/effect-octokit/auth';
+import { makeOAuthLambdaHandler } from '@kjanat/effect-octokit/middleware/lambda';
+import {
+	makeAppNodeHandler,
+	makeOAuthNodeHandler,
+	makeWebhooksNodeHandler,
+} from '@kjanat/effect-octokit/middleware/node';
+import { makeOAuthWebHandler, makeWebhooksWebHandler } from '@kjanat/effect-octokit/middleware/web';
 import { makeOAuthApp } from '@kjanat/effect-octokit/oauth';
 import { makeEnterprise, updateTextFile } from '@kjanat/effect-octokit/plugins';
 import type { Endpoints, OpenapiTypes } from '@kjanat/effect-octokit/types';
@@ -86,12 +93,33 @@ await Effect.runPromise(
 		const user = yield* oauth.getUserOctokit({ token: 'test', scopes: [] });
 		assert.equal(typeof user.rest.pulls.get, 'function');
 		assert.equal(oauthEvents, 1);
+		const login = yield* makeOAuthWebHandler(oauth, { pathPrefix: '/auth' });
+		assert.equal((yield* login(new Request('https://example.test/auth/login')))?.status, 302);
+		const enterpriseOauth = yield* makeOAuthApp({
+			clientType: 'github-app',
+			clientId: 'id',
+			clientSecret: 'secret',
+		});
+		yield* makeOAuthWebHandler(enterpriseOauth);
+		yield* makeOAuthLambdaHandler(enterpriseOauth);
+		yield* makeOAuthNodeHandler(enterpriseOauth);
+		yield* makeOAuthNodeHandler(oauth);
+		yield* makeOAuthLambdaHandler(oauth);
+		const nodeApp = yield* makeApp({
+			appId: 1,
+			privateKey: 'unused',
+			oauth: { clientId: 'id', clientSecret: 'secret' },
+			webhooks: { secret: 'secret' },
+		});
+		yield* makeAppNodeHandler(nodeApp);
 		const location = yield* oauth.getWebFlowAuthorizationUrlEffect({ state: 'example' });
 		assert.equal(new URL(location.url).searchParams.get('state'), 'example');
 		const token = yield* createStrategy(createTokenAuth, 'abc');
 		assert.equal((yield* token()).token, 'abc');
 
 		const hooks = yield* makeWebhooks({ secret: Redacted.make('secret') });
+		yield* makeWebhooksNodeHandler(hooks);
+		yield* makeWebhooksWebHandler(hooks);
 		let deliveries = 0;
 		const payload = '{}';
 		const signature = yield* hooks.sign(payload);

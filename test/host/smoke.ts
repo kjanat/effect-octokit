@@ -1,5 +1,5 @@
 import { makeGitHub } from '@kjanat/effect-octokit';
-import { createOAuthWebWorkerHandler, invoke } from '@kjanat/effect-octokit/middleware/web';
+import { makeOAuthWebHandler } from '@kjanat/effect-octokit/middleware/web';
 import { makeOAuthApp } from '@kjanat/effect-octokit/oauth';
 import { Effect } from 'effect';
 
@@ -32,9 +32,9 @@ async function smoke() {
 		throw new Error('request result mismatch');
 	}
 	const app = await Effect.runPromise(makeOAuthApp({ clientId: 'client', clientSecret: 'secret' }));
-	const handler = createOAuthWebWorkerHandler(app.raw, { pathPrefix: '/custom' });
+	const handler = await Effect.runPromise(makeOAuthWebHandler(app, { pathPrefix: '/custom' }));
 	const response = await Effect.runPromise(
-		invoke(handler, new Request('https://example.test/custom/login?state=smoke')),
+		handler(new Request('https://example.test/custom/login?state=smoke')),
 	);
 	if (
 		response?.status !== 302 ||
@@ -42,7 +42,7 @@ async function smoke() {
 	) {
 		throw new Error('redirect mismatch');
 	}
-	if ((await handler(new Request('https://example.test/other/login'))) !== undefined) {
+	if ((await Effect.runPromise(handler(new Request('https://example.test/other/login')))) !== undefined) {
 		throw new Error('miss mismatch');
 	}
 	return 'core request and web middleware passed';
