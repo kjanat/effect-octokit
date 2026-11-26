@@ -1,6 +1,6 @@
 # Upstream API inventory
 
-Research snapshot, 25 November 2026. The baseline is the published npm artifact `octokit@5.0.5` and its resolved dependencies, with `effect@4.1.5` for the interruption probe. Treat this as a reproducible comparison point. A different lockfile or plugin profile can expose different methods. The libraries are JavaScript runtime packages with TypeScript declarations.
+Research snapshot, 25 November 2026. The baseline is the published npm artifact `octokit@5.0.5` and its resolved dependencies, with `effect@4.1.5` for the interruption probe. The [research tools](../../tools/README.md) index the locked npm packages, regenerate the catalogues and check for drift. A different lockfile or plugin profile can expose different methods. The libraries are JavaScript runtime packages with TypeScript declarations.
 
 | Surface | Reference |
 | --- | --- |

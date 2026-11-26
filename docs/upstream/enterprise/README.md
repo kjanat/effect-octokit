@@ -2,7 +2,7 @@
 
 Separate optional client profiles. The Enterprise Cloud plugin and each GHES regular/admin factory supply top-level SDK namespaces. Package version determines the available factories. A server release is never inferred from the existence of a method in the standard Octokit REST catalogue.
 
-The following figures count names in the shipped endpoints table actually selected by each exported factory. GHES 3.12 data files exist in the tarball but have no exported factory in this release.
+Each row counts the names in the endpoint table for an exported factory. The tarball also contains unexported tables `ghe-312-admin-endpoints.js`, `ghe-312-endpoints.js`.
 
 | Factory profile | Named methods | Published endpoint data |
 | --- | ---: | --- |

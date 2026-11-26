@@ -1,6 +1,6 @@
 # Behavior observed in the published SDK
 
-The following probes used Node 24, Effect 4.1.5, Core 7.0.8, request 10.0.16, REST endpoint methods 17.0.0 and paginate-rest 14.0.0. The fake fetch returned synthetic responses locally.
+The following probes used Node 24, Effect 4.1.5, Core 7.0.8, request 10.0.16, REST endpoint methods 17.0.0 and paginate-rest 14.0.0. The fake fetch returned synthetic responses locally. Run the [transport probes](../../tools/probe.test.mjs) with `npm --prefix tools run probe` after installing the locked research dependencies.
 
 | Probe | Setup | Result and design implication |
 | --- | --- | --- |

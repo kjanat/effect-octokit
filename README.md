@@ -2,7 +2,7 @@
 
 An Effect-native adapter for Octokit with typed GitHub requests, cancellation, and streaming pagination.
 
-**Status:** Documentation only. The examples specify the public API. The directory contracts assign responsibility for each part of the adapter.
+**Adapter status:** Design and API contracts. The executable [research tools](tools/README.md) reproduce the catalogue and probes. The library itself has no implementation.
 
 ```ts
 const title = Effect.gen(function* () {
