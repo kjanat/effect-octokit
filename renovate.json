@@ -1,4 +1,18 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
-	"extends": ["config:recommended"]
+	"extends": ["config:recommended"],
+	"gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
+	"customManagers": [
+		{
+			"customType": "jsonata",
+			"managerFilePatterns": ["/^package\\.json$/"],
+			"fileFormat": "json",
+			"matchStrings": [
+				"$each(catalog, function($version, $name) { {\"depName\": $name, \"currentValue\": $version, \"depType\": \"catalog\"} })",
+				"$reduce($each(catalogs, function($entries, $catalog) { $each($entries, function($version, $name) { {\"depName\": $name, \"currentValue\": $version, \"depType\": \"catalogs.\" & $catalog} }) }), $append, [])"
+			],
+			"datasourceTemplate": "npm",
+			"versioningTemplate": "npm"
+		}
+	]
 }

@@ -1,11 +1,11 @@
 # Research tools
 
-These tools read the installed Octokit packages and regenerate the API reference. The inputs are the npm tarballs recorded in [bun.lock](bun.lock). The outputs are Markdown in [the upstream inventory](../docs/upstream/README.md).
+These tools read the installed Octokit packages and regenerate the API reference. The inputs are the npm tarballs recorded in [the root lockfile](../bun.lock). The outputs are Markdown in [the upstream inventory](../docs/upstream/README.md).
 
 From the repository root, use Bun 1.4.5 and Git:
 
 ```sh
-bun install --cwd tools --frozen-lockfile
+bun install --frozen-lockfile
 bun run --cwd tools check
 ```
 
@@ -16,7 +16,7 @@ bun run --cwd tools check
 | `bun run probe`                 | Runs the offline transport experiments for fiber interruption and REST paginator signal propagation.                                                                                                         |
 | `bun run check`                 | Reports catalogue drift without writing, checks local Markdown file links and runs the probes. It also type-checks and runs all three guide examples against local HTTP responses. Exits nonzero on failure. |
 
-**Updating upstream.** Change the research dependencies in this directory, e.g. `bun add --dev --exact octokit@<version>`, then run `bun run update` and `bun run check`. Review the lockfile and catalogue diff together. Review handwritten distribution descriptions, source observations and capability contracts against the new releases. If the paginator starts forwarding the signal itself, the characterization test fails deliberately so the recorded observation gets reviewed.
+**Updating upstream.** Edit the exact versions in `catalogs.research` in the [root package.json](../package.json). From the repository root, run `bun install`, `bun run research:update`, then `bun run research:check`. The generator formats its Markdown with `bun fmt` before writing or comparing it. Review the lockfile and catalogue diff together. Review handwritten distribution descriptions, source observations and capability contracts against the new releases. If the paginator starts forwarding the signal itself, the characterization test fails deliberately so the recorded observation gets reviewed.
 
 [Indexer](inventory.ts) · [Catalogue renderer](catalogues.ts) · [Transport probes](probe.test.ts) · [Link checker](check-links.ts)
 
@@ -27,3 +27,9 @@ Resolve the public package export map and declarations from the exact consuming 
 Generate stable, sorted signatures and catalogue rows. Preserve aliases, body remapping, alternate base URLs, empty argument lists and callable helper surfaces. Emit forwarding to real methods only; generated code never contains retry logic, URL expansion, auth, response parsing or Effect runtime policy. Feed the manifest to the [parity checks](../test/README.md). Fail on an unclassified export or a difference requiring human review.
 
 A published package's internal table is acceptable as a version-pinned research input. Prefer a supported export when available. Record the upstream license and provenance before redistributing generated SDK material.
+
+### Renovate
+
+The [Renovate configuration](../renovate.json) reads npm versions from both root catalog fields. Renovate 44.263.5 skips Bun's catalog references during native extraction. Run `renovate --platform=local --dry-run=extract` with `LOG_LEVEL=debug` to see the versions under the JSONata manager.
+
+On same-repository Renovate PRs, the [catalog workflow](../.github/workflows/renovate-catalogs.yml) installs the updated dependencies, regenerates the tables and commits any resulting lockfile or documentation changes to the PR branch. CI runs against the resulting commit. Renovate ignores that workflow’s commit author when deciding whether someone has edited its branch.
