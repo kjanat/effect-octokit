@@ -1,3 +1,5 @@
+import type { Endpoints } from '@octokit/types';
+import { expectTypeOf } from 'bun:test';
 import type { Effect, Stream } from 'effect';
 import type { Octokit } from 'octokit';
 import { bindPagination } from '../../src/octokit/pagination/index.ts';
@@ -19,6 +21,15 @@ const methodPages = pages(method, parameters);
 void [typedItems, typedMapped, methodItems, methodPages];
 // @ts-expect-error upstream rejects an invalid state
 items('GET /repos/{owner}/{repo}/pulls', { ...parameters, state: 123 });
-const metrics = items('GET /orgs/{org}/copilot/metrics', { org: 'octokit' });
-const typedMetrics: Stream.Stream<{ date: string }, unknown> = metrics;
-void typedMetrics;
+const variablesRoute = 'GET /repos/{owner}/{repo}/agents/variables';
+const variables = items(variablesRoute, parameters);
+type Variable = Endpoints[typeof variablesRoute]['response']['data']['variables'][number];
+expectTypeOf<Stream.Success<typeof variables>>().toEqualTypeOf<Variable>();
+
+const metricsParams = { org: 'octokit' };
+const metricsByRoute = items('GET /orgs/{org}/copilot/metrics', metricsParams);
+expectTypeOf<Stream.Success<typeof metricsByRoute>>().toBeUnknown();
+const metricsMethod = raw.rest.copilot.copilotMetricsForOrganization;
+const metricsByMethod = items(metricsMethod, metricsParams);
+type Metric = Awaited<ReturnType<typeof metricsMethod>>['data'][number];
+expectTypeOf<Stream.Success<typeof metricsByMethod>>().toEqualTypeOf<Metric>();

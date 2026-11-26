@@ -56,7 +56,7 @@
 		"@octokit/oauth-app": "catalog:research",
 		"@octokit/oauth-authorization-url": "catalog:research",
 		"@octokit/oauth-methods": "catalog:research",
-		"@octokit/plugin-paginate-rest": "catalog:",
+		"@octokit/plugin-paginate-rest": "catalog:research",
 		"@octokit/types": "catalog:research",
 		"@octokit/webhooks": "catalog:research",
 		"@octokit/webhooks-methods": "catalog:research"
@@ -88,7 +88,6 @@
 		"@biomejs/biome": "2.6.9",
 		"@effect/platform-bun": "4.1.6",
 		"@fontsource-variable/bricolage-grotesque": "^5.3.0",
-		"@octokit/plugin-paginate-rest": "16.0.0",
 		"@types/bun": "^1.4.5",
 		"@types/node": "^26.6.11",
 		"astro": "^7.4.13",
