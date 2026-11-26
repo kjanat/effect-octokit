@@ -1,11 +1,11 @@
 # Handle a failed request
 
-Adapter failures have a `_tag` and retain their original `cause`. This example returns an empty result when GitHub answers 404. A private repository can also return 404 when the supplied credentials cannot see it.
+Adapter failures have a `_tag` and retain the upstream failure in `originalCause`. This example returns an empty result when GitHub answers 404. A private repository can also return 404 when the supplied credentials cannot see it.
 
 ```ts
+import { fromOctokit } from '@kjanat/effect-octokit';
 import { Effect } from 'effect';
 import { Octokit } from 'octokit';
-import { fromOctokit } from '@kjanat/effect-octokit';
 
 const github = fromOctokit(new Octokit({ auth: process.env.GITHUB_TOKEN }));
 const lookup = github.rest.repos

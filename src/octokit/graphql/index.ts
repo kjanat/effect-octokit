@@ -20,8 +20,8 @@ export function wrapGraphql(raw: RawGraphql): Graphql {
 		return operation(
 			(signal) =>
 				typeof query === 'string'
-					? raw(query, requestOptions(parameters, signal))
-					: raw(requestOptions(parameters, signal)),
+					? raw(query, requestOptions(parameters, signal, raw.endpoint.DEFAULTS))
+					: raw(requestOptions(parameters, signal, raw.endpoint.DEFAULTS)),
 			requestSignal(parameters, raw.endpoint.DEFAULTS),
 		);
 	};

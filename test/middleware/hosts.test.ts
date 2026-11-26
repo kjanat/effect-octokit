@@ -1,6 +1,7 @@
 import { OAuthApp } from '@octokit/oauth-app';
 import { describe, expect, test } from 'bun:test';
 import { Effect } from 'effect';
+import { normalizeEvent } from '../../src/octokit/middleware/lambda-event.ts';
 import { createOAuthAWSLambdaAPIGatewayV2Handler } from '../../src/octokit/middleware/lambda.ts';
 import { createOAuthWebWorkerHandler, invoke } from '../../src/octokit/middleware/web.ts';
 
@@ -55,6 +56,44 @@ describe('host middleware', () => {
 		expect(new URL(String(response?.headers?.location)).searchParams.get('state')).toBe('example');
 		event.rawPath = '/other/login';
 		expect(await handler(event)).toBeUndefined();
+		const encoded = {
+			...event,
+			rawPath: '/custom/token',
+			isBase64Encoded: true,
+			body: btoa(unescape(encodeURIComponent(JSON.stringify({ code: 'éxample' })))),
+			headers: { host: 'example.test', 'content-type': 'application/json', Cookie: 'existing=yes' },
+			cookies: ['session=example'],
+			requestContext: { ...event.requestContext, http: { ...event.requestContext.http, method: 'POST' } },
+		};
+		const normalized = normalizeEvent(encoded);
+		expect(normalized.headers.Cookie).toBe('existing=yes; session=example');
+		expect(normalized.isBase64Encoded).toBe(false);
+		expect(normalizeEvent(normalized).body).toBe(normalized.body);
+		expect(normalizeEvent(normalized).headers.Cookie).toBe('existing=yes; session=example');
+		expect(encoded.headers.Cookie).toBe('existing=yes');
+		const tokenApp = new OAuthApp({ clientId: 'client', clientSecret: 'secret' });
+		let receivedCode = '';
+		Object.defineProperty(tokenApp, 'createToken', {
+			value: async ({ code }: { code: string }) => {
+				receivedCode = code;
+				return { authentication: { token: 'test-token', clientSecret: 'secret' } };
+			},
+		});
+		const encodedResponse = await createOAuthAWSLambdaAPIGatewayV2Handler(tokenApp, {
+			pathPrefix: '/custom',
+		})(encoded);
+		expect(encodedResponse?.statusCode).toBe(201);
+		expect(receivedCode).toBe('éxample');
+		expect(JSON.parse(encodedResponse?.body ?? '').authentication).toEqual({ token: 'test-token' });
+		const tokenHandler = createOAuthAWSLambdaAPIGatewayV2Handler(tokenApp, { pathPrefix: '/custom' });
+		for (const body of ['{}', '/w==']) {
+			const malformed = { ...encoded, body };
+			expect((await tokenHandler(malformed))?.statusCode).toBe(400);
+			expect(await tokenHandler({ ...malformed, rawPath: '/other/token' })).toBeUndefined();
+		}
+		const empty = await tokenHandler({ ...encoded, body: '' });
+		expect(empty?.statusCode).toBe(400);
+		expect(JSON.parse(empty?.body ?? '').error).toContain('"code" parameter is required');
 	});
 });
 

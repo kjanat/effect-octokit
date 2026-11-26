@@ -30,7 +30,8 @@ export const runCommand = Effect.fn('tools.runCommand')(function* (
 		[Stream.mkString(Stream.decodeText(child.stdout)), child.exitCode],
 		{ concurrency: 'unbounded' },
 	);
-	if (exitCode !== 0)
+	if (exitCode !== 0) {
 		return yield* new CommandFailed({ command: [executable, ...args].join(' '), exitCode, output });
+	}
 	return output;
 }, Effect.scoped);

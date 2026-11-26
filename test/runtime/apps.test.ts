@@ -1,5 +1,7 @@
+import { App as StandaloneApp } from '@octokit/app';
+import { OAuthApp as StandaloneOAuthApp } from '@octokit/oauth-app';
 import { describe, expect, test } from 'bun:test';
-import { Effect, Fiber, Stream } from 'effect';
+import { Context, Effect, Fiber, Stream } from 'effect';
 import { generateKeyPairSync } from 'node:crypto';
 import { App, OAuthApp, Octokit } from 'octokit';
 import { fromApp } from '../../src/octokit/apps/index.ts';
@@ -7,6 +9,14 @@ import { fromOAuthApp } from '../../src/octokit/oauth/index.ts';
 import { createDeviceCode } from '../../src/octokit/oauth/standalone.ts';
 
 describe('App and OAuthApp adapters', () => {
+	test('accepts standalone SDK instances with their core clients', async () => {
+		const app = fromApp(new StandaloneApp({ appId: 1, privateKey: 'unused' }));
+		const oauth = fromOAuthApp(new StandaloneOAuthApp({ clientId: 'id', clientSecret: 'secret' }));
+		const installation = await Effect.runPromise(app.getInstallationOctokit(17));
+		const user = await Effect.runPromise(oauth.getUserOctokit({ token: 'user', scopes: [] }));
+		expect(await Effect.runPromise(installation.use((raw) => typeof raw.request))).toBe('function');
+		expect(await Effect.runPromise(user.use((raw) => typeof raw.request))).toBe('function');
+	});
 	test('preserves optional App getters and wraps the original installation client', async () => {
 		const app = new App({ appId: 1, privateKey: 'unused' });
 		const installation = new Octokit({ auth: 'installation-token' });
@@ -158,7 +168,7 @@ describe('App and OAuthApp adapters', () => {
 			new OAuthApp({ clientId: 'id', clientSecret: 'secret', Octokit: CustomOctokit }),
 		);
 		const events: string[] = [];
-		oauth.on('token.created', ({ token }) => {
+		oauth.onRaw('token.created', ({ token }) => {
 			events.push(token);
 		});
 		const first = await Effect.runPromise(oauth.getUserOctokit({ token: 'user-one', scopes: [] }));
@@ -176,15 +186,56 @@ describe('App and OAuthApp adapters', () => {
 		const listener = () => {
 			count++;
 		};
-		oauth.on('token.created', listener);
-		oauth.on('token.created', listener);
-		oauth.on('token.created', async () => {
+		oauth.onRaw('token.created', listener);
+		oauth.onRaw('token.created', listener);
+		oauth.onRaw('token.created', async () => {
 			throw new Error('listener failed');
 		});
 		const failure = await Effect.runPromise(Effect.flip(oauth.getUserOctokit({ token: 'user', scopes: [] })));
 		expect(count).toBe(2);
 		expect(failure._tag).toBe('UnknownError');
 		expect(failure.originalCause).toEqual(new Error('listener failed'));
+	});
+
+	test('OAuth Effect listeners capture services and are awaited by token creation', async () => {
+		class Recorder extends Context.Service<Recorder, { values: string[] }>()('test/Recorder') {}
+		const oauth = fromOAuthApp(new OAuthApp({ clientId: 'id', clientSecret: 'secret' }));
+		const recorder = { values: [] as string[] };
+		let release!: () => void;
+		let entered!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const started = new Promise<void>((resolve) => {
+			entered = resolve;
+		});
+		const registration = oauth.on('token.created', (event) =>
+			Effect.gen(function* () {
+				const service = yield* Recorder;
+				service.values.push(event.token);
+				entered();
+				yield* Effect.promise(() => gate);
+			}),
+		);
+		await Effect.runPromise(registration.pipe(Effect.provideService(Recorder, recorder)));
+		let finished = false;
+		const user = Effect.runPromise(oauth.getUserOctokit({ token: 'user', scopes: [] })).then(() => {
+			finished = true;
+		});
+		await started;
+		expect(recorder.values).toEqual(['user']);
+		expect(finished).toBe(false);
+		release();
+		await user;
+		expect(finished).toBe(true);
+	});
+
+	test('OAuth Effect listener failures propagate through token creation', async () => {
+		const oauth = fromOAuthApp(new OAuthApp({ clientId: 'id', clientSecret: 'secret' }));
+		await Effect.runPromise(oauth.on('token.created', () => Effect.fail('listener failure')));
+		const failure = await Effect.runPromise(Effect.flip(oauth.getUserOctokit({ token: 'user', scopes: [] })));
+		expect(failure._tag).toBe('UnknownError');
+		expect(String(failure.originalCause)).toContain('listener failure');
 	});
 
 	test('interrupting an opaque App iterator stops future pulls while the current pull finishes', async () => {

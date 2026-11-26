@@ -12,7 +12,7 @@ bun run --cwd tools check
 | Command (run in this directory) | Result                                                                                                                                                                                                       |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `bun inventory.ts`              | Writes a machine-readable JSON inventory to stdout. Compares every named REST and enterprise method key against the installed client or plugin.                                                              |
-| `bun run update`                | Regenerates the REST, route-difference, Enterprise and webhook catalogues and the exports table in the profile document. Removes obsolete generated namespace pages.                                         |
+| `bun run update`                | Regenerates the REST, route-difference, Enterprise and webhook catalogues, export mapping, profile exports table and Enterprise types. Removes obsolete generated namespace pages.                           |
 | `bun run probe`                 | Runs the offline transport experiments for fiber interruption and REST paginator signal propagation.                                                                                                         |
 | `bun run check`                 | Reports catalogue drift without writing, checks local Markdown file links and runs the probes. It also type-checks and runs all three guide examples against local HTTP responses. Exits nonzero on failure. |
 

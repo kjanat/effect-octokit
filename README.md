@@ -2,7 +2,7 @@
 
 [![Animated intro for effect-octokit](site/public/brand/intro.gif)](site/public/brand/intro.mp4)
 
-An Effect adapter for Octokit, with an endpoint reference and compatibility experiments. The package is private and has not been released.
+An Effect adapter for Octokit, with an endpoint reference and compatibility experiments. For the first release, follow the [publication guide](docs/releasing.md).
 
 [Make a GitHub request with Octokit and Effect](https://effect-octokit.kjanat.dev/guide/start/) · [Find an endpoint](docs/upstream/rest/README.md) · [Watch the intro](site/public/brand/intro.mp4)
 

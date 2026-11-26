@@ -1,0 +1,150 @@
+{
+	"@octokit/action": {
+		"Octokit": "binding: fromOctokit",
+		"customFetch": "passthrough: import `customFetch` from `@octokit/action` (upstream transport configuration)",
+		"getProxyAgent": "passthrough: import `getProxyAgent` from `@octokit/action` (upstream transport configuration)"
+	},
+	"@octokit/app": {
+		"App": "binding: app/fromApp (accepts upstream App instance)",
+		"createNodeMiddleware": "passthrough: middleware/node/createAppNodeMiddleware"
+	},
+	"@octokit/auth-action": {
+		"createActionAuth": "binding: bindStrategy/createStrategy with upstream constructor"
+	},
+	"@octokit/auth-app": {
+		"createAppAuth": "binding: bindStrategy/createStrategy with upstream constructor",
+		"createOAuthUserAuth": "binding: bindStrategy/createStrategy with upstream constructor"
+	},
+	"@octokit/auth-callback": {
+		"createCallbackAuth": "binding: bindStrategy/createStrategy with upstream constructor"
+	},
+	"@octokit/auth-oauth-app": {
+		"createOAuthAppAuth": "binding: bindStrategy/createStrategy with upstream constructor",
+		"createOAuthUserAuth": "binding: bindStrategy/createStrategy with upstream constructor"
+	},
+	"@octokit/auth-oauth-device": {
+		"createOAuthDeviceAuth": "binding: bindStrategy/createStrategy with upstream constructor"
+	},
+	"@octokit/auth-oauth-user": {
+		"createOAuthUserAuth": "binding: bindStrategy/createStrategy with upstream constructor",
+		"requiresBasicAuth": "passthrough: import `requiresBasicAuth` from `@octokit/auth-oauth-user` (upstream synchronous guard)"
+	},
+	"@octokit/auth-token": {
+		"createTokenAuth": "binding: bindStrategy/createStrategy with upstream constructor"
+	},
+	"@octokit/auth-unauthenticated": {
+		"createUnauthenticatedAuth": "binding: bindStrategy/createStrategy with upstream constructor"
+	},
+	"@octokit/core": {
+		"Octokit": "binding: fromOctokit"
+	},
+	"@octokit/endpoint": {
+		"endpoint": "passthrough: standalone/endpoint (synchronous preparation)"
+	},
+	"@octokit/graphql": {
+		"GraphqlResponseError": "passthrough: standalone/GraphqlResponseError (upstream error class)",
+		"graphql": "binding: standalone/graphql",
+		"withCustomRequest": "binding: standalone/withCustomRequest"
+	},
+	"@octokit/oauth-app": {
+		"OAuthApp": "binding: oauth/fromOAuthApp (accepts upstream OAuthApp instance)",
+		"createAWSLambdaAPIGatewayV2Handler": "binding: middleware/lambda/createOAuthAWSLambdaAPIGatewayV2Handler (normalizes API Gateway v2 event)",
+		"createNodeMiddleware": "passthrough: middleware/node/createOAuthNodeMiddleware",
+		"createWebWorkerHandler": "passthrough: middleware/web/createOAuthWebWorkerHandler",
+		"handleRequest": "passthrough: middleware/web/handleRequest",
+		"sendNodeResponse": "passthrough: middleware/node/sendNodeResponse",
+		"unknownRouteResponse": "passthrough: middleware/web/unknownRouteResponse"
+	},
+	"@octokit/oauth-authorization-url": {
+		"oauthAuthorizationUrl": "passthrough: oauth/oauthAuthorizationUrl; binding: oauth/standaloneOAuth.oauthAuthorizationUrlEffect"
+	},
+	"@octokit/oauth-methods": {
+		"VERSION": "passthrough: import `VERSION` from `@octokit/oauth-methods` (upstream metadata)",
+		"checkToken": "binding: oauth/standaloneOAuth.checkToken",
+		"createDeviceCode": "binding: oauth/standaloneOAuth.createDeviceCode",
+		"deleteAuthorization": "binding: oauth/standaloneOAuth.deleteAuthorization",
+		"deleteToken": "binding: oauth/standaloneOAuth.deleteToken",
+		"exchangeDeviceCode": "binding: oauth/standaloneOAuth.exchangeDeviceCode",
+		"exchangeWebFlowCode": "binding: oauth/standaloneOAuth.exchangeWebFlowCode",
+		"getWebFlowAuthorizationUrl": "passthrough: oauth/standaloneOAuth.getWebFlowAuthorizationUrl; binding: oauth/standaloneOAuth.getWebFlowAuthorizationUrlEffect",
+		"refreshToken": "binding: oauth/standaloneOAuth.refreshToken",
+		"resetToken": "binding: oauth/standaloneOAuth.resetToken",
+		"scopeToken": "binding: oauth/standaloneOAuth.scopeToken"
+	},
+	"@octokit/openapi-types": {},
+	"@octokit/openapi-webhooks-types": {},
+	"@octokit/plugin-create-or-update-text-file": {
+		"composeCreateOrUpdateTextFile": "binding: plugins/composeCreateOrUpdateTextFile",
+		"createOrUpdateTextFile": "binding: plugins/createOrUpdateTextFile"
+	},
+	"@octokit/plugin-enterprise-cloud": {
+		"enterpriseCloud": "passthrough: import `enterpriseCloud` from `@octokit/plugin-enterprise-cloud` (upstream SDK plugin factory); binding: plugins/bindEnterprise(client, `enterpriseCloud`)"
+	},
+	"@octokit/plugin-enterprise-compatibility": {
+		"enterpriseCompatibility": "passthrough: import `enterpriseCompatibility` from `@octokit/plugin-enterprise-compatibility` (upstream SDK plugin factory)"
+	},
+	"@octokit/plugin-enterprise-server": {
+		"enterpriseServer313": "passthrough: import `enterpriseServer313` from `@octokit/plugin-enterprise-server` (upstream SDK plugin factory); binding: plugins/bindEnterprise(client, `enterpriseServer313`)",
+		"enterpriseServer313Admin": "passthrough: import `enterpriseServer313Admin` from `@octokit/plugin-enterprise-server` (upstream SDK plugin factory); binding: plugins/bindEnterprise(client, `enterpriseServer313Admin`)",
+		"enterpriseServer314": "passthrough: import `enterpriseServer314` from `@octokit/plugin-enterprise-server` (upstream SDK plugin factory); binding: plugins/bindEnterprise(client, `enterpriseServer314`)",
+		"enterpriseServer314Admin": "passthrough: import `enterpriseServer314Admin` from `@octokit/plugin-enterprise-server` (upstream SDK plugin factory); binding: plugins/bindEnterprise(client, `enterpriseServer314Admin`)",
+		"enterpriseServer315": "passthrough: import `enterpriseServer315` from `@octokit/plugin-enterprise-server` (upstream SDK plugin factory); binding: plugins/bindEnterprise(client, `enterpriseServer315`)",
+		"enterpriseServer315Admin": "passthrough: import `enterpriseServer315Admin` from `@octokit/plugin-enterprise-server` (upstream SDK plugin factory); binding: plugins/bindEnterprise(client, `enterpriseServer315Admin`)",
+		"enterpriseServer316": "passthrough: import `enterpriseServer316` from `@octokit/plugin-enterprise-server` (upstream SDK plugin factory); binding: plugins/bindEnterprise(client, `enterpriseServer316`)",
+		"enterpriseServer316Admin": "passthrough: import `enterpriseServer316Admin` from `@octokit/plugin-enterprise-server` (upstream SDK plugin factory); binding: plugins/bindEnterprise(client, `enterpriseServer316Admin`)"
+	},
+	"@octokit/plugin-paginate-graphql": {
+		"VERSION": "passthrough: import `VERSION` from `@octokit/plugin-paginate-graphql` (upstream metadata)",
+		"paginateGraphQL": "passthrough: import `paginateGraphQL` from `@octokit/plugin-paginate-graphql` (SDK plugin factory); binding: fromOctokit client graphql.paginate"
+	},
+	"@octokit/plugin-paginate-rest": {
+		"composePaginateRest": "binding: plugins/composePaginateRest",
+		"isPaginatingEndpoint": "passthrough: import `isPaginatingEndpoint` from `@octokit/plugin-paginate-rest` (upstream synchronous guard)",
+		"paginateRest": "passthrough: import `paginateRest` from `@octokit/plugin-paginate-rest` (SDK plugin factory); binding: fromOctokit client pagination",
+		"paginatingEndpoints": "passthrough: import `paginatingEndpoints` from `@octokit/plugin-paginate-rest` (upstream metadata)"
+	},
+	"@octokit/plugin-request-log": {
+		"requestLog": "passthrough: import `requestLog` from `@octokit/plugin-request-log` (upstream SDK plugin factory)"
+	},
+	"@octokit/plugin-rest-endpoint-methods": {
+		"legacyRestEndpointMethods": "passthrough: import `legacyRestEndpointMethods` from `@octokit/plugin-rest-endpoint-methods` (upstream SDK plugin factory)",
+		"restEndpointMethods": "passthrough: import `restEndpointMethods` from `@octokit/plugin-rest-endpoint-methods` (upstream SDK plugin factory)"
+	},
+	"@octokit/plugin-retry": {
+		"VERSION": "passthrough: import `VERSION` from `@octokit/plugin-retry` (upstream metadata)",
+		"retry": "passthrough: import `retry` from `@octokit/plugin-retry` (upstream SDK plugin factory)"
+	},
+	"@octokit/plugin-throttling": {
+		"throttling": "passthrough: import `throttling` from `@octokit/plugin-throttling` (upstream SDK plugin factory)"
+	},
+	"@octokit/request": {
+		"request": "binding: standalone/request"
+	},
+	"@octokit/request-error": {
+		"RequestError": "passthrough: import `RequestError` from `@octokit/request-error` (upstream error class)"
+	},
+	"@octokit/rest": {
+		"Octokit": "binding: fromOctokit"
+	},
+	"@octokit/types": {},
+	"@octokit/webhooks": {
+		"Webhooks": "binding: webhooks/fromWebhooks; passthrough: webhooks/Webhooks",
+		"createEventHandler": "binding: webhooks/fromEventHandler; passthrough: webhooks/createEventHandler",
+		"createNodeMiddleware": "passthrough: middleware/node/createWebhooksNodeMiddleware",
+		"createWebMiddleware": "passthrough: middleware/web/createWebhooksWebMiddleware",
+		"emitterEventNames": "passthrough: webhooks/emitterEventNames",
+		"validateEventName": "passthrough: webhooks/validateEventName"
+	},
+	"@octokit/webhooks-methods": {
+		"sign": "binding: webhooks/sign",
+		"verify": "binding: webhooks/verify",
+		"verifyWithFallback": "binding: webhooks/verifyWithFallback"
+	},
+	"octokit": {
+		"App": "binding: app/fromApp; passthrough: app/App",
+		"OAuthApp": "binding: oauth/fromOAuthApp; passthrough: oauth/OAuthApp",
+		"Octokit": "binding: fromOctokit",
+		"RequestError": "passthrough: import `RequestError` from `octokit` (upstream error class)",
+		"createNodeMiddleware": "passthrough: middleware/node/createAppNodeMiddleware"
+	}
+}

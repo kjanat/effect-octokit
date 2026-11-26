@@ -2,6 +2,8 @@
 
 Bind `App`, `App.defaults`, `App.VERSION`, `app.octokit`, `app.log`, conditional `app.oauth` and `app.webhooks`. Accessing an unconfigured OAuth or webhooks getter can throw. Avoid enumerating it while wrapping the parent. Keep the exact configured Octokit constructor for every child client, including instances supplied by webhook transforms.
 
+`fromApp` accepts both the standalone `@octokit/app` class with its default core client and App instances configured with a custom Octokit constructor. Child facades retain the configured client's types and authority.
+
 | Method                                                   | Caller-facing contract                                                                                                                  |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `getInstallationOctokit(id)`                             | An Effect yielding a client bound to that installation, with the original plugins and auth state.                                       |

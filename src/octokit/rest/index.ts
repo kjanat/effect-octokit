@@ -27,7 +27,12 @@ export function bindRestNamespace<N extends object>(rawNamespace: N): { [M in ke
 			const method = raw as unknown as Octokit['request'];
 			const invoke = (parameters?: RequestParameters) =>
 				operation(
-					(signal) => method(requestOptions(parameters, signal) as RequestParameters & { url: string }),
+					(signal) =>
+						method(
+							requestOptions(parameters, signal, method.endpoint.DEFAULTS) as RequestParameters & {
+								url: string;
+							},
+						),
 					requestSignal(parameters, method.endpoint.DEFAULTS),
 				);
 			const wrapped = Object.assign(invoke, {

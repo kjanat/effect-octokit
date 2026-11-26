@@ -10,6 +10,7 @@ Research snapshot, 26 November 2026. The baseline is the published npm artifact 
 | Event names and action discriminants                                         | [Webhook catalogue](webhook-events.md)                  |
 | Observations from source inspection and mock-transport runs                  | [Behavior and reproduction](observations.md)            |
 | Mapping from SDK member to Effect value                                      | [Bindings](../../src/octokit/README.md)                 |
+| Each inventoried runtime export and its adapter status                       | [Export mapping](export-mapping.md)                     |
 
 **Coverage boundary.** Target the JavaScript umbrella, its constituent client/App/OAuth/webhooks APIs, and documented optional public modules listed here. Use raw requests for routes outside the catalogue. Access plugin-specific members through a typed extension adapter or the concrete client callback. Add a catalogue entry when exposing a new named member. Internal private fields, SDKs for other languages, GitHub Actions workflow executables and experimental independent clients such as `octokit-next.js` are separate products.
 

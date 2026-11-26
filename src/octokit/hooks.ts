@@ -1,6 +1,8 @@
-import type { Effect, Scope } from 'effect';
+import { Effect, type Scope } from 'effect';
 import type { Octokit } from 'octokit';
 import { register } from '../effect/callbacks/index.ts';
+import type { OctokitError } from '../effect/errors/index.ts';
+import { operation } from '../effect/execution/index.ts';
 
 declare const upstreamHook: Octokit['hook'];
 type RequestBefore = Parameters<typeof upstreamHook.before<'request'>>[1];
@@ -15,11 +17,18 @@ type Method<N extends string> = N extends 'request'
 	: (options: unknown) => unknown;
 
 export type Hooks = {
+	<N extends string, E, R>(
+		name: N | N[],
+		method: (options: Options<N>, signal: AbortSignal) => Effect.Effect<Result<N>, E, R>,
+		options?: Options<N>,
+		callerSignal?: AbortSignal,
+	): Effect.Effect<Result<N>, OctokitError, R>;
 	<N extends string>(
 		name: N | N[],
-		method: (options: Options<N>) => Result<N> | Promise<Result<N>>,
+		method: (options: Options<N>, signal: AbortSignal) => Result<N> | PromiseLike<Result<N>>,
 		options?: Options<N>,
-	): Promise<Result<N>>;
+		callerSignal?: AbortSignal,
+	): Effect.Effect<Result<N>, OctokitError>;
 	before<N extends string, A, E, R>(
 		name: N,
 		handler: (options: Options<N>) => Effect.Effect<A, E, R>,
@@ -28,9 +37,9 @@ export type Hooks = {
 		name: N,
 		handler: (result: Result<N>, options: Options<N>) => Effect.Effect<A, E, R>,
 	): Effect.Effect<void, never, R | Scope.Scope>;
-	error<N extends string, A, E, R>(
+	error<N extends string, E, R>(
 		name: N,
-		handler: (error: HookError<N>, options: Options<N>) => Effect.Effect<A, E, R>,
+		handler: (error: HookError<N>, options: Options<N>) => Effect.Effect<Result<N>, E, R>,
 	): Effect.Effect<void, never, R | Scope.Scope>;
 	wrap<N extends string, E, R>(
 		name: N,
@@ -42,7 +51,28 @@ export type Hooks = {
 /** Bind scoped Effect handlers to an Octokit hook collection. */
 export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
 	const hook = client.hook;
-	return Object.assign(hook.bind(hook), {
+	const invoke = (
+		name: string | string[],
+		method: (options: unknown, signal: AbortSignal) => unknown,
+		options?: unknown,
+		callerSignal?: AbortSignal,
+	) =>
+		Effect.flatMap(Effect.context<unknown>(), (context) =>
+			operation(
+				(signal) =>
+					hook.call(
+						client,
+						Array.isArray(name) ? [...name] : name,
+						(value) => {
+							const result = method(value, signal);
+							return Effect.isEffect(result) ? Effect.runPromiseWith(context)(result, { signal }) : result;
+						},
+						options,
+					),
+				callerSignal,
+			),
+		);
+	return Object.assign(invoke, {
 		before: <E, R>(name: string, handler: (options: unknown) => Effect.Effect<void, E, R>) =>
 			register((callback: (options: unknown) => Promise<void>) => {
 				hook.before(name, callback);

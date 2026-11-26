@@ -19,6 +19,7 @@ export {
 	type OctokitError as GitHubError,
 	safeDiagnostic,
 } from './effect/errors/index.ts';
+export { traceRequest } from './effect/tracing/index.ts';
 export {
 	bindAppStrategy,
 	bindOAuthAppStrategy,
@@ -34,7 +35,7 @@ export {
 	createOrUpdateTextFile,
 	extend,
 	extensionTools,
-} from './octokit/plugins/index.ts';
+} from './octokit/plugins/extensions.ts';
 export { bindEnterprise } from './octokit/plugins/profiles.ts';
 
 type Auth = (...args: never[]) => Promise<unknown>;
@@ -68,10 +69,11 @@ export function fromOctokit<C extends object>(client: C): GitHubClient<C> {
 		const rest = bindRest({ rest: raw.rest });
 		Object.assign(facade, bindLegacy(raw as Pick<Octokit, 'rest'>, rest), { rest });
 	}
-	if (raw.hook) Object.assign(facade, { hook: bindHook({ hook: raw.hook }) });
+	if (raw.hook) Object.assign(facade, { hook: bindHook(raw as Pick<Octokit, 'hook'>) });
 	if (raw.graphql) Object.assign(facade, { graphql: bindGraphql({ graphql: raw.graphql }) });
-	if (raw.request && raw.paginate)
+	if (raw.request && raw.paginate) {
 		Object.assign(facade, bindPagination(raw as Pick<Octokit, 'request' | 'paginate'>));
+	}
 	if (raw.log) Object.assign(facade, { log: raw.log });
 	if (raw.retry) Object.assign(facade, { retry: raw.retry });
 	return facade as GitHubClient<C>;

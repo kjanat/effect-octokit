@@ -8,6 +8,7 @@ Use these package entry points to select the integration you need:
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `@kjanat/effect-octokit`                                    | `fromOctokit`, `GitHub`, layers, `bindStrategy`, `createStrategy`, `safeDiagnostic` |
 | `@kjanat/effect-octokit/auth`                               | `bindStrategy`, `createStrategy`                                                    |
+| `@kjanat/effect-octokit/standalone`                         | `request`, `graphql`, `withCustomRequest`, `endpoint`, `GraphqlResponseError`       |
 | `@kjanat/effect-octokit/app`                                | `fromApp`                                                                           |
 | `@kjanat/effect-octokit/oauth`                              | `fromOAuthApp`                                                                      |
 | `@kjanat/effect-octokit/webhooks`                           | `fromWebhooks`, `fromEventHandler`, signing and verification helpers                |
@@ -15,6 +16,14 @@ Use these package entry points to select the integration you need:
 | `@kjanat/effect-octokit/middleware/node`, `/web`, `/lambda` | Host-specific middleware and invocation helpers                                     |
 
 The snippets below illustrate composition; supply the imports and application values in your own program.
+
+The plugins entry point also exports `composePaginateRest(client, routeOrMethod, parameters?, mapper?)` and `composePaginateRest.iterator(...)`. These use the standalone REST pagination plugin with an existing raw Octokit Core client. Collection returns an Effect; the iterator returns a fresh, pull-driven Stream for each run. The mapper is synchronous and may call `done()` to stop after the current page.
+
+For standalone SDK functions, import `request`, `graphql`, or `withCustomRequest` from `@kjanat/effect-octokit/standalone`. They return Effects while retaining the corresponding upstream request or GraphQL call forms; `endpoint` remains a synchronous upstream helper.
+
+For an installed Enterprise plugin, `bindEnterprise(rawClient, 'enterpriseServer316')` binds the named profile with its generated method keys. Profile validation checks method names and route metadata in each namespace. Route types use matching upstream declarations where available; unmatched routes return `unknown`. The SDK plugin itself is installed on the raw client first.
+
+Use `traceRequest(rawClient, 'rest', (request) => github.rest.repos.get({ owner, repo, request }))` to opt a request into tracing. It records an operation span and per-fetch attempt spans without URLs, headers, bodies or error messages. The provided request options must reach the SDK operation for its attempts to be observed. See [request tracing](../src/effect/tracing/README.md) for the other families and custom fetch behavior.
 
 Calls keep their Octokit member paths. A request returns a lazy `Effect`, each page iterator returns a `Stream`, and endpoint preparation runs synchronously. The table describes the intended execution rules for each family; consult the [compatibility report](compatibility.md) for the verified baseline.
 

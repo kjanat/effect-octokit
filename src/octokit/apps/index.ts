@@ -1,5 +1,5 @@
+import type { App } from '@octokit/app';
 import { Effect, Stream } from 'effect';
-import type { App } from 'octokit';
 import { classifyError, type OctokitError } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 import { fromIterator } from '../../effect/streams/index.ts';

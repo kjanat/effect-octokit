@@ -1,7 +1,6 @@
 {
 	"name": "@kjanat/effect-octokit",
-	"version": "0.0.0",
-	"private": true,
+	"version": "0.1.0",
 	"description": "An Effect adapter for Octokit clients, pagination, and callbacks.",
 	"keywords": [
 		"effect",
@@ -25,6 +24,7 @@
 		"./middleware/web": "./dist/middleware/web.mjs",
 		"./oauth": "./dist/oauth.mjs",
 		"./plugins": "./dist/plugins.mjs",
+		"./standalone": "./dist/standalone.mjs",
 		"./webhooks": "./dist/webhooks.mjs",
 		"./package.json": "./package.json"
 	},
@@ -53,10 +53,13 @@
 		"@octokit/app": "catalog:research",
 		"@octokit/auth-app": "catalog:research",
 		"@octokit/auth-oauth-app": "catalog:research",
+		"@octokit/endpoint": "catalog:research",
+		"@octokit/graphql": "catalog:research",
 		"@octokit/oauth-app": "catalog:research",
 		"@octokit/oauth-authorization-url": "catalog:research",
 		"@octokit/oauth-methods": "catalog:research",
 		"@octokit/plugin-paginate-rest": "catalog:research",
+		"@octokit/request": "catalog:research",
 		"@octokit/types": "catalog:research",
 		"@octokit/webhooks": "catalog:research",
 		"@octokit/webhooks-methods": "catalog:research"
@@ -82,6 +85,9 @@
 		"octokit": "catalog:"
 	},
 	"packageManager": "bun@1.4.5",
+	"publishConfig": {
+		"access": "public"
+	},
 	"catalog": {
 		"@astrojs/markdown-remark": "^7.3.10",
 		"@astrojs/starlight": "^0.43.1",
@@ -95,7 +101,9 @@
 		"octokit": "^5.0.5",
 		"parse5": "8.1.1",
 		"tsdown": "^0.23.7",
-		"typescript": "^7.0.2"
+		"typescript": "^7.0.2",
+		"@vercel/analytics": "^2.0.1",
+		"@vercel/speed-insights": "^2.1.0"
 	},
 	"catalogs": {
 		"research": {
