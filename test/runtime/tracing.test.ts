@@ -30,7 +30,7 @@ test('records a logical span and one child per actual retry using the configured
 		},
 	});
 	const github = fromOctokit(raw);
-	const effect = traceRequest(raw, 'rest', (request) =>
+	const effect = traceRequest(github, 'rest', (request) =>
 		github.rest.repos.get({ owner: 'secret-owner', repo: 'secret-repo', request }),
 	);
 	expect(calls).toBe(0);

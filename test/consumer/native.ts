@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
-import { GitHub, waitForPullRequestChecks } from '@kjanat/effect-octokit';
+import { GitHub, traceRequest, waitForPullRequestChecks } from '@kjanat/effect-octokit';
 import { makeApp } from '@kjanat/effect-octokit/app';
-import { authenticateDevice, createStrategy, createTokenAuth } from '@kjanat/effect-octokit/auth';
+import {
+	authenticateDevice,
+	createCallbackAuth,
+	createStrategy,
+	createTokenAuth,
+} from '@kjanat/effect-octokit/auth';
 import { makeOAuthLambdaHandler } from '@kjanat/effect-octokit/middleware/lambda';
 import {
 	makeAppNodeHandler,
@@ -13,7 +18,7 @@ import { makeOAuthApp } from '@kjanat/effect-octokit/oauth';
 import { makeEnterprise, updateTextFile } from '@kjanat/effect-octokit/plugins';
 import type { Endpoints, OpenapiTypes } from '@kjanat/effect-octokit/types';
 import { makeWebhooks } from '@kjanat/effect-octokit/webhooks';
-import { Config, Effect, Redacted } from 'effect';
+import { Config, Context, Effect, Redacted } from 'effect';
 
 const repository = { owner: 'a', repo: 'b' };
 let hookCalls = 0;
@@ -191,3 +196,35 @@ const file = await Effect.runPromise(
 	),
 );
 assert.equal(file.updated, false);
+
+class TokenSource extends Context.Service<TokenSource, { read: Effect.Effect<Redacted.Redacted<string>> }>()(
+	'consumer/TokenSource',
+) {}
+const callbackAuth = createCallbackAuth({
+	callback: () => Effect.flatMap(TokenSource, (source) => source.read),
+});
+const authConsumer = Effect.gen(function* () {
+	const client = yield* GitHub;
+	const user = yield* traceRequest(client, 'rest', (request) =>
+		client.rest.users.getAuthenticated({ request }),
+	);
+	assert.equal(user.data.login, 'consumer');
+});
+await Effect.runPromise(
+	authConsumer.pipe(
+		Effect.provide(
+			callbackAuth.layer({
+				throttle: { enabled: false },
+				request: {
+					fetch: async (_url: string, init: RequestInit) => {
+						assert.equal(new Headers(init.headers).get('authorization'), 'token consumer-token');
+						return Response.json({ login: 'consumer' });
+					},
+				},
+			}),
+		),
+		Effect.provideService(TokenSource, { read: Effect.succeed(Redacted.make('consumer-token')) }),
+	),
+);
+const simpleAuth = createCallbackAuth({ callback: () => Effect.succeed('token') });
+assert.equal((await Effect.runPromise(simpleAuth.authenticate())).type, 'token');

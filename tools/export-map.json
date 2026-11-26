@@ -16,7 +16,7 @@
 		"createOAuthUserAuth": "binding: auth/createStrategy with auth/createOAuthUserAuth"
 	},
 	"@octokit/auth-callback": {
-		"createCallbackAuth": "binding: auth/createStrategy with auth/createCallbackAuth"
+		"createCallbackAuth": "binding: auth/createCallbackAuth (authenticate, layer)"
 	},
 	"@octokit/auth-oauth-app": {
 		"createOAuthAppAuth": "binding: auth/makeOAuthAppAuth",

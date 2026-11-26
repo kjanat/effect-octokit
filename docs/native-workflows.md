@@ -58,6 +58,29 @@ const login = authenticateDevice({ clientId: 'your-client-id', scopes: ['read:us
 
 The verification callback can require services and fail in its own error channel. The device grant returns the credential after GitHub approves it. `/auth` also provides token, callback, unauthenticated, app, OAuth app and OAuth user strategies. `/actions` provides `makeActionsClient()` and `makeActionAuth()` for a GitHub Actions job.
 
+## Fetch a credential for each request and trace its HTTP attempts
+
+```ts
+import { GitHub, traceRequest } from '@kjanat/effect-octokit';
+import { createCallbackAuth } from '@kjanat/effect-octokit/auth';
+import { Config, Effect } from 'effect';
+
+const auth = createCallbackAuth({
+	callback: () =>
+		Effect.gen(function* () {
+			return yield* Config.Redacted('GITHUB_TOKEN');
+		}),
+});
+const getUser = Effect.gen(function* () {
+	const github = yield* GitHub;
+	return yield* traceRequest(github, 'rest', (request) => github.rest.users.getAuthenticated({ request }));
+});
+const user = await Effect.runPromise(getUser.pipe(Effect.provide(auth.layer())));
+console.log(user.data.login);
+```
+
+The callback can read an Effect service, return a redacted token, or return `undefined` for an anonymous request. Supply the callback's services to `auth.layer()`. Each request reads the current credential. Interrupting a request also interrupts its pending credential lookup. To inspect the authentication result directly, use `yield* auth.authenticate()` in an Effect program. This retains the callback's typed failures. On a client request, a credential failure travels through the client's usual `OctokitError` channel with the original cause.
+
 ## Hooks, plugins and types
 
 Inside `Effect.scoped`, register a request wrapper with `yield* client.hook.wrap('request', (next, options) => next(options).pipe(Effect.withSpan('github.request')))`. Keep the request in the same scope. `wrapRaw` accepts the SDK's Promise-based continuation for existing hooks.

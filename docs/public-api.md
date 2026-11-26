@@ -25,7 +25,7 @@ For standalone SDK functions, import `request`, `graphql`, or `withCustomRequest
 
 For an installed Enterprise plugin, `bindEnterprise(rawClient, 'enterpriseServer316')` binds the named profile with its generated method keys. Profile validation checks method names and route metadata in each namespace. Route types use matching upstream declarations where available; unmatched routes return `unknown`. `makeEnterprise(profile, options)` creates a client with the matching plugin.
 
-Use `traceRequest(rawClient, 'rest', (request) => github.rest.repos.get({ owner, repo, request }))` to opt a request into tracing. It records an operation span and per-fetch attempt spans without URLs, headers, bodies or error messages. The provided request options must reach the SDK operation for its attempts to be observed. See [request tracing](../src/effect/tracing/README.md) for the other families and custom fetch behavior.
+Use `traceRequest(github, 'rest', (request) => github.rest.repos.get({ owner, repo, request }))` to opt a request into tracing. It records an operation span and per-fetch attempt spans without URLs, headers, bodies or error messages. The provided request options must reach the SDK operation for its attempts to be observed. See [request tracing](../src/effect/tracing/README.md) for the other families and custom fetch behavior.
 
 Calls keep their Octokit member paths. A request returns a lazy `Effect`, each page iterator returns a `Stream`, and endpoint preparation runs synchronously. The table describes the intended execution rules for each family; consult the [compatibility report](compatibility.md) for the verified baseline.
 

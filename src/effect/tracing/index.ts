@@ -1,7 +1,7 @@
 import type { RequestRequestOptions } from '@octokit/types';
 import type { Tracer } from 'effect';
 import { Effect, Exit } from 'effect';
-import type { Octokit } from 'octokit';
+import type { Request } from '../../octokit/client/index.ts';
 
 type Family = 'request' | 'rest' | 'graphql';
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -23,7 +23,7 @@ function safeSpan<A, E, R>(
 
 /** Trace one operation. Pass the supplied request options to that operation. */
 export function traceRequest<A, E, R>(
-	client: Pick<Octokit, 'request'>,
+	client: { readonly request: Pick<Request, 'endpoint'> },
 	family: Family,
 	run: (request: RequestRequestOptions) => Effect.Effect<A, E, R>,
 	options: RequestRequestOptions = {},

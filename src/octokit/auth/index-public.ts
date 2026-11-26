@@ -1,10 +1,11 @@
 export { createAppAuth } from '@octokit/auth-app';
-export { createCallbackAuth } from '@octokit/auth-callback';
 export { createOAuthAppAuth } from '@octokit/auth-oauth-app';
 export { createOAuthDeviceAuth } from '@octokit/auth-oauth-device';
 export { createOAuthUserAuth, requiresBasicAuth } from '@octokit/auth-oauth-user';
 export { createTokenAuth } from '@octokit/auth-token';
 export { createUnauthenticatedAuth } from '@octokit/auth-unauthenticated';
+export type { CallbackAuth } from './callback.ts';
+export { createCallbackAuth } from './callback.ts';
 export type { DeviceOptions, DeviceVerification } from './device.ts';
 export { authenticateDevice } from './device.ts';
 export * from './strategies.ts';
