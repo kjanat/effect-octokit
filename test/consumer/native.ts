@@ -16,6 +16,7 @@ import {
 import { makeOAuthWebHandler, makeWebhooksWebHandler } from '@kjanat/effect-octokit/middleware/web';
 import { makeOAuthApp } from '@kjanat/effect-octokit/oauth';
 import { makeEnterprise, updateTextFile } from '@kjanat/effect-octokit/plugins';
+import { GitHubReads } from '@kjanat/effect-octokit/reads';
 import type { Endpoints, OpenapiTypes } from '@kjanat/effect-octokit/types';
 import { makeWebhooks } from '@kjanat/effect-octokit/webhooks';
 import { Config, Context, Effect, Redacted } from 'effect';
@@ -228,3 +229,17 @@ await Effect.runPromise(
 );
 const simpleAuth = createCallbackAuth({ callback: () => Effect.succeed('token') });
 assert.equal((await Effect.runPromise(simpleAuth.authenticate())).type, 'token');
+
+const selected = await Effect.runPromise(
+	Effect.flatMap(GitHubReads, (read) => read.repository(repository, ['name'])).pipe(
+		Effect.provide(
+			GitHubReads.layerToken('abc', {
+				throttle: { enabled: false },
+				request: { fetch: async () => Response.json({ data: { r0: { name: 'packed' } } }) },
+			}),
+		),
+	),
+);
+assert.equal(selected.name.toUpperCase(), 'PACKED');
+// @ts-expect-error Only selected fields are available.
+void selected.description;

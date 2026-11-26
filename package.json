@@ -25,6 +25,7 @@
 		"./middleware/web": "./dist/middleware/web.mjs",
 		"./oauth": "./dist/oauth.mjs",
 		"./plugins": "./dist/plugins.mjs",
+		"./reads": "./dist/reads.mjs",
 		"./standalone": "./dist/standalone.mjs",
 		"./types": "./dist/types.mjs",
 		"./webhooks": "./dist/webhooks.mjs",
@@ -89,6 +90,7 @@
 		"octokit": "catalog:"
 	},
 	"devDependencies": {
+		"@octokit/graphql-schema": "catalog:",
 		"@biomejs/biome": "catalog:",
 		"@types/bun": "catalog:",
 		"@types/node": "catalog:",
@@ -103,6 +105,7 @@
 		"access": "public"
 	},
 	"catalog": {
+		"@octokit/graphql-schema": "^15.26.1",
 		"@astrojs/markdown-remark": "^7.3.10",
 		"@astrojs/starlight": "^0.43.1",
 		"@biomejs/biome": "2.6.9",

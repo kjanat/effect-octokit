@@ -16,6 +16,7 @@ import { bindPagination } from './octokit/pagination/index.ts';
 import { bindLegacy } from './octokit/plugins/profiles.ts';
 import type { Rest } from './octokit/rest/index.ts';
 import { bindRest } from './octokit/rest/index.ts';
+import { identify } from './reads/identity.ts';
 
 export type { Endpoints } from '@octokit/types';
 export type { PageInfoBackward, PageInfoForward } from 'octokit';
@@ -87,10 +88,18 @@ const StandardService: Context.ServiceClass<
 	GitHubClient<Octokit>
 > = Context.Service<GitHub, GitHubClient<Octokit>>()(serviceId);
 export type GitHubOptions = ConstructorParameters<typeof Octokit>[0];
+function credentialMode(options?: GitHubOptions) {
+	if (options?.authStrategy || options?.request?.headers || options?.headers) return 'dynamic';
+	if (typeof options?.auth === 'string' && options.auth.length) return 'token';
+	return options?.auth ? 'dynamic' : 'anonymous';
+}
 export function makeGitHub(
 	options?: GitHubOptions,
 ): Effect.Effect<GitHubClient<Octokit>, import('./effect/errors/index.ts').OctokitError> {
-	return Effect.try({ try: () => fromOctokit(new Octokit(options)), catch: classifyError });
+	return Effect.try({
+		try: () => identify(fromOctokit(new Octokit(options)), credentialMode(options)),
+		catch: classifyError,
+	});
 }
 
 export class GitHub extends StandardService {

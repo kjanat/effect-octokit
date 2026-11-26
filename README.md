@@ -8,6 +8,8 @@ An Effect adapter for Octokit, with an endpoint reference and compatibility expe
 
 The [adapter](docs/public-api.md) creates the client with `GitHub.layer()`, `GitHub.layerToken(token)` or `GitHub.layerConfig()`. Application code imports from `effect` and `@kjanat/effect-octokit`, including its [App, OAuth and webhook modules](docs/native-workflows.md). Octokit handles route expansion, authentication and plugin hooks. The [Effect modules](src/effect/README.md) define when work starts, how interruption reaches fetch, and how a stream releases its iterator. The [compatibility report](docs/compatibility.md) records the locked baseline and verification boundaries.
 
+Use [batched reads](docs/native-workflows.md#read-several-things-in-one-request) when concurrent consumers need different fields of a repository, issue or pull request. The read service combines their selections and chooses REST or GraphQL for them.
+
 ## Development
 
 Install the tool versions in [mise.toml](mise.toml), then run from the repository root:

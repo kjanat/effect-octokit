@@ -4,18 +4,19 @@ Use `GitHub.layer()`, `GitHub.layerToken(token)` or `GitHub.layerConfig()` to pr
 
 Use these package entry points to select the integration you need:
 
-| Import                                                      | Main helpers                                                                              |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `@kjanat/effect-octokit`                                    | `GitHub`, `makeGitHub`, `fromOctokit`, `waitForPullRequestChecks`, `safeDiagnostic`       |
-| `@kjanat/effect-octokit/auth`                               | `authenticateDevice`, `makeAppAuth`, `makeOAuthAppAuth`, `createStrategy`, `bindStrategy` |
-| `@kjanat/effect-octokit/actions`                            | `makeActionsClient`, `makeActionAuth`                                                     |
-| `@kjanat/effect-octokit/types`                              | Named endpoint types and per-package type namespaces                                      |
-| `@kjanat/effect-octokit/standalone`                         | `request`, `graphql`, `withCustomRequest`, `endpoint`, `GraphqlResponseError`             |
-| `@kjanat/effect-octokit/app`                                | `makeApp`, `fromApp`                                                                      |
-| `@kjanat/effect-octokit/oauth`                              | `makeOAuthApp`, `fromOAuthApp`                                                            |
-| `@kjanat/effect-octokit/webhooks`                           | `makeWebhooks`, `fromWebhooks`, `fromEventHandler`, signing and verification helpers      |
-| `@kjanat/effect-octokit/plugins`                            | `makeEnterprise`, `updateTextFile`, `extend`, `bindEnterprise`                            |
-| `@kjanat/effect-octokit/middleware/node`, `/web`, `/lambda` | Host-specific middleware and invocation helpers                                           |
+| Import                                                      | Main helpers                                                                                 |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `@kjanat/effect-octokit`                                    | `GitHub`, `makeGitHub`, `fromOctokit`, `waitForPullRequestChecks`, `safeDiagnostic`          |
+| `@kjanat/effect-octokit/reads`                              | `GitHubReads` for field selections, automatic REST/GraphQL routing and typed GraphQL queries |
+| `@kjanat/effect-octokit/auth`                               | `authenticateDevice`, `makeAppAuth`, `makeOAuthAppAuth`, `createStrategy`, `bindStrategy`    |
+| `@kjanat/effect-octokit/actions`                            | `makeActionsClient`, `makeActionAuth`                                                        |
+| `@kjanat/effect-octokit/types`                              | Named endpoint types and per-package type namespaces                                         |
+| `@kjanat/effect-octokit/standalone`                         | `request`, `graphql`, `withCustomRequest`, `endpoint`, `GraphqlResponseError`                |
+| `@kjanat/effect-octokit/app`                                | `makeApp`, `fromApp`                                                                         |
+| `@kjanat/effect-octokit/oauth`                              | `makeOAuthApp`, `fromOAuthApp`                                                               |
+| `@kjanat/effect-octokit/webhooks`                           | `makeWebhooks`, `fromWebhooks`, `fromEventHandler`, signing and verification helpers         |
+| `@kjanat/effect-octokit/plugins`                            | `makeEnterprise`, `updateTextFile`, `extend`, `bindEnterprise`                               |
+| `@kjanat/effect-octokit/middleware/node`, `/web`, `/lambda` | Host-specific middleware and invocation helpers                                              |
 
 The snippets below illustrate composition; supply the imports and application values in your own program.
 

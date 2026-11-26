@@ -3,6 +3,7 @@ import { defineConfig } from 'tsdown';
 export default defineConfig({
 	entry: {
 		index: 'src/index.ts',
+		reads: 'src/reads/index.ts',
 		auth: 'src/octokit/auth/index-public.ts',
 		actions: 'src/octokit/actions.ts',
 		types: 'src/octokit/types.ts',
