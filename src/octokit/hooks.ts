@@ -60,16 +60,20 @@ export type Hooks = {
 const isRequestOptions = (value: unknown): value is Options<'request'> =>
 	typeof value === 'object' && value !== null && 'url' in value;
 
+const isHookEffect = <A, E, R>(
+	value: A | PromiseLike<A> | Effect.Effect<A, E, R>,
+): value is Effect.Effect<A, E, R> => Effect.isEffect(value);
+
 /** Bind scoped Effect handlers to an Octokit hook collection. */
 export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
 	const hook = client.hook;
-	const invoke = (
+	const invoke = <A, E, R>(
 		name: string | string[],
-		method: (options: unknown, signal: AbortSignal) => unknown,
+		method: (options: unknown, signal: AbortSignal) => A | PromiseLike<A> | Effect.Effect<A, E, R>,
 		options?: unknown,
 		callerSignal?: AbortSignal,
 	) =>
-		Effect.flatMap(Effect.context<unknown>(), (context) =>
+		Effect.flatMap(Effect.context<R>(), (context) =>
 			operation(
 				(signal) =>
 					hook.call(
@@ -77,7 +81,7 @@ export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
 						Array.isArray(name) ? [...name] : name,
 						(value) => {
 							const result = method(value, signal);
-							return Effect.isEffect(result) ? Effect.runPromiseWith(context)(result, { signal }) : result;
+							return isHookEffect(result) ? Effect.runPromiseWith(context)(result, { signal }) : result;
 						},
 						options,
 					),
@@ -112,8 +116,12 @@ export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
 		) =>
 			register(
 				(callback: (method: (options: unknown) => unknown, options: unknown) => Promise<unknown>) => {
-					hook.wrap(name, callback);
-					return () => hook.remove(name, callback);
+					const wrapped = (...args: Parameters<typeof callback>) =>
+						callback(...args).catch((cause: unknown) => {
+							throw toHookFailure(cause);
+						});
+					hook.wrap(name, wrapped);
+					return () => hook.remove(name, wrapped);
 				},
 				(method, options) =>
 					handler(
@@ -128,7 +136,7 @@ export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
 								name === 'request' && isRequestOptions(value) ? value.request?.signal : undefined,
 							),
 						options,
-					).pipe(Effect.mapError(toHookFailure)),
+					),
 			),
 		wrapRaw: <E, R>(
 			name: string,

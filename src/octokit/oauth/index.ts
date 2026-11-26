@@ -116,20 +116,18 @@ export const fromOAuthApp = <T extends OAuthLike>(app: T): OAuthFacade<T> => {
 		raw: app,
 		type: app.type,
 		octokit: fromOctokit(app.octokit),
-		on: (
+		on: <E, R>(
 			names: Parameters<T['on']>[0],
-			handler: (event: Parameters<Parameters<T['on']>[1]>[0]) => Effect.Effect<unknown, unknown, never>,
+			handler: (event: Parameters<Parameters<T['on']>[1]>[0]) => Effect.Effect<unknown, E, R>,
 		) =>
 			Effect.gen(function* () {
-				const context = yield* Effect.context<never>();
+				const context = yield* Effect.context<R>();
 				yield* Effect.sync(() => {
 					app.on(names, (event) => Effect.runPromiseWith(context)(Effect.suspend(() => handler(event))));
 				});
 			}),
-		onScoped: (
-			names: Parameters<T['on']>[0],
-			handler: Parameters<typeof subscribeOAuth<T, unknown, never>>[2],
-		) => subscribeOAuth(app, names, handler),
+		onScoped: <E, R>(names: Parameters<T['on']>[0], handler: Parameters<typeof subscribeOAuth<T, E, R>>[2]) =>
+			subscribeOAuth(app, names, handler),
 		onRaw: app.on,
 		getWebFlowAuthorizationUrl: app.getWebFlowAuthorizationUrl,
 		getWebFlowAuthorizationUrlEffect: defer(app.getWebFlowAuthorizationUrl),

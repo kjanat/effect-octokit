@@ -2,8 +2,9 @@ import { expect, test } from 'bun:test';
 import { Octokit as Core } from '@octokit/core';
 import { Effect } from 'effect';
 import { Octokit } from 'octokit';
-import { fromOctokit } from '../../src/index.ts';
+import { fromOctokit, GitHub } from '../../src/index.ts';
 import { bindGraphql } from '../../src/octokit/graphql/index.ts';
+import { bodyText, requestUrl } from '../../tools/fixtures/request.ts';
 
 const json = (value: unknown) =>
 	new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });
@@ -23,7 +24,7 @@ test('decorated REST calls match upstream requests and warnings', async () => {
 		},
 		request: {
 			fetch: async (url: RequestInfo | URL, init?: RequestInit) => {
-				requests.push({ url: String(url), method: init?.method, body: init?.body });
+				requests.push({ url: requestUrl(url).href, method: init?.method, body: init?.body });
 				return json({ ok: true });
 			},
 		},
@@ -36,7 +37,7 @@ test('decorated REST calls match upstream requests and warnings', async () => {
 	await raw.rest.repos.setStatusCheckContexts(args);
 	await Effect.runPromise(adapter.rest.repos.setStatusCheckContexts(args));
 	expect(requests[1]).toEqual(requests[0]);
-	expect(JSON.parse(String(requests[1]?.body))).toEqual(['ci']);
+	expect(JSON.parse(bodyText(requests[1]?.body))).toEqual(['ci']);
 	const legacy = { owner: 'owner', repo: 'repo', branch: 'main' };
 	await raw.rest.repos.updateStatusCheckPotection(legacy);
 	await Effect.runPromise(adapter.rest.repos.updateStatusCheckPotection(legacy));
@@ -51,7 +52,7 @@ test('defaulted decorated methods use upstream default behavior', async () => {
 	const raw = new Octokit({
 		request: {
 			fetch: async (_url: RequestInfo | URL, init?: RequestInit) => {
-				bodies.push(JSON.parse(String(init?.body)));
+				bodies.push(JSON.parse(bodyText(init?.body)));
 				return json({});
 			},
 		},
@@ -89,7 +90,7 @@ test('GraphQL call forms, defaults, hooks and core capability match upstream', a
 	const raw = new Core({
 		request: {
 			fetch: async (_url: RequestInfo | URL, init?: RequestInit) => {
-				bodies.push(JSON.parse(String(init?.body)));
+				bodies.push(JSON.parse(bodyText(init?.body)));
 				return json({ data: { viewer: { login: 'test' } } });
 			},
 		},
@@ -146,7 +147,7 @@ test('upload host and custom fetch with request hook match upstream', async () =
 	const raw = new Octokit({
 		request: {
 			fetch: async (url: RequestInfo | URL, init?: RequestInit) => {
-				calls.push({ url: String(url), headers: new Headers(init?.headers) });
+				calls.push({ url: requestUrl(url).href, headers: new Headers(init?.headers) });
 				return json({});
 			},
 		},
@@ -190,7 +191,9 @@ test('GraphQL partial data and error details survive HTTP 200 failures', async (
 				),
 		},
 	});
-	const failure = await Effect.runPromise(Effect.flip(fromOctokit(raw).graphql('{ viewer { login } }')));
+	const failure = await Effect.runPromise(
+		Effect.flip(fromOctokit(raw).graphql<{ viewer: { login: string } }>('{ viewer { login } }')),
+	);
 	expect(failure._tag).toBe('GraphqlError');
 	if (failure._tag === 'GraphqlError') {
 		expect(failure.data).toEqual({ viewer: null });
@@ -198,4 +201,28 @@ test('GraphQL partial data and error details survive HTTP 200 failures', async (
 			{ message: 'denied', path: ['viewer'], extensions: { code: 'FORBIDDEN' } },
 		]);
 	}
+});
+
+test('the GitHub service executes explicit mutations separately', async () => {
+	const query = 'mutation Star($id: ID!) { addStar(input: {starrableId: $id}) { clientMutationId } }';
+	const bodies: unknown[] = [];
+	const layer = GitHub.layerToken('abc', {
+		request: {
+			fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+				expect(requestUrl(input).pathname).toBe('/graphql');
+				expect(init?.method).toBe('POST');
+				bodies.push(JSON.parse(bodyText(init?.body)));
+				return json({ data: { addStar: { clientMutationId: 'ok' } } });
+			},
+		},
+	});
+	const write = Effect.flatMap(GitHub, (github) =>
+		github.graphql<{ addStar: { clientMutationId: string } }>(query, { id: 'repo' }),
+	);
+	expect(bodies).toHaveLength(0);
+	const results = await Effect.runPromise(
+		Effect.all([write, write], { concurrency: 'unbounded' }).pipe(Effect.provide(layer)),
+	);
+	expect(results.map((result) => result.addStar.clientMutationId)).toEqual(['ok', 'ok']);
+	expect(bodies).toEqual(Array(2).fill({ query, variables: { id: 'repo' } }));
 });

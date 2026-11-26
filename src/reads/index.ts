@@ -82,7 +82,7 @@ function rest(client: Client, entity: Entity) {
 	return Effect.gen(function* () {
 		const { data } = yield* response;
 		if (kind === 'issue' && Predicate.isObject(data) && 'pull_request' in data)
-			return yield* Effect.fail(new ReadNotFound({ kind }));
+			return yield* new ReadNotFound({ kind });
 		yield* distribute(entity, data, 'rest');
 	}).pipe(
 		Effect.catch((error) =>
@@ -118,9 +118,9 @@ export class GitHubReads extends Context.Service<GitHubReads, Reads>()('@kjanat/
 					concurrency < 1 ||
 					concurrency > 16
 				)
-					return yield* Effect.fail(
-						new InvalidRead({ message: 'maxBatchSize must be 1–50 and concurrency must be 1–16' }),
-					);
+					return yield* new InvalidRead({
+						message: 'maxBatchSize must be 1–50 and concurrency must be 1–16',
+					});
 				const gate = yield* Semaphore.make(concurrency);
 				const transport = graphTransport(client);
 				const protocol = {

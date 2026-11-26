@@ -36,7 +36,7 @@ A layer defaults to ten distinct objects per GraphQL request and two simultaneou
 
 ### Bring a typed GraphQL query
 
-Use `read.query(Operation, variables)` for data beyond those three projections, including organizations, projects and nested connections. It accepts Effect query operations with self-contained variable and result schemas. Define the operation once in a module. With a fixed token, concurrent uses of a compatible template share a POST, and equal variable sets share a result. Templates emitted by `@effect/graphql-generator` work directly. Plain documents and templates that Effect cannot alias execute individually. Pagination still requires requesting the next cursor. Writes use the explicit mutation API.
+Use `read.query(Operation, variables)` for data beyond those three projections, including organizations, projects and nested connections. It accepts Effect query operations with self-contained variable and result schemas. Define the operation once in a module. With a fixed token, concurrent uses of a compatible template share a POST, and equal variable sets share a result. Templates emitted by `@effect/graphql-generator` work directly. Plain documents and templates that Effect cannot alias execute individually. Pagination still requires requesting the next cursor. To write, yield the `GitHub` service and call `github.graphql(mutationDocument, variables)`. Each execution sends its own operation. The read planner checks the selected operation before sending it.
 
 ```ts
 import { GitHubReads } from '@kjanat/effect-octokit/reads';
@@ -113,7 +113,7 @@ const login = authenticateDevice({ clientId: 'your-client-id', scopes: ['read:us
 );
 ```
 
-The verification callback can require services and fail in its own error channel. The device grant returns the credential after GitHub approves it. `/auth` also provides token, callback, unauthenticated, app, OAuth app and OAuth user strategies. `/actions` provides `makeActionsClient()` and `makeActionAuth()` for a GitHub Actions job.
+The verification callback can require services and fail in its own error channel. The device grant returns the credential after GitHub approves it. `/auth` also provides token, callback, unauthenticated, app, OAuth app and OAuth user strategies. `/actions` provides `makeActionsClient()` and `actionAuth` for a GitHub Actions job.
 
 ## Fetch a credential for each request and trace its HTTP attempts
 
@@ -136,7 +136,7 @@ const user = await Effect.runPromise(getUser.pipe(Effect.provide(auth.layer())))
 console.log(user.data.login);
 ```
 
-The callback can read an Effect service, return a redacted token, or return `undefined` for an anonymous request. Supply the callback's services to `auth.layer()`. Each request reads the current credential. Interrupting a request also interrupts its pending credential lookup. To inspect the authentication result directly, use `yield* auth.authenticate()` in an Effect program. This retains the callback's typed failures. On a client request, a credential failure travels through the client's usual `OctokitError` channel with the original cause.
+The callback can read an Effect service, return a redacted token, or return `undefined` for an anonymous request. Supply the callback's services to `auth.layer()`. Each request reads the current credential. Interrupting a request also interrupts its pending credential lookup. To inspect the authentication result directly, use `yield* auth.authentication` in an Effect program. This retains the callback's typed failures. On a client request, a credential failure travels through the client's usual `OctokitError` channel with the original cause.
 
 ## Hooks, plugins and types
 

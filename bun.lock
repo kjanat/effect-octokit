@@ -39,6 +39,7 @@
         "@octokit/types": "catalog:research",
         "@octokit/webhooks": "catalog:research",
         "@octokit/webhooks-methods": "catalog:research",
+        "graphql": "catalog:",
         "octokit": "catalog:",
       },
       "devDependencies": {
@@ -128,6 +129,7 @@
     "@vercel/speed-insights": "^2.1.0",
     "astro": "^7.4.13",
     "effect": "^4.1.5",
+    "graphql": "^16.15.0",
     "octokit": "^5.0.5",
     "oxlint": "1.95.0",
     "parse5": "8.1.1",

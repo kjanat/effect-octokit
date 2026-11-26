@@ -4,7 +4,7 @@ import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { Console, Effect, FileSystem } from 'effect';
-import { runCommand, runMain } from './runtime.ts';
+import { runCommand, runMain, ToolValidationError } from './runtime.ts';
 
 const digest = (bytes: Uint8Array) => createHash('sha512').update(bytes).digest('base64');
 
@@ -12,7 +12,7 @@ runMain(
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const [input] = process.argv.slice(2);
-		if (!input) return yield* Effect.fail(new Error('Pass the npm release tarball path'));
+		if (!input) return yield* new ToolValidationError({ message: 'Pass the npm release tarball path' });
 		const temp = yield* fs.makeTempDirectoryScoped({ prefix: 'octokit-publish-' });
 		const archive = resolve(input);
 		const expected = digest(yield* fs.readFile(archive));
@@ -73,7 +73,9 @@ runMain(
 			{ cwd },
 		);
 		if (received !== expected) {
-			return yield* Effect.fail(new Error('Registry upload differs from verified release tarball'));
+			return yield* new ToolValidationError({
+				message: 'Registry upload differs from verified release tarball',
+			});
 		}
 		yield* Console.log(`Loopback registry received ${pkg.name}@${pkg.version} with matching SHA-512`);
 	}),

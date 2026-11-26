@@ -1,10 +1,4 @@
 {
 	"$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
-	"extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
-	"overrides": [
-		{
-			"files": ["test/types/**/*.ts"],
-			"rules": { "effecttsgo/floating-effect": "off" }
-		}
-	]
+	"extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"]
 }

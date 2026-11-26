@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path';
 import { Console, Effect, FileSystem, Predicate, Schema } from 'effect';
 import { version } from 'effect/package.json' with { type: 'json' };
-import { runCommand, runMain } from './runtime.ts';
+import { runCommand, runMain, ToolValidationError } from './runtime.ts';
 
 // Follow local component references in the operation, including the published response examples.
 function at(value: unknown, ...path: string[]): unknown {
@@ -50,9 +50,9 @@ runMain(
 	Effect.gen(function* () {
 		const input = process.argv[2];
 		if (!input)
-			return yield* Effect.fail(
-				new Error('Usage: bun tools/probe-openapi.ts <bundled api.github.com.json> [openapigen executable]'),
-			);
+			return yield* new ToolValidationError({
+				message: 'Usage: bun tools/probe-openapi.ts <bundled api.github.com.json> [openapigen executable]',
+			});
 		const file = resolve(input);
 		const binary = process.argv[3];
 		const fs = yield* FileSystem.FileSystem;
@@ -100,7 +100,8 @@ runMain(
 			'application/json',
 			'examples',
 		);
-		if (!Predicate.isObject(examples)) return yield* Effect.fail(new Error('Missing success examples'));
+		if (!Predicate.isObject(examples))
+			return yield* new ToolValidationError({ message: 'Missing success examples' });
 		const samples = Object.fromEntries(
 			Object.entries(examples).map(([name, example]) => {
 				const ref = at(example, '$ref');

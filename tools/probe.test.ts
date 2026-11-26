@@ -11,7 +11,7 @@ import { openPulls } from './upstream-pulls.ts';
 
 const Standalone = Octokit.plugin(restEndpointMethods, paginateRest);
 for (const name of ['umbrella', 'standalone']) {
-	test(`request and REST iterator signal propagation with ${name}`, async () => {
+	await test(`request and REST iterator signal propagation with ${name}`, async () => {
 		const signal = new AbortController().signal;
 		const seen: (AbortSignal | null | undefined)[] = [];
 
@@ -61,7 +61,7 @@ for (const name of ['umbrella', 'standalone']) {
 	});
 }
 
-test('a cold Effect request passes fiber interruption to fetch', { timeout: 5000 }, async () => {
+await test('a cold Effect request passes fiber interruption to fetch', { timeout: 5000 }, async () => {
 	const entered = Promise.withResolvers<AbortSignal>();
 	let calls = 0;
 	const client = new Octokit({
@@ -76,10 +76,7 @@ test('a cold Effect request passes fiber interruption to fetch', { timeout: 5000
 			},
 		},
 	});
-	const operation = Effect.tryPromise({
-		try: (signal) => client.request('GET /user', { request: { signal } }),
-		catch: (error) => error,
-	});
+	const operation = Effect.tryPromise((signal) => client.request('GET /user', { request: { signal } }));
 	assert.equal(calls, 0);
 	const fiber = Effect.runFork(operation);
 	try {
@@ -93,7 +90,7 @@ test('a cold Effect request passes fiber interruption to fetch', { timeout: 5000
 	}
 });
 
-test('upstream pull report traverses empty pages, stops at the limit and restarts cold', async () => {
+await test('upstream pull report traverses empty pages, stops at the limit and restarts cold', async () => {
 	const seen: number[] = [];
 	const pulls = openPulls('o', 'r', 2, {
 		request: {
@@ -122,7 +119,7 @@ test('upstream pull report traverses empty pages, stops at the limit and restart
 	assert.deepEqual(seen, [1, 2, 1, 2]);
 });
 
-test('interrupting the pull report aborts its in-flight page', { timeout: 5000 }, async () => {
+await test('interrupting the pull report aborts its in-flight page', { timeout: 5000 }, async () => {
 	const entered = Promise.withResolvers<AbortSignal>();
 	const pulls = openPulls('o', 'r', 10, {
 		retry: { enabled: false },
@@ -148,7 +145,7 @@ test('interrupting the pull report aborts its in-flight page', { timeout: 5000 }
 	}
 });
 
-test('pull report CLI prints filtered items from mocked paginated responses', async () => {
+await test('pull report CLI prints filtered items from mocked paginated responses', async () => {
 	const child = Bun.spawn(
 		[
 			'bun',

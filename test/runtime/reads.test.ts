@@ -5,6 +5,7 @@ import { GraphQL } from 'effect/graphql';
 import { GitHub } from '../../src/index.ts';
 import { createCallbackAuth } from '../../src/octokit/auth/index-public.ts';
 import { GitHubReads } from '../../src/reads/index.ts';
+import { bodyText } from '../../tools/fixtures/request.ts';
 
 const target = { owner: 'acme', repo: 'one' };
 const item = { ...target, number: 7 };
@@ -28,7 +29,7 @@ test('independent consumers share one POST, one repository root and the union of
 		client(async (url, init) => {
 			expect(url).toBe('https://api.github.com/graphql');
 			expect(new Headers(init.headers).get('authorization')).toBe('token abc');
-			requests.push(JSON.parse(String(init.body)));
+			requests.push(JSON.parse(bodyText(init.body)));
 			return Response.json({
 				data: { r0: { name: 'one', n1: { title: 'hello', number: 7 }, n2: { isDraft: true } } },
 			});
@@ -187,7 +188,7 @@ test('limits combined queries, uses variables for values, and starts fresh after
 	const layer = GitHubReads.layerToken(
 		'abc',
 		client(async (_url, init) => {
-			const req: Wire = JSON.parse(String(init.body));
+			const req: Wire = JSON.parse(bodyText(init.body));
 			wires.push(req);
 			const data = Object.fromEntries(
 				Object.keys(req.variables)
@@ -212,7 +213,7 @@ test('limits combined queries, uses variables for values, and starts fresh after
 		}).pipe(Effect.provide(layer)),
 	);
 	expect(wires).toHaveLength(4);
-	expect(wires.map((w) => Object.keys(w.variables).length).sort()).toEqual([2, 2, 4, 4]);
+	expect(wires.map((w) => Object.keys(w.variables).length).sort((a, b) => a - b)).toEqual([2, 2, 4, 4]);
 });
 
 const User = GraphQL.query('UserLogin', {
@@ -229,7 +230,7 @@ test('generated lookups for user data coalesce by operation and encoded variable
 	const layer = GitHubReads.layerToken(
 		'abc',
 		client(async (_url, init) => {
-			const wire: Wire = JSON.parse(String(init.body));
+			const wire: Wire = JSON.parse(bodyText(init.body));
 			wires.push(wire);
 			const data = Object.fromEntries(
 				Object.entries(wire.variables).map(([v, login]) => [v.replace('login', 'user'), { login }]),
@@ -261,7 +262,7 @@ test('a plain GraphQL document executes intact', async () => {
 	const layer = GitHubReads.layerToken(
 		'abc',
 		client(async (_url, init) => {
-			expect(JSON.parse(String(init.body)).query).toBe(Viewer.document);
+			expect(JSON.parse(bodyText(init.body)).query).toBe(Viewer.document);
 			return Response.json({ data: { viewer: { login: 'kai' } } });
 		}),
 	);
@@ -375,7 +376,7 @@ test('one shared transport gate limits concurrent REST, planned GraphQL and gene
 			await release.promise;
 			active--;
 			if (!url.endsWith('/graphql')) return Response.json({ network_count: 8 });
-			const req: Wire = JSON.parse(String(init.body));
+			const req: Wire = JSON.parse(bodyText(init.body));
 			return Response.json({
 				data: req.operationName === 'UserLogin' ? { _0_user: { login: 'x' } } : { r0: { name: 'repo' } },
 			});
@@ -417,4 +418,30 @@ test('bad data fails only callers that need the malformed field', async () => {
 	);
 	expect(ok).toEqual({ name: 'x' });
 	expect(bad._tag).toBe('SchemaError');
+});
+
+test('the selected operation in a read document must be a query', async () => {
+	const document =
+		'query Viewer { viewer { login } } mutation Star($id: ID!) { addStar(input: {starrableId: $id}) { clientMutationId } }';
+	const mislabeled = GraphQL.query('Star', {
+		document,
+		variables: { id: Schema.String },
+		result: Schema.Struct({ addStar: Schema.Unknown }),
+	});
+	let calls = 0;
+	const layer = GitHubReads.layerToken(
+		'abc',
+		client(async () => {
+			calls++;
+			return Response.json({ data: {} });
+		}),
+	);
+	const fail = await Effect.runPromise(
+		Effect.flatMap(GitHubReads, (read) => read.query(mislabeled, { id: 'repo' })).pipe(
+			Effect.provide(layer),
+			Effect.flip,
+		),
+	);
+	expect(fail._tag).toBe('InvalidRead');
+	expect(calls).toBe(0);
 });

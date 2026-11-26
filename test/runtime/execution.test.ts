@@ -141,10 +141,16 @@ test('SDK failures and cancellation render without sensitive fields', async () =
 	});
 	for (const [thunk, tag] of [
 		[() => sdk.request('GET /user'), 'HttpError'],
-		[() => graphql.graphql('{ viewer { login } }'), 'GraphqlError'],
+		[() => graphql.graphql<{ viewer: { login: string } }>('{ viewer { login } }'), 'GraphqlError'],
 		[() => transport.request('GET /user'), 'TransportError'],
 	] as const) {
-		const failure = await Effect.runPromise(Effect.flip(operation(thunk)));
+		const failure = await Effect.runPromise(
+			Effect.flip(
+				operation(async () => {
+					await thunk();
+				}),
+			),
+		);
 		expect(failure._tag).toBe(tag);
 		expect(JSON.stringify(failure)).not.toContain(secret);
 		expect(Cause.pretty(Cause.fail(failure))).not.toContain(secret);

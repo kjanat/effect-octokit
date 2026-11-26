@@ -16,24 +16,29 @@ type Callback<E, R> = () => Effect.Effect<Secret | undefined, E, R>;
 type LegacyOptions = Parameters<typeof sdkCallbackAuth>[0];
 type ClientOptions = Omit<NonNullable<GitHubOptions>, 'auth' | 'authStrategy'>;
 
-export interface CallbackAuth<E, R> {
-	authenticate(): Effect.Effect<Types['Authentication'], E | OctokitError, R>;
+export type CallbackAuth<E, R> = {
+	readonly authentication: Effect.Effect<Types['Authentication'], E | OctokitError, R>;
+	/** @deprecated Yield authentication directly. */
+	readonly authenticate: () => Effect.Effect<Types['Authentication'], E | OctokitError, R>;
 	layer(options?: ClientOptions): Layer.Layer<GitHub, OctokitError, R>;
-}
+};
 
 export function createCallbackAuth<E, R>(options: { callback: Callback<E, R> }): CallbackAuth<E, R>;
 export function createCallbackAuth(options: LegacyOptions): SDKAuth & CallbackAuth<never, never>;
 export function createCallbackAuth<E, R>(options: { callback: Callback<E, R> } | LegacyOptions) {
-	const token = Effect.try({ try: () => options.callback(), catch: classifyError }).pipe(
-		Effect.flatMap((value): Effect.Effect<string | undefined, E | OctokitError, R> =>
-			Effect.isEffect(value)
+	const token = Effect.try({
+		try: (): Effect.Effect<string | undefined, E | OctokitError, R> => {
+			const value = options.callback();
+			return Effect.isEffect(value)
 				? Effect.map(value, (credential) => (credential === undefined ? undefined : secretValue(credential)))
-				: operation(async () => value),
-		),
+				: operation(async () => value);
+		},
+		catch: classifyError,
+	}).pipe(Effect.flatten);
+	const authentication: Effect.Effect<Types['Authentication'], E | OctokitError, R> = token.pipe(
+		Effect.flatMap((value) => operation(() => sdkCallbackAuth({ callback: () => value })())),
 	);
-	const authenticate = () =>
-		token.pipe(Effect.flatMap((value) => operation(() => sdkCallbackAuth({ callback: () => value })())));
-	const layer = (options?: ClientOptions) =>
+	const layer = (options?: ClientOptions): Layer.Layer<GitHub, OctokitError, R> =>
 		Layer.effect(
 			GitHub,
 			Effect.gen(function* () {
@@ -60,11 +65,13 @@ export function createCallbackAuth<E, R>(options: { callback: Callback<E, R> } |
 				const client = yield* makeGitHub({ ...options, authStrategy: strategy });
 				return {
 					...client,
-					auth: () => authenticate().pipe(Effect.provideContext(context), Effect.mapError(classifyError)),
+					auth: () => authentication.pipe(Effect.provideContext(context), Effect.mapError(classifyError)),
 				};
 			}),
 		);
-	// Keep the callable SDK authenticator and its hook for existing string / Promise callbacks.
-	// Effect callbacks use authenticate() or layer(), which supply their execution context.
-	return Object.assign(sdkCallbackAuth(options as LegacyOptions), { authenticate, layer });
+	return Object.assign(sdkCallbackAuth(options as LegacyOptions), {
+		authentication,
+		authenticate: () => authentication,
+		layer,
+	});
 }

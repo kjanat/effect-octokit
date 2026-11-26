@@ -12,4 +12,5 @@ const hookResult: Effect.Effect<number, OctokitError> = auth.hook({ factory: () 
 const wrong: Effect.Effect<string, OctokitError> = result;
 // @ts-expect-error A hook also retains its actual result type.
 const wrongHook: Effect.Effect<string, OctokitError> = hookResult;
-void [wrong, wrongHook];
+
+export { wrong, wrongHook };

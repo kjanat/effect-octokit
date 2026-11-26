@@ -2,6 +2,8 @@ import type { Schema } from 'effect';
 import { Context, Effect, RequestResolver } from 'effect';
 import type { GraphQL, GraphQLClientError } from 'effect/graphql';
 import { GraphQLClient, GraphQLGroup, GraphQLProtocol, GraphQLResolver } from 'effect/graphql';
+import { parse } from 'graphql/language/parser.js';
+import { getOperationAST } from 'graphql/utilities/getOperationAST.js';
 import { InvalidRead } from './fields.ts';
 import { track, Waiter, whileNeeded } from './lifetime.ts';
 
@@ -26,9 +28,14 @@ export function makeQueryRead(
 			const cached = lookups.get(operation);
 			if (cached) return cached;
 			if (operation.kind !== 'query' || operation.middlewares.length) {
-				return yield* Effect.fail(
-					new InvalidRead({ message: 'Expected a GraphQL query without operation middleware' }),
-				);
+				return yield* new InvalidRead({ message: 'Expected a GraphQL query without operation middleware' });
+			}
+			const selected = yield* Effect.try({
+				try: () => getOperationAST(parse(operation.document, { noLocation: true }), operation.name),
+				catch: () => new InvalidRead({ message: 'Invalid GraphQL document' }),
+			});
+			if (selected?.operation !== 'query') {
+				return yield* new InvalidRead({ message: 'The selected GraphQL operation must be a query' });
 			}
 			const client = yield* GraphQLClient.make(GraphQLGroup.make(operation)).pipe(
 				Effect.provideService(GraphQLProtocol.GraphQLProtocol, protocol),

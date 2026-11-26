@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { Octokit } from '@octokit/core';
 import { Effect } from 'effect';
 import { fromOctokit } from '../../src/index.ts';
+import { requestUrl } from '../../tools/fixtures/request.ts';
 
 test('requests preserve a GitHub Enterprise Server API base URL', async () => {
 	const urls: string[] = [];
@@ -9,7 +10,7 @@ test('requests preserve a GitHub Enterprise Server API base URL', async () => {
 		baseUrl: 'https://github.example.test/api/v3',
 		request: {
 			fetch: async (input: RequestInfo | URL) => {
-				urls.push(String(input));
+				urls.push(requestUrl(input).href);
 				return new Response(JSON.stringify({ full_name: 'example/project' }), {
 					headers: { 'content-type': 'application/json', 'x-github-enterprise-version': '3.17.0' },
 				});

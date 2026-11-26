@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { Context, Effect, Exit, Scope } from 'effect';
+import { Context, Data, Effect, Exit, Scope } from 'effect';
 import {
 	createEventHandler,
 	fromEventHandler,
@@ -7,6 +7,8 @@ import {
 	verifyWithFallback,
 	Webhooks,
 } from '../../src/octokit/webhooks/index.ts';
+
+class HandlerFailure extends Data.TaggedError('HandlerFailure')<{ message: string }> {}
 
 class Value extends Context.Service<Value, string>()('test/Value') {}
 
@@ -96,8 +98,12 @@ test('dispatch retains multiple handler failures and removes error listeners', a
 	const hooks = fromWebhooks(new Webhooks({ secret: 'secret' }));
 	const errors: unknown[] = [];
 	const scope = await Effect.runPromise(Scope.make());
-	await Effect.runPromise(hooks.on('ping', () => Effect.fail(new Error('first'))).pipe(Scope.provide(scope)));
-	await Effect.runPromise(hooks.onAny(() => Effect.fail(new Error('second'))).pipe(Scope.provide(scope)));
+	await Effect.runPromise(
+		hooks.on('ping', () => new HandlerFailure({ message: 'first' })).pipe(Scope.provide(scope)),
+	);
+	await Effect.runPromise(
+		hooks.onAny(() => new HandlerFailure({ message: 'second' })).pipe(Scope.provide(scope)),
+	);
 	await Effect.runPromise(
 		hooks
 			.onError((error) =>

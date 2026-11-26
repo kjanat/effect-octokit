@@ -9,7 +9,7 @@ Use these package entry points to select the integration you need:
 | `@kjanat/effect-octokit`                                    | `GitHub`, `makeGitHub`, `fromOctokit`, `waitForPullRequestChecks`, `safeDiagnostic`          |
 | `@kjanat/effect-octokit/reads`                              | `GitHubReads` for field selections, automatic REST/GraphQL routing and typed GraphQL queries |
 | `@kjanat/effect-octokit/auth`                               | `authenticateDevice`, `makeAppAuth`, `makeOAuthAppAuth`, `createStrategy`, `bindStrategy`    |
-| `@kjanat/effect-octokit/actions`                            | `makeActionsClient`, `makeActionAuth`                                                        |
+| `@kjanat/effect-octokit/actions`                            | `makeActionsClient`, `actionAuth`, `makeActionAuth`                                          |
 | `@kjanat/effect-octokit/types`                              | Named endpoint types and per-package type namespaces                                         |
 | `@kjanat/effect-octokit/standalone`                         | `request`, `graphql`, `withCustomRequest`, `endpoint`, `GraphqlResponseError`                |
 | `@kjanat/effect-octokit/app`                                | `makeApp`, `fromApp`                                                                         |

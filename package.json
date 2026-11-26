@@ -47,8 +47,8 @@
 		"docs:preview": "bun run --cwd site preview",
 		"fmt:check": "bun fmt --no-script --check",
 		"lint": "bun run lint:biome && bun run lint:oxc",
-		"lint:biome": "biome check .",
-		"lint:oxc": "effect-tsgo --tsrs-lint oxlint --type-aware .",
+		"lint:biome": "bun tools/lint-biome.ts",
+		"lint:oxc": "effect-tsgo --tsrs-lint oxlint --type-aware --deny-warnings .",
 		"research:check": "bun run --cwd tools check",
 		"research:update": "bun run --cwd tools update",
 		"test": "bun test test",
@@ -89,7 +89,8 @@
 		"@octokit/types": "catalog:research",
 		"@octokit/webhooks": "catalog:research",
 		"@octokit/webhooks-methods": "catalog:research",
-		"octokit": "catalog:"
+		"octokit": "catalog:",
+		"graphql": "catalog:"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "catalog:",
@@ -126,7 +127,8 @@
 		"oxlint": "1.95.0",
 		"parse5": "8.1.1",
 		"tsdown": "^0.23.7",
-		"tsrs": "7.1.0-beta.tsrs5"
+		"tsrs": "7.1.0-beta.tsrs5",
+		"graphql": "^16.15.0"
 	},
 	"catalogs": {
 		"research": {

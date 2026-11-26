@@ -5,7 +5,7 @@ import { enterpriseCloud } from '@octokit/plugin-enterprise-cloud';
 import * as server from '@octokit/plugin-enterprise-server';
 import { Effect, Stream } from 'effect';
 import { fingerprint } from '../src/octokit/plugins/fingerprint.ts';
-import { runCommand, runMain } from './runtime.ts';
+import { runCommand, runMain, ToolValidationError } from './runtime.ts';
 
 const profiles = { enterpriseCloud, ...server };
 const output = new URL('../src/octokit/plugins/enterprise-catalog.ts', import.meta.url);
@@ -62,7 +62,8 @@ runMain(
 		);
 		if (process.argv.includes('--check')) {
 			const existing = yield* Effect.tryPromise(() => readFile(output, 'utf8'));
-			if (existing !== generated) return yield* Effect.fail(new Error('Enterprise catalogue is out of date'));
+			if (existing !== generated)
+				return yield* new ToolValidationError({ message: 'Enterprise catalogue is out of date' });
 		} else {
 			yield* Effect.tryPromise(() => writeFile(output, generated));
 		}

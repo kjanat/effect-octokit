@@ -77,6 +77,6 @@ try {
 } finally {
 	browser?.kill();
 	if (browser) await browser.exited;
-	server?.stop(true);
+	await server?.stop(true);
 	await rm(dir, { recursive: true, force: true });
 }

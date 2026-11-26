@@ -7,10 +7,15 @@ import { createStrategy } from './auth/strategies.ts';
 
 export { customFetch, getProxyAgent } from '@octokit/action';
 export { createActionAuth };
-export const makeActionAuth = (): Effect.Effect<
+
+type ActionAuth = Effect.Effect<
 	import('./auth/strategies.ts').BoundStrategy<ReturnType<typeof createActionAuth>>,
 	import('../effect/errors/index.ts').OctokitError
-> => createStrategy(createActionAuth);
+>;
+export const actionAuth: ActionAuth = createStrategy(createActionAuth);
+/** @deprecated Yield actionAuth directly. */
+export const makeActionAuth = (...options: Parameters<typeof createActionAuth>): ActionAuth =>
+	createStrategy(createActionAuth, ...options);
 export const makeActionsClient = (
 	options?: ConstructorParameters<typeof Octokit>[0],
 ): Effect.Effect<

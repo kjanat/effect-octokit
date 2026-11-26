@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { Octokit } from '@octokit/core';
 import { Effect, Fiber, Stream } from 'effect';
 import { composePaginateRest } from '../../src/octokit/plugins/index.ts';
+import { requestUrl } from '../../tools/fixtures/request.ts';
 
 test('standalone pagination supports independent streams, collection and early mapper exit', async () => {
 	const signals: AbortSignal[] = [];
@@ -10,7 +11,7 @@ test('standalone pagination supports independent streams, collection and early m
 			fetch: async (input: string | URL | Request, init?: RequestInit) => {
 				if (!init?.signal) throw new Error('Missing transport signal');
 				signals.push(init.signal);
-				const page = new URL(String(input)).searchParams.get('page') ?? '1';
+				const page = requestUrl(input).searchParams.get('page') ?? '1';
 				return new Response(JSON.stringify([{ id: Number(page) }]), {
 					headers: {
 						'content-type': 'application/json',
@@ -95,7 +96,7 @@ test('interrupting standalone traversal aborts its second page', async () => {
 	const client = new Octokit({
 		request: {
 			fetch: async (input: string | URL | Request, init?: RequestInit) => {
-				if (new URL(String(input)).searchParams.has('page')) {
+				if (requestUrl(input).searchParams.has('page')) {
 					const signal = init?.signal;
 					if (!signal) throw new Error('Missing second-page signal');
 					started();

@@ -155,7 +155,8 @@ await Effect.runPromise(
 			{
 				clientId: 'id',
 				fetch: async (input) => {
-					if (String(input).endsWith('/device/code')) return Response.json(challenge);
+					if ((input instanceof Request ? input.url : new URL(input).href).endsWith('/device/code'))
+						return Response.json(challenge);
 					assert.equal(verified, true);
 					return Response.json({ access_token: 'device-token', scope: 'repo', token_type: 'bearer' });
 				},
@@ -178,7 +179,7 @@ await Effect.runPromise(
 
 type Issue = OpenapiTypes.components['schemas']['issue'];
 type IssueResponse = Endpoints['GET /repos/{owner}/{repo}/issues/{issue_number}']['response']['data'];
-const issueNumber = (issue: Issue | IssueResponse): number => issue.number;
+const issueNumber: (issue: IssueResponse) => number = (issue: Issue): number => issue.number;
 assert.equal(typeof issueNumber, 'function');
 
 const file = await Effect.runPromise(
@@ -228,7 +229,7 @@ await Effect.runPromise(
 	),
 );
 const simpleAuth = createCallbackAuth({ callback: () => Effect.succeed('token') });
-assert.equal((await Effect.runPromise(simpleAuth.authenticate())).type, 'token');
+assert.equal((await Effect.runPromise(simpleAuth.authentication)).type, 'token');
 
 const selected = await Effect.runPromise(
 	Effect.flatMap(GitHubReads, (read) => read.repository(repository, ['name'])).pipe(
@@ -242,4 +243,4 @@ const selected = await Effect.runPromise(
 );
 assert.equal(selected.name.toUpperCase(), 'PACKED');
 // @ts-expect-error Only selected fields are available.
-void selected.description;
+assert.equal(selected.description, undefined);

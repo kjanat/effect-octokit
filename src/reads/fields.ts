@@ -54,15 +54,24 @@ export type Read<K extends Kind> = <const F extends Field<K>>(
 	fields: readonly [F, ...F[]],
 ) => import('effect').Effect.Effect<Pick<Model<K>, F>, ReadFailure>;
 
-export class InvalidRead extends Schema.TaggedError<InvalidRead>()('InvalidRead', {
+export class InvalidRead extends Schema.TaggedError<InvalidRead, { readonly brand: unique symbol }>()(
+	'InvalidRead',
+	{
+		message: Schema.String,
+	},
+) {}
+export class ReadResponseError extends Schema.TaggedError<
+	ReadResponseError,
+	{ readonly brand: unique symbol }
+>()('ReadResponseError', {
 	message: Schema.String,
 }) {}
-export class ReadResponseError extends Schema.TaggedError<ReadResponseError>()('ReadResponseError', {
-	message: Schema.String,
-}) {}
-export class ReadNotFound extends Schema.TaggedError<ReadNotFound>()('ReadNotFound', {
-	kind: Schema.String,
-}) {}
+export class ReadNotFound extends Schema.TaggedError<ReadNotFound, { readonly brand: unique symbol }>()(
+	'ReadNotFound',
+	{
+		kind: Schema.String,
+	},
+) {}
 export type ReadFailure =
 	| ReadNotFound
 	| InvalidRead

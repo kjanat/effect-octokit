@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import assert from 'node:assert/strict';
 import { Effect, Exit, Option, Tracer } from 'effect';
 import { Octokit } from 'octokit';
 import { traceRequest } from '../../src/effect/tracing/index.ts';
@@ -207,7 +208,7 @@ test('interruption records the logical outcome and aborted transport attempt', a
 	});
 	await startedRequest;
 	controller.abort();
-	await expect(pending).rejects.toBeDefined();
+	await assert.rejects(pending);
 	await attemptFinished;
 	const [outer, attempt] = spans;
 	expect(outer?.attributes.get('outcome')).toBe('interrupted');

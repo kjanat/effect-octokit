@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { Effect } from 'effect';
 import { graphql, request, withCustomRequest } from '../../src/octokit/standalone.ts';
+import { bodyText } from '../../tools/fixtures/request.ts';
 
 test('standalone request defers execution and retains endpoint defaults', async () => {
 	let calls = 0;
@@ -30,7 +31,7 @@ test('custom GraphQL uses supplied request and exposes synchronous endpoint', as
 		request: {
 			fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
 				calls++;
-				expect(JSON.parse(String(init?.body)).query).toContain('viewer');
+				expect(JSON.parse(bodyText(init?.body)).query).toContain('viewer');
 				return new Response(JSON.stringify({ data: { viewer: { login: 'test' } } }), {
 					headers: { 'content-type': 'application/json' },
 				});

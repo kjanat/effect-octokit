@@ -5,6 +5,7 @@ import { createTokenAuth } from '@octokit/auth-token';
 import { Octokit } from '@octokit/core';
 import { Effect } from 'effect';
 import { bindAppStrategy, bindStrategy, createStrategy } from '../../src/octokit/auth/strategies.ts';
+import { requestUrl } from '../../tools/fixtures/request.ts';
 
 test('strategy acquisition and authentication are lazy and preserve token classification', async () => {
 	let constructed = 0;
@@ -41,7 +42,7 @@ test('app strategies retain installation and permission context and factory resu
 	const octokit = new Octokit({
 		request: {
 			fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
-				requests.push(`${String(input)} ${String(init?.body)}`);
+				requests.push(`${requestUrl(input).href} ${await new Response(init?.body).text()}`);
 				return new Response(
 					JSON.stringify({
 						token: `token-${requests.length}`,

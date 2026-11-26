@@ -1,6 +1,6 @@
 import { dirname, join, resolve } from 'node:path';
 import { Console, Effect, FileSystem, Schema } from 'effect';
-import { runCommand, runMain } from './runtime.ts';
+import { runCommand, runMain, ToolValidationError } from './runtime.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const decodeManifest = Schema.decodeUnknownEffect(
@@ -23,7 +23,7 @@ runMain(
 		const temporary = yield* fs.makeTempDirectoryScoped({ prefix: 'effect-octokit-consumer-' });
 		const args = process.argv.slice(2);
 		if (args.length > 1) {
-			return yield* Effect.fail(new Error('Usage: bun tools/check-package.ts [artifact.tgz]'));
+			return yield* new ToolValidationError({ message: 'Usage: bun tools/check-package.ts [artifact.tgz]' });
 		}
 		let tarball = args[0] === undefined ? undefined : resolve(args[0]);
 		if (tarball === undefined) {
@@ -50,7 +50,9 @@ runMain(
 		] as const) {
 			for (const [name, range] of Object.entries(packed[section] ?? {})) {
 				if (/^(catalog|workspace):/.test(range.trim())) {
-					return yield* Effect.fail(new Error(`Unresolved ${section} range for ${name}: ${range}`));
+					return yield* new ToolValidationError({
+						message: `Unresolved ${section} range for ${name}: ${range}`,
+					});
 				}
 			}
 		}
@@ -80,7 +82,8 @@ runMain(
 		for (const block of guide.matchAll(/^```ts\n([\s\S]*?)\n```$/gm)) {
 			yield* fs.writeFileString(join(temporary, `example-${++exampleCount}.ts`), block[1]);
 		}
-		if (!exampleCount) return yield* Effect.fail(new Error('Expected TypeScript workflow examples'));
+		if (!exampleCount)
+			return yield* new ToolValidationError({ message: 'Expected TypeScript workflow examples' });
 		yield* fs.writeFileString(
 			join(temporary, 'tsconfig.json'),
 			JSON.stringify({

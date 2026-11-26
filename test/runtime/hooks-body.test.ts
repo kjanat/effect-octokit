@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test';
-import { Context, Effect, Fiber, Stream } from 'effect';
+import { Context, Data, Effect, Fiber, Stream } from 'effect';
 import { Octokit } from 'octokit';
 import { bodyStream } from '../../src/effect/body.ts';
 import { register } from '../../src/effect/callbacks/index.ts';
 import { makeGitHub } from '../../src/index.ts';
+
+class HandlerFailure extends Data.TaggedError('HandlerFailure')<{ message: string }> {}
 
 class Label extends Context.Service<Label, string>()('test/Label') {}
 
@@ -137,7 +139,7 @@ test('Effect hook methods inherit invocation services and participate in error r
 	const method = () =>
 		Effect.gen(function* () {
 			seen = yield* Label;
-			return yield* Effect.fail(new Error('method failed'));
+			return yield* new HandlerFailure({ message: 'method failed' });
 		});
 	const result = await Effect.runPromise(
 		Effect.scoped(

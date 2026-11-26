@@ -66,33 +66,27 @@ export function distribute(
 				});
 				if (relevant.length) {
 					if (relevant.every((issue) => issue.type === 'NOT_FOUND' || issue.extensions?.type === 'NOT_FOUND'))
-						return yield* Effect.fail(new ReadNotFound({ kind: target.kind }));
-					return yield* Effect.fail(
-						new GraphQLClientError.GraphQLClientError({
-							operation: 'GitHubReads',
-							reason: new GraphQLClientError.ResponseError({ errors: [relevant[0], ...relevant.slice(1)] }),
-						}),
-					);
+						return yield* new ReadNotFound({ kind: target.kind });
+					return yield* new GraphQLClientError.GraphQLClientError({
+						operation: 'GitHubReads',
+						reason: new GraphQLClientError.ResponseError({ errors: [relevant[0], ...relevant.slice(1)] }),
+					});
 				}
 				if (record === null) {
 					const blocked = issues.filter((issue) => basePath.every((key, i) => issue.path?.[i] === key));
 					if (blocked.length)
-						return yield* Effect.fail(
-							new GraphQLClientError.GraphQLClientError({
-								operation: 'GitHubReads',
-								reason: new GraphQLClientError.ResponseError({ errors: [blocked[0], ...blocked.slice(1)] }),
-							}),
-						);
-					return yield* Effect.fail(new ReadNotFound({ kind: target.kind }));
+						return yield* new GraphQLClientError.GraphQLClientError({
+							operation: 'GitHubReads',
+							reason: new GraphQLClientError.ResponseError({ errors: [blocked[0], ...blocked.slice(1)] }),
+						});
+					return yield* new ReadNotFound({ kind: target.kind });
 				}
 				if (!Predicate.isObject(record))
-					return yield* Effect.fail(
-						new ReadResponseError({ message: 'GitHub omitted the requested object' }),
-					);
+					return yield* new ReadResponseError({ message: 'GitHub omitted the requested object' });
 				const result: Record<string, unknown> = {};
 				for (const key of keys) {
 					const field = descriptor(target.kind, key);
-					if (!field) return yield* Effect.fail(new ReadResponseError({ message: 'Unknown read field' }));
+					if (!field) return yield* new ReadResponseError({ message: 'Unknown read field' });
 					const value = source === 'rest' ? restValue(key, record[field.rest]) : record[key];
 					result[key] = yield* Schema.decodeUnknownEffect(field.schema)(value);
 				}

@@ -1,6 +1,6 @@
 globalThis.fetch = Object.assign(
 	async (input: RequestInfo | URL) => {
-		const url = new URL(String(input));
+		const url = new URL(input instanceof Request ? input.url : input);
 		if (
 			url.pathname !== '/repos/example/project/pulls' ||
 			url.searchParams.get('state') !== 'open' ||

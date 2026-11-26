@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { Effect, Fiber, Stream } from 'effect';
 import { Octokit } from 'octokit';
 import { bindPagination } from '../../src/octokit/pagination/index.ts';
+import { requestUrl } from '../../tools/fixtures/request.ts';
 
 describe('pagination', () => {
 	test('starts fresh, stops early and forwards the signal to both pages', async () => {
@@ -9,7 +10,7 @@ describe('pagination', () => {
 		const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
 			if (!init?.signal) throw new Error('Missing page signal');
 			signals.push(init.signal);
-			const url = new URL(String(input));
+			const url = requestUrl(input);
 			const page = url.searchParams.get('page') ?? '1';
 			return new Response(JSON.stringify([{ id: Number(page) }]), {
 				headers: {
@@ -49,7 +50,7 @@ test('interrupting a second page aborts its fetch', async () => {
 		secondStarted = resolve;
 	});
 	const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
-		if (new URL(String(input)).searchParams.get('page') === '2') {
+		if (requestUrl(input).searchParams.get('page') === '2') {
 			if (!init?.signal) throw new Error('Missing page signal');
 			const signal = init.signal;
 			secondStarted();

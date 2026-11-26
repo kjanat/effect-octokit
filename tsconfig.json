@@ -8,7 +8,39 @@
 		"skipLibCheck": true,
 		"noEmit": true,
 		"types": ["node", "bun"],
-		"allowImportingTsExtensions": true
+		"allowImportingTsExtensions": true,
+		"plugins": [
+			{
+				"name": "@effect/language-service",
+				"allowedUnstableApis": [
+					"@effect/platform-bun/BunFileSystem#layer",
+					"@effect/platform-bun/BunRuntime#runMain",
+					"@effect/platform-bun/BunServices#BunServices",
+					"@effect/platform-bun/BunServices#layer",
+					"effect/FileSystem#FileSystem",
+					"effect/PlatformError#PlatformError",
+					"effect/http/Headers#fromInput",
+					"effect/process/ChildProcess#CommandOptions",
+					"effect/process/ChildProcess#make",
+					"effect/process/ChildProcessSpawner#ChildProcessSpawner"
+				],
+				"allowedExperimentalApis": [
+					"effect/graphql/GraphQL#Operation",
+					"effect/graphql/GraphQL#Result",
+					"effect/graphql/GraphQL#Variables",
+					"effect/graphql/GraphQL#query",
+					"effect/graphql/GraphQLClient#make",
+					"effect/graphql/GraphQLClientError#GraphQLClientError",
+					"effect/graphql/GraphQLClientError#GraphQLError",
+					"effect/graphql/GraphQLClientError#ResponseError",
+					"effect/graphql/GraphQLClientError#TransportError",
+					"effect/graphql/GraphQLGroup#make",
+					"effect/graphql/GraphQLProtocol#GraphQLProtocol",
+					"effect/graphql/GraphQLResolver#aliased",
+					"effect/graphql/GraphQLResolver#request"
+				]
+			}
+		]
 	},
 	"include": [
 		"src/**/*.ts",

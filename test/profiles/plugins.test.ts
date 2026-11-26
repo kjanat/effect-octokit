@@ -18,6 +18,7 @@ import {
 	extend,
 	fromOctokit,
 } from '../../src/index.ts';
+import { requestUrl } from '../../tools/fixtures/request.ts';
 
 test('extensions retain the concrete client and execute lazily', async () => {
 	const calls: string[] = [];
@@ -138,7 +139,7 @@ test('every official Enterprise profile passes metadata validation', () => {
 test('legacy and enterprise bindings call the installed methods', async () => {
 	const urls: string[] = [];
 	const fetch = async (url: string | URL | Request) => {
-		urls.push(String(url));
+		urls.push(requestUrl(url).href);
 		return new Response('{}', { headers: { 'content-type': 'application/json' } });
 	};
 	const legacy = new RestOctokit({ request: { fetch } });
@@ -179,7 +180,7 @@ test('Actions client retains legacy REST and a supplied transport', async () => 
 		baseUrl: 'https://actions.example/api/v3',
 		request: {
 			fetch: async (url: string | URL | Request) => {
-				urls.push(String(url));
+				urls.push(requestUrl(url).href);
 				return new Response('{}', { headers: { 'content-type': 'application/json' } });
 			},
 		},

@@ -87,11 +87,13 @@ export const fromApp = <T extends AppLike>(app: T): AppFacade<T> => {
 	type RepositoryRow = Stream.Success<ReturnType<typeof eachRepositoryIterator>>;
 	type RepositoryCallback = Callback<RepositoryRow>;
 	const invoke = <A, E, R>(callback: Callback<A, E, R>, row: A) =>
-		Effect.try({ try: () => callback(row), catch: classifyError }).pipe(
-			Effect.flatMap((result): Effect.Effect<unknown, E | OctokitError, R> =>
-				Effect.isEffect(result) ? result : operation(() => Promise.resolve(result)),
-			),
-		);
+		Effect.try({
+			try: (): Effect.Effect<unknown, E | OctokitError, R> => {
+				const result = callback(row);
+				return Effect.isEffect(result) ? result : operation(() => Promise.resolve(result));
+			},
+			catch: classifyError,
+		}).pipe(Effect.flatten);
 	function eachRepository(callback: RepositoryCallback): Effect.Effect<void, OctokitError>;
 	function eachRepository(
 		query: NonNullable<Parameters<T['eachRepository']['iterator']>[0]>,
