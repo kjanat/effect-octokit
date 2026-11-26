@@ -1,12 +1,22 @@
 {
 	"compilerOptions": {
-		"target": "ES2022",
-		"module": "NodeNext",
-		"moduleResolution": "NodeNext",
+		"target": "ES2024",
+		"module": "ESNext",
+		"moduleResolution": "Bundler",
 		"strict": true,
 		"verbatimModuleSyntax": true,
 		"skipLibCheck": true,
-		"noEmit": true
+		"noEmit": true,
+		"types": ["node"],
+		"allowImportingTsExtensions": true
 	},
-	"include": ["src/**/*.ts", "tsdown.config.ts"]
+	"include": [
+		"src/**/*.ts",
+		"tsdown.config.ts",
+		"tools/**/*.ts",
+		"site/astro.config.ts",
+		"site/scripts/**/*.ts",
+		"site/src/**/*.ts"
+	],
+	"exclude": ["**/node_modules", "**/dist"]
 }

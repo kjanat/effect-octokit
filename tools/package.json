@@ -3,10 +3,10 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"inventory": "node inventory.mjs",
-		"probe": "node --test probe.test.mjs",
-		"update": "python3 catalogues.py --write",
-		"check": "python3 catalogues.py --check && python3 check_links.py && node --test probe.test.mjs"
+		"inventory": "bun inventory.ts",
+		"probe": "bun test probe.test.ts",
+		"update": "bun catalogues.ts --write",
+		"check": "bun catalogues.ts --check && bun check-links.ts && bun run probe && bun check-examples.ts"
 	},
 	"devDependencies": {
 		"@octokit/action": "8.0.4",

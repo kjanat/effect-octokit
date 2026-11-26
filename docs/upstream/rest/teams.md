@@ -1,6 +1,6 @@
 # rest.teams
 
-Method names below are relative to `github.rest.teams`. The binding invokes the original method, including any listed defaults or decorations.
+Octokit exposes these methods on `octokit.rest.teams`. The last column lists defaults and decorations applied by the SDK.
 
 [Catalogue and sources](README.md)
 

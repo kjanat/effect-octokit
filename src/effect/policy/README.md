@@ -1,4 +1,4 @@
-# Retry ownership, rate limiting and tracing
+# Retries, rate limits and tracing
 
 By default the adapter adds zero retry schedules. A supplied full Octokit profile already includes retry and throttling plugins; `@octokit/rest` has a different plugin list. Preserve caller configuration, retry counters, primary/secondary callbacks, reservoir sharing and optional clustering. An Effect retry outside the SDK multiplies attempts. An upstream timer or queued limiter job may outlive the waiting fiber; test whether cancelling during backoff prevents the queued request from reaching the transport.
 

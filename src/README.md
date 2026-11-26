@@ -1,6 +1,6 @@
 # Library assembly
 
-The package root assembles the public service from the supplied client. [octokit/](octokit/README.md) owns SDK method names, argument conventions and return shapes. [effect/](effect/README.md) owns execution, interruption, failures and resource lifetimes. The service exposes the capabilities its client provides.
+The package root assembles the public service from the supplied client. [octokit/](octokit/README.md) preserves SDK method names, argument conventions and return shapes. [effect/](effect/README.md) controls execution, interruption, failures and resource lifetimes. The service exposes the capabilities its client provides.
 
 A named REST call travels from the facade to the shared Effect operation constructor. When a fiber executes it, the closure merges call options and invokes the original bound Octokit method. The promise settles through the error boundary. Hooks and auth execute within Octokit's normal request path. A Stream uses the same client under a stream-scoped lifetime.
 

@@ -1,8 +1,8 @@
 # Research tools
 
-This private development package owns upstream indexing and catalogue updates. Its inputs are the npm tarballs recorded in [bun.lock](bun.lock). Its outputs are Markdown in [the upstream inventory](../docs/upstream/README.md).
+These tools read the installed Octokit packages and regenerate the API reference. The inputs are the npm tarballs recorded in [bun.lock](bun.lock). The outputs are Markdown in [the upstream inventory](../docs/upstream/README.md).
 
-From the repository root, use Bun 1.4.5, Node 24+, Python 3.9+ and Git:
+From the repository root, use Bun 1.4.5 and Git:
 
 ```sh
 bun install --cwd tools --frozen-lockfile
@@ -11,14 +11,14 @@ bun run --cwd tools check
 
 | Command (run in this directory) | Result |
 | --- | --- |
-| `node inventory.mjs` | Writes a machine-readable JSON inventory to stdout. Compares every named REST and enterprise method key against the installed client or plugin. |
+| `bun inventory.ts` | Writes a machine-readable JSON inventory to stdout. Compares every named REST and enterprise method key against the installed client or plugin. |
 | `bun run update` | Regenerates the REST, route-difference, Enterprise and webhook catalogues and the exports table in the profile document. Removes obsolete generated namespace pages. |
-| `bun run probe` | Runs the two offline transport experiments for fiber interruption and REST paginator signal propagation. |
-| `bun run check` | Reports catalogue drift without writing, checks local Markdown file links and runs the probes. Exits nonzero on failure. |
+| `bun run probe` | Runs the offline transport experiments for fiber interruption and REST paginator signal propagation. |
+| `bun run check` | Reports catalogue drift without writing, checks local Markdown file links and runs the probes. It also type-checks and runs all three guide examples against local HTTP responses. Exits nonzero on failure. |
 
 **Updating upstream.** Change the research dependencies in this directory, e.g. `bun add --dev --exact octokit@<version>`, then run `bun run update` and `bun run check`. Review the lockfile and catalogue diff together. Review handwritten distribution descriptions, source observations and capability contracts against the new releases. If the paginator starts forwarding the signal itself, the characterization test fails deliberately so the recorded observation gets reviewed.
 
-[Indexer](inventory.mjs) · [Catalogue renderer](catalogues.py) · [Transport probes](probe.test.mjs) · [Link checker](check_links.py)
+[Indexer](inventory.ts) · [Catalogue renderer](catalogues.ts) · [Transport probes](probe.test.ts) · [Link checker](check-links.ts)
 
 ### Tooling boundaries
 

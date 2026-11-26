@@ -32,15 +32,15 @@ These are the named runtime values in the examined release sources, plus the typ
 | [@octokit/oauth-authorization-url 8.0.0](https://unpkg.com/@octokit/oauth-authorization-url@8.0.0/package.json) | `oauthAuthorizationUrl` |
 | [@octokit/oauth-methods 6.0.5](https://unpkg.com/@octokit/oauth-methods@6.0.5/package.json) | `VERSION`, `checkToken`, `createDeviceCode`, `deleteAuthorization`, `deleteToken`, `exchangeDeviceCode`, `exchangeWebFlowCode`, `getWebFlowAuthorizationUrl`, `refreshToken`, `resetToken`, `scopeToken` |
 | [@octokit/openapi-types 29.0.1](https://unpkg.com/@octokit/openapi-types@29.0.1/package.json) | Type declarations |
-| [@octokit/openapi-webhooks-types 12.1.0](https://unpkg.com/@octokit/openapi-webhooks-types@12.1.0/package.json) | Type declarations |
+| [@octokit/openapi-webhooks-types 12.2.0](https://unpkg.com/@octokit/openapi-webhooks-types@12.2.0/package.json) | Type declarations |
 | [@octokit/plugin-create-or-update-text-file 6.0.3](https://unpkg.com/@octokit/plugin-create-or-update-text-file@6.0.3/package.json) | `composeCreateOrUpdateTextFile`, `createOrUpdateTextFile` |
 | [@octokit/plugin-enterprise-cloud 15.2.1](https://unpkg.com/@octokit/plugin-enterprise-cloud@15.2.1/package.json) | `enterpriseCloud` |
 | [@octokit/plugin-enterprise-compatibility 6.0.3](https://unpkg.com/@octokit/plugin-enterprise-compatibility@6.0.3/package.json) | `enterpriseCompatibility` |
 | [@octokit/plugin-enterprise-server 20.0.0](https://unpkg.com/@octokit/plugin-enterprise-server@20.0.0/package.json) | `enterpriseServer313`, `enterpriseServer313Admin`, `enterpriseServer314`, `enterpriseServer314Admin`, `enterpriseServer315`, `enterpriseServer315Admin`, `enterpriseServer316`, `enterpriseServer316Admin` |
 | [@octokit/plugin-paginate-graphql 6.0.0](https://unpkg.com/@octokit/plugin-paginate-graphql@6.0.0/package.json) | `VERSION`, `paginateGraphQL` |
-| [@octokit/plugin-paginate-rest 14.0.0](https://unpkg.com/@octokit/plugin-paginate-rest@14.0.0/package.json) | `composePaginateRest`, `isPaginatingEndpoint`, `paginateRest`, `paginatingEndpoints` |
+| [@octokit/plugin-paginate-rest 16.0.0](https://unpkg.com/@octokit/plugin-paginate-rest@16.0.0/package.json) | `composePaginateRest`, `isPaginatingEndpoint`, `paginateRest`, `paginatingEndpoints` |
 | [@octokit/plugin-request-log 6.0.0](https://unpkg.com/@octokit/plugin-request-log@6.0.0/package.json) | `requestLog` |
-| [@octokit/plugin-rest-endpoint-methods 17.0.0](https://unpkg.com/@octokit/plugin-rest-endpoint-methods@17.0.0/package.json) | `legacyRestEndpointMethods`, `restEndpointMethods` |
+| [@octokit/plugin-rest-endpoint-methods 18.0.0](https://unpkg.com/@octokit/plugin-rest-endpoint-methods@18.0.0/package.json) | `legacyRestEndpointMethods`, `restEndpointMethods` |
 | [@octokit/plugin-retry 8.1.1](https://unpkg.com/@octokit/plugin-retry@8.1.1/package.json) | `VERSION`, `retry` |
 | [@octokit/plugin-throttling 11.0.5](https://unpkg.com/@octokit/plugin-throttling@11.0.5/package.json) | `throttling` |
 | [@octokit/request 10.0.16](https://unpkg.com/@octokit/request@10.0.16/package.json) | `request` |
