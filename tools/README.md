@@ -9,12 +9,12 @@ bun install --cwd tools --frozen-lockfile
 bun run --cwd tools check
 ```
 
-| Command (run in this directory) | Result |
-| --- | --- |
-| `bun inventory.ts` | Writes a machine-readable JSON inventory to stdout. Compares every named REST and enterprise method key against the installed client or plugin. |
-| `bun run update` | Regenerates the REST, route-difference, Enterprise and webhook catalogues and the exports table in the profile document. Removes obsolete generated namespace pages. |
-| `bun run probe` | Runs the offline transport experiments for fiber interruption and REST paginator signal propagation. |
-| `bun run check` | Reports catalogue drift without writing, checks local Markdown file links and runs the probes. It also type-checks and runs all three guide examples against local HTTP responses. Exits nonzero on failure. |
+| Command (run in this directory) | Result                                                                                                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bun inventory.ts`              | Writes a machine-readable JSON inventory to stdout. Compares every named REST and enterprise method key against the installed client or plugin.                                                              |
+| `bun run update`                | Regenerates the REST, route-difference, Enterprise and webhook catalogues and the exports table in the profile document. Removes obsolete generated namespace pages.                                         |
+| `bun run probe`                 | Runs the offline transport experiments for fiber interruption and REST paginator signal propagation.                                                                                                         |
+| `bun run check`                 | Reports catalogue drift without writing, checks local Markdown file links and runs the probes. It also type-checks and runs all three guide examples against local HTTP responses. Exits nonzero on failure. |
 
 **Updating upstream.** Change the research dependencies in this directory, e.g. `bun add --dev --exact octokit@<version>`, then run `bun run update` and `bun run check`. Review the lockfile and catalogue diff together. Review handwritten distribution descriptions, source observations and capability contracts against the new releases. If the paginator starts forwarding the signal itself, the characterization test fails deliberately so the recorded observation gets reviewed.
 

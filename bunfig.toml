@@ -2,4 +2,11 @@
 useTabs = true
 singleQuote = true
 printWidth = 110
-ignorePatterns = ["**/*.md", "**/*.svg", "site/public/brand/**", "**/bun.lock"]
+
+# The catalogue generator checks these Markdown tables byte for byte.
+ignorePatterns = [
+	"docs/upstream/rest/*.md",
+	"docs/upstream/enterprise/*.md",
+	"docs/upstream/webhook-events.md",
+	"docs/upstream/profiles.md",
+]

@@ -5,8 +5,8 @@ Offer an ordinary service for the standard Octokit facade, a generic `fromOctoki
 A borrowed client keeps its auth cache, hooks, transport, logger and base URL. A layer that constructs a client creates it once per acquisition and releases the resources it allocated. Layer memoization is scoped to the application's composition. Avoid process-wide singletons and cross-installation service lookup. Read configuration/redacted secrets at acquisition only when asked to construct a client.
 
 ```ts
-const client = fromOctokit(installationOctokit)
-const pr = client.rest.pulls.get({ owner, repo, pull_number })
+const client = fromOctokit(installationOctokit);
+const pr = client.rest.pulls.get({ owner, repo, pull_number });
 ```
 
 Provide narrow capability interfaces for application tests so a consumer can fake its one dependency without fabricating an entire Octokit class. Preserve ordinary Effect environment inference and avoid nested `runPromise` or a hidden runtime. Use a single supported Effect major per release line; the research baseline is Effect 4.1.5. [Effect services](https://github.com/Effect-TS/effect/blob/main/migration/services.md)
