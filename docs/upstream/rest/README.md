@@ -2,7 +2,7 @@
 
 The standard profile has **1,028 named methods** across **42 namespaces** covering **999 distinct route templates**. Paginate-rest publishes **271 known routes**. The raw request declaration resolves **1,225 literal routes**. These are separately versioned sets.
 
-Read a namespace for its method names, routes, named-method defaults and SDK decorations. The pagination column means exact membership in the plugin’s exported route list. A method’s HTTP verb or name alone cannot establish eligibility. These tables describe intended binding coverage; none of the methods has been implemented here.
+Read a namespace for its method names, routes, named-method defaults and SDK decorations. The pagination column means exact membership in the plugin’s exported route list. A method’s HTTP verb or name alone cannot establish eligibility. Each row identifies the upstream callable that its binding wraps.
 
 [Route-only entries and version differences](routes.md) · [Binding contract](../../../src/octokit/rest/README.md) · [Named endpoint table](https://unpkg.com/@octokit/plugin-rest-endpoint-methods@17.0.0/dist-src/generated/endpoints.js) · [Pagination table](https://unpkg.com/@octokit/plugin-paginate-rest@14.0.0/dist-src/generated/paginating-endpoints.js)
 

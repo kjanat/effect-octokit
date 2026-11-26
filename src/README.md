@@ -1,10 +1,10 @@
 # Library assembly
 
-The future package root composes two internal directories. [octokit](octokit/README.md) binds the supplied SDK instances and knows their method names, argument conventions and return shapes. [effect](effect/README.md) owns the caller-visible execution rules. The composition point constructs the public service from the actual client and its supported capabilities.
+The package root assembles the public service from the supplied client. [octokit/](octokit/README.md) owns SDK method names, argument conventions and return shapes. [effect/](effect/README.md) owns execution, interruption, failures and resource lifetimes. The service exposes the capabilities its client provides.
 
 A named REST call travels from the facade to the shared Effect operation constructor. When a fiber executes it, the closure merges call options and invokes the original bound Octokit method. The promise settles through the error boundary. Hooks and auth execute within Octokit's normal request path. A Stream uses the same client under a stream-scoped lifetime.
 
-| Public entry point (proposed) | Construction and imports |
+| Public entry point | Construction and imports |
 | --- | --- |
 | Root | `GitHub`, `fromOctokit`, client layer, shared error types and the standard battery-included surface. Core-client wrapping only needs its structural capabilities. |
 | App, OAuth and webhooks | Dedicated entry points for users who supply or construct those objects. Share the same client adapter, so event and installation clients retain their plugin types. |

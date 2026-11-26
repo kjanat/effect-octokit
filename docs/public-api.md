@@ -1,6 +1,6 @@
-# Proposed public API
+# Public API contract
 
-Use the familiar SDK member path to identify an operation. Its return type tells the caller who owns execution. The examples below specify intent; exported names remain proposals until the contracts have been implemented.
+Calls keep their Octokit member paths. A request returns a lazy `Effect`, each page iterator returns a `Stream`, and endpoint preparation runs synchronously. The table specifies the result and execution rules for each family.
 
 | SDK member or shape | Public result | Rule |
 | --- | --- | --- |

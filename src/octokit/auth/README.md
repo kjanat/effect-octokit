@@ -1,6 +1,6 @@
 # Authentication strategies
 
-Wrap the configured client's `auth(...args)` lazily. Preserve its actual result type where the strategy exposes it and its upstream `unknown` boundary otherwise. First-class strategy bindings should expose their callable authenticators and `.hook`, including overloaded authentication options and factory-returned clients. Distinguish configuring a strategy, obtaining authentication and authenticating an individual request.
+Wrap the configured client's `auth(...args)` lazily. Preserve its actual result type where the strategy exposes it and its upstream `unknown` boundary otherwise. First-class strategy bindings expose their callable authenticators and `.hook`, including overloaded authentication options and factory-returned clients. Distinguish configuring a strategy, obtaining authentication and authenticating an individual request.
 
 | Strategy | Semantics to preserve |
 | --- | --- |
