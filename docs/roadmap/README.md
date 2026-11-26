@@ -1,8 +1,8 @@
 # Implementation order and parity gates
 
-Each row is a future slice. Establish type parity, runtime parity and scope ownership for a slice before advertising it as supported. The root contract targets every family, including the later slices.
+The request and service contracts underpin named methods and pagination. App traversal reuses those client bindings. Webhook and middleware integration depend on callback lifetimes. The table orders the work by dependency and defines what counts as complete.
 
-| Order | Deliverable | Decision or evidence needed to finish |
+| Order | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 1 | Cold request, borrowed client and service injection | Raw/options/defaulted forms retain upstream inference. Custom auth and fetch still run. Interrupt one of two concurrent requests. |
 | 2 | All named REST methods and callable helpers | Catalogue key sets and decorators agree with the chosen distribution. Invalid parameters fail in a type fixture wherever upstream rejects them. |

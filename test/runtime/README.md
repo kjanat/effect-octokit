@@ -12,4 +12,4 @@ Compare effective fetch parameters and returned envelopes with a real Octokit cl
 | Hooks and inbound dispatch | Preserve `before/after/error/wrap`, short circuit, recovery and deregistration. Valid raw signature dispatches; invalid signature invokes no normal handler. Preserve handler aggregate, wildcard registration and cleanup races. |
 | Host and observability | Observe Node fallthrough, OAuth redirect and headers, Web responses and Lambda v2 results. Check span parentage and that credentials, variables, webhook data and token responses never enter diagnostics. |
 
-For an opaque upstream operation, assert the weaker documented cancellation guarantee with an instrumented pending promise. No test should require live GitHub credentials to prove fiber interruption, typing or parity.
+For an opaque upstream operation, assert the weaker documented cancellation guarantee with an instrumented pending promise. Use synthetic credentials for the transport and parity checks.

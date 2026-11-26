@@ -2,7 +2,7 @@
 
 An Effect-native adapter for Octokit with typed GitHub requests, cancellation, and streaming pagination.
 
-This repository is a design and upstream API inventory. The examples describe the intended interface. The package has no implementation or installation instructions yet.
+**Status:** Documentation only. The examples specify the public API. The directory contracts assign responsibility for each part of the adapter.
 
 ```ts
 const title = Effect.gen(function* () {
@@ -21,10 +21,10 @@ const program = title.pipe(Effect.provide(GitHub.layer(installationOctokit)))
 | [Public API and examples](docs/public-api.md) | What does each Octokit operation become for an Effect caller? |
 | [Upstream surface](docs/upstream/README.md) | Which API does each Octokit distribution actually expose? |
 | [Named methods and raw routes](docs/upstream/rest/README.md) | Which endpoints exist, which have decorators, and which support pagination? |
-| [Architecture](src/README.md) | Where should a contributor put a change? |
+| [Architecture](src/README.md) | Which directory owns a change? |
 | [Octokit bindings](src/octokit/README.md) | Which semantics belong to the SDK? |
 | [Effect behavior](src/effect/README.md) | Who owns laziness, interruption, scopes, errors, and callback lifetimes? |
-| [Implementation sequence](docs/roadmap/README.md) | Which dependency or hard case should be addressed first? |
-| [Acceptance criteria](test/README.md) | What would establish parity with a real Octokit client? |
+| [Implementation sequence](docs/roadmap/README.md) | Which components depend on each other? |
+| [Acceptance criteria](test/README.md) | How is parity with Octokit measured? |
 
-One publishable library. The two source trees have different owners and share a release because changing a binding can change the caller's interruption or failure contract. The inventory is versioned research, not a runtime dependency.
+Both source trees belong to one package. A change to an Octokit binding can affect how a caller observes interruption or failure, so the bindings and Effect behavior share a release. The upstream inventory lives in the development docs.

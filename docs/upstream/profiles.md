@@ -51,6 +51,6 @@ These are the named runtime values in the examined release sources, plus the typ
 | [@octokit/webhooks-methods 6.0.0](https://unpkg.com/@octokit/webhooks-methods@6.0.0/package.json) | `sign`, `verify`, `verifyWithFallback` |
 | [octokit 5.0.5](https://unpkg.com/octokit@5.0.5/package.json) | `App`, `OAuthApp`, `Octokit`, `RequestError`, `createNodeMiddleware` |
 
-The recorded versions describe the inspected dependency graph and optional packages. In particular, @octokit/types resolves to different majors inside different packages. Platform-conditional implementations and type-only exports should be rechecked against the published export map when packaging. The broader Octokit organization also publishes schemas, fixtures, applications and non-JavaScript SDKs outside this adapter’s client surface.
+The recorded versions describe the inspected dependency graph and optional packages. In particular, @octokit/types resolves to different majors inside different packages. Check platform-specific implementations and type-only exports against the published export map for each release. The broader Octokit organization also publishes schemas, fixtures, applications and non-JavaScript SDKs outside this adapter’s client surface.
 
 [Route differences](rest/routes.md) · [Enterprise profiles](enterprise/README.md) · [Plugin contracts](../../src/octokit/plugins/README.md)

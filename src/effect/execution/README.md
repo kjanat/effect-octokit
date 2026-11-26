@@ -4,7 +4,7 @@ The shared constructor accepts a function from an AbortSignal to a fresh promise
 
 | Situation | Required outcome |
 | --- | --- |
-| Caller signal already aborted | No new fetch should start. Surface caller cancellation distinctly from fiber interruption. |
+| Caller signal already aborted | Return caller cancellation before starting a fetch. Preserve fiber interruption as a distinct outcome. |
 | Fiber interrupted while fetch is pending | Request transport observes abort; fiber exit remains interrupted even if fetch rejects with an HTTP-looking error. |
 | Caller cancels a shared client request | Only that operation stops. Concurrent calls keep their own signals. |
 | Result or failure races cancellation | Settle once, release listeners once, ignore a late settlement safely. |
