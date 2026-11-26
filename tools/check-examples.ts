@@ -25,7 +25,7 @@ runMain(
 				include: ['./*.ts'],
 			}),
 		);
-		yield* runCommand(process.execPath, ['check', '--project', temp], { cwd: root });
+		yield* runCommand(process.execPath, ['run', 'tsrs', '--project', temp], { cwd: root });
 		for (const [slug, status, expected] of [
 			['start', '200', 'octokit/octokit.js'],
 			['pagination', '200', 'page-2-item-5'],

@@ -17,7 +17,7 @@ jobs:
       - run: bun run lint
       - run: bun run typecheck
       - run: bun run build
-      - run: bun check --project test/host/tsconfig.json
+      - run: bun run tsrs --project test/host/tsconfig.json
       - run: bun run test/host/browser.ts
       - name: Test the packed consumer and npm upload
         run: |

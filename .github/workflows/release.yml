@@ -28,7 +28,7 @@ jobs:
           git merge-base --is-ancestor "$commit" origin/master
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq '.commit.verification.verified')" = true
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck && bun run build && bun run test && bun run research:check
+      - run: bun run lint && bun run typecheck && bun run build && bun run test && bun run research:check
       - name: Verify the release tarball
         run: |
           bun tools/pack-release.ts "$RUNNER_TEMP/package.tgz"

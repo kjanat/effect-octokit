@@ -46,11 +46,13 @@
 		"docs:dev": "bun run --cwd site dev",
 		"docs:preview": "bun run --cwd site preview",
 		"fmt:check": "bun fmt --no-script --check",
-		"lint": "biome check .",
+		"lint": "bun run lint:biome && bun run lint:oxc",
+		"lint:biome": "biome check .",
+		"lint:oxc": "effect-tsgo --tsrs-lint oxlint --type-aware .",
 		"research:check": "bun run --cwd tools check",
 		"research:update": "bun run --cwd tools update",
 		"test": "bun test test",
-		"typecheck": "bun check"
+		"typecheck": "tsrs --project tsconfig.json"
 	},
 	"dependencies": {
 		"@octokit/action": "catalog:research",
@@ -90,12 +92,14 @@
 		"octokit": "catalog:"
 	},
 	"devDependencies": {
-		"@octokit/graphql-schema": "catalog:",
 		"@biomejs/biome": "catalog:",
+		"@effect/tsgo": "catalog:",
+		"@octokit/graphql-schema": "catalog:",
 		"@types/bun": "catalog:",
 		"@types/node": "catalog:",
+		"oxlint": "catalog:",
 		"tsdown": "catalog:",
-		"typescript": "catalog:"
+		"tsrs": "catalog:"
 	},
 	"peerDependencies": {
 		"effect": "catalog:"
@@ -105,22 +109,24 @@
 		"access": "public"
 	},
 	"catalog": {
-		"@octokit/graphql-schema": "^15.26.1",
 		"@astrojs/markdown-remark": "^7.3.10",
 		"@astrojs/starlight": "^0.43.1",
 		"@biomejs/biome": "2.6.9",
 		"@effect/platform-bun": "4.1.6",
-		"@fontsource-variable/bricolage-grotesque": "^5.3.0",
+		"@effect/tsgo": "0.73.7",
+		"@fontsource-variable/inter": "^5.3.0",
+		"@octokit/graphql-schema": "^15.26.1",
 		"@types/bun": "^1.4.5",
 		"@types/node": "^26.6.11",
+		"@vercel/analytics": "^2.0.1",
+		"@vercel/speed-insights": "^2.1.0",
 		"astro": "^7.4.13",
 		"effect": "^4.1.5",
 		"octokit": "^5.0.5",
+		"oxlint": "1.95.0",
 		"parse5": "8.1.1",
 		"tsdown": "^0.23.7",
-		"typescript": "^7.0.2",
-		"@vercel/analytics": "^2.0.1",
-		"@vercel/speed-insights": "^2.1.0"
+		"tsrs": "7.1.0-beta.tsrs5"
 	},
 	"catalogs": {
 		"research": {

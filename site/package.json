@@ -10,7 +10,7 @@
 	"dependencies": {
 		"@astrojs/markdown-remark": "catalog:",
 		"@astrojs/starlight": "catalog:",
-		"@fontsource-variable/bricolage-grotesque": "catalog:",
+		"@fontsource-variable/inter": "catalog:",
 		"@vercel/analytics": "catalog:",
 		"@vercel/speed-insights": "catalog:",
 		"astro": "catalog:"

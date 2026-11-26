@@ -96,8 +96,8 @@ runMain(
 				include: ['consumer.ts', 'imports.ts', 'example-*.ts'],
 			}),
 		);
-		yield* runCommand('node', [join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json'], {
-			cwd: temporary,
+		yield* runCommand(process.execPath, ['run', 'tsrs', '-p', join(temporary, 'tsconfig.json')], {
+			cwd: root,
 		});
 		yield* runCommand('node', ['consumer.ts'], { cwd: temporary });
 		yield* runCommand('node', ['imports.ts'], { cwd: temporary });

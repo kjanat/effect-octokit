@@ -5,7 +5,7 @@
 	--mint: #80f5d8;
 	--muted: #a3b0c0;
 	--line: #273441;
-	font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+	font-family: 'Inter Variable', system-ui, sans-serif;
 	background: var(--ink);
 	color: var(--text);
 }
@@ -40,7 +40,6 @@ footer {
 .identity,
 .navlinks,
 .actions,
-.stats-inner,
 .foot {
 	display: flex;
 	align-items: center;
@@ -90,24 +89,20 @@ footer {
 	background: linear-gradient(90deg, #040c19 8%, #050d1af0 27%, #040b1885 46%, transparent 72%);
 }
 .front {
+	position: relative;
+	isolation: isolate;
 	padding-block: 60px;
 }
-.category {
-	font:
-		600 0.72rem/1.4 ui-monospace,
-		monospace;
-	letter-spacing: 0.14em;
-	display: flex;
-	align-items: center;
-	gap: 11px;
-	color: var(--mint);
-	margin: 0 0 25px;
+.front::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: -4% auto -4% -12%;
+	width: min(47rem, 125%);
+	background: radial-gradient(ellipse closest-side, #040b18 40%, #040b18df 68%, transparent);
+	pointer-events: none;
 }
-.category i {
-	width: 23px;
-	height: 2px;
-	background: currentColor;
-}
+
 h1,
 h2,
 p {
@@ -115,8 +110,8 @@ p {
 }
 h1 {
 	font-size: clamp(5rem, 8vw, 8.25rem);
-	letter-spacing: -0.075em;
-	line-height: 0.88;
+	letter-spacing: -0.05em;
+	line-height: 1.02;
 	font-weight: 680;
 }
 em {
@@ -124,9 +119,15 @@ em {
 	font-style: normal;
 }
 .lead,
+h1 {
+	text-shadow:
+		0 2px 12px #020918,
+		0 0 32px #020918;
+}
+.lead,
 .bodycopy {
 	line-height: 1.55;
-	color: #becad5;
+	color: #e2ebf4;
 }
 .lead {
 	font-size: 1.15rem;
@@ -158,28 +159,7 @@ em {
 	color: var(--mint);
 	margin-right: 5px;
 }
-.stats {
-	border-bottom: 1px solid var(--line);
-}
-.stats-inner {
-	min-height: 83px;
-	gap: clamp(18px, 7vw, 90px);
-	flex-wrap: wrap;
-}
-.stats a {
-	display: flex;
-	gap: 11px;
-	align-items: baseline;
-}
-.stats strong {
-	font-size: 1.65rem;
-	font-variant-numeric: tabular-nums;
-	letter-spacing: -0.055em;
-}
-.stats span,
-.bodycopy {
-	color: var(--muted);
-}
+
 .contract {
 	display: grid;
 	grid-template-columns: 1fr 1.18fr;
@@ -192,9 +172,7 @@ em {
 	letter-spacing: -0.066em;
 	line-height: 0.98;
 }
-.contract .category {
-	margin-bottom: 18px;
-}
+
 .bodycopy {
 	max-width: 380px;
 	margin: 18px 0;
@@ -295,36 +273,22 @@ dialog video {
 	.front {
 		padding: 0 0 32px;
 	}
-	.category {
-		margin-bottom: 17px;
-	}
+
 	h1 {
-		font-size: 4.5rem;
+		font-size: clamp(3.5rem, 12vw, 4.5rem);
 	}
 	.lead {
 		font-size: 1rem;
 		max-width: 320px;
 		margin: 18px 0;
 	}
-	.stats-inner {
-		justify-content: space-between;
-		gap: 6px;
-	}
-	.stats a {
-		flex-direction: column;
-		gap: 2px;
-	}
-	.stats span {
-		font-size: 0.78rem;
-	}
+
 	.contract {
 		grid-template-columns: 1fr;
 		gap: 25px;
 		padding-block: 42px;
 	}
-	.contract h2 br {
-		display: none;
-	}
+
 	.editor {
 		min-width: 0;
 	}

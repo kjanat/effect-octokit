@@ -20,7 +20,7 @@ export default defineConfig({
 	format: 'esm',
 	platform: 'neutral',
 	target: 'es2022',
-	dts: true,
+	dts: { generator: 'tsrs' },
 	exports: true,
 	fixedExtension: true,
 	sourcemap: true,
