@@ -21,7 +21,7 @@ jobs:
       - run: bun run research:update
       - id: patch
         run: |
-          git add -A -- bun.lock docs/upstream/
+          git add -A -- bun.lock docs/upstream/ src/octokit/plugins/enterprise-catalog.ts
           git diff --cached --binary > "$RUNNER_TEMP/catalog.patch"
           if test -s "$RUNNER_TEMP/catalog.patch"; then
             echo 'changed=true' >> "$GITHUB_OUTPUT"
@@ -52,7 +52,7 @@ jobs:
           PR_BRANCH: ${{ github.head_ref }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          git apply --index --include=bun.lock --include='docs/upstream/*.md' "$RUNNER_TEMP/generated/catalog.patch"
+          git apply --index --include=bun.lock --include='docs/upstream/*.md' --include=src/octokit/plugins/enterprise-catalog.ts "$RUNNER_TEMP/generated/catalog.patch"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Refresh the Bun lockfile and upstream catalogues'

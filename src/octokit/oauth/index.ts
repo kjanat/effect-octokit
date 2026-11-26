@@ -1,8 +1,10 @@
+import type { App } from '@octokit/app';
+import type { OAuthApp } from '@octokit/oauth-app';
 import { Effect } from 'effect';
-import type { App, OAuthApp } from 'octokit';
 import type { OctokitError } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
-import { fromOctokit, type GitHubClient } from '../../index.ts';
+import type { GitHubClient } from '../../index.ts';
+import { fromOctokit } from '../../index.ts';
 
 type AsyncMethod<F> = F extends {
 	(...args: infer A): PromiseLike<infer R>;
@@ -15,7 +17,11 @@ type OAuthLike = OAuthApp | App['oauth'];
 export type OAuthFacade<T extends OAuthLike> = {
 	type: T['type'];
 	octokit: GitHubClient<T['octokit']>;
-	on: T['on'];
+	on: <E, R>(
+		names: Parameters<T['on']>[0],
+		handler: (event: Parameters<Parameters<T['on']>[1]>[0]) => Effect.Effect<unknown, E, R>,
+	) => Effect.Effect<void, never, R>;
+	onRaw: T['on'];
 	getWebFlowAuthorizationUrl: T['getWebFlowAuthorizationUrl'];
 	getWebFlowAuthorizationUrlEffect: (
 		...args: Parameters<T['getWebFlowAuthorizationUrl']>
@@ -49,7 +55,17 @@ export const fromOAuthApp = <T extends OAuthLike>(app: T): OAuthFacade<T> => {
 	return {
 		type: app.type,
 		octokit: fromOctokit(app.octokit),
-		on: app.on,
+		on: (
+			names: Parameters<T['on']>[0],
+			handler: (event: Parameters<Parameters<T['on']>[1]>[0]) => Effect.Effect<unknown, unknown, never>,
+		) =>
+			Effect.gen(function* () {
+				const context = yield* Effect.context<never>();
+				yield* Effect.sync(() => {
+					app.on(names, (event) => Effect.runPromiseWith(context)(Effect.suspend(() => handler(event))));
+				});
+			}),
+		onRaw: app.on,
 		getWebFlowAuthorizationUrl: app.getWebFlowAuthorizationUrl,
 		getWebFlowAuthorizationUrlEffect: defer(app.getWebFlowAuthorizationUrl),
 		getUserOctokit: liftClient(app.getUserOctokit),

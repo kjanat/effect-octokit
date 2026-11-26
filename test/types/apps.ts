@@ -1,4 +1,4 @@
-import type { Effect } from 'effect';
+import { Effect } from 'effect';
 import { App, OAuthApp, Octokit } from 'octokit';
 import { fromApp } from '../../src/octokit/apps/index.ts';
 import { fromOAuthApp } from '../../src/octokit/oauth/index.ts';
@@ -40,3 +40,13 @@ oauth.exchangeDeviceCode({ clientType: 'oauth-app', clientId: 'id', code: 'code'
 oauth.exchangeDeviceCode({ clientType: 'github-app', clientId: 'id', clientSecret: 'secret', code: 'code' });
 // @ts-expect-error GitHub App device flows do not accept scopes.
 oauth.exchangeDeviceCode({ clientType: 'github-app', clientId: 'id', code: 'code', scopes: ['repo'] });
+
+import { App as StandaloneApp } from '@octokit/app';
+import { OAuthApp as StandaloneOAuthApp } from '@octokit/oauth-app';
+
+const standaloneApp = fromApp(new StandaloneApp({ appId: 1, privateKey: 'unused' }));
+standaloneApp.getInstallationOctokit(123);
+standaloneApp.oauth.getUserOctokit({ token: 'user' });
+const standaloneOAuth = fromOAuthApp(new StandaloneOAuthApp({ clientId: 'id', clientSecret: 'secret' }));
+standaloneOAuth.getUserOctokit({ token: 'user', scopes: [] });
+standaloneOAuth.on('token.created', (event) => Effect.succeed(event.token));

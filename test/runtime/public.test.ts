@@ -1,14 +1,8 @@
 import { expect, test } from 'bun:test';
 import { Context, Effect } from 'effect';
 import { Octokit } from 'octokit';
-import {
-	fromOctokit,
-	GitHub,
-	type GitHubClient,
-	layerFor,
-	layerFromConstructor,
-	layerFromOctokit,
-} from '../../src/index.ts';
+import type { GitHubClient } from '../../src/index.ts';
+import { fromOctokit, GitHub, layerFor, layerFromConstructor, layerFromOctokit } from '../../src/index.ts';
 
 const response = () =>
 	new Response(JSON.stringify({ number: 42 }), {

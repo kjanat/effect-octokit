@@ -3,9 +3,9 @@
 The adapter exposes `pages` for complete responses and `items` for individual records. This example reads the first ten open pull requests and stops fetching when it has enough.
 
 ```ts
+import { fromOctokit } from '@kjanat/effect-octokit';
 import { Effect, Stream } from 'effect';
 import { Octokit } from 'octokit';
-import { fromOctokit } from '@kjanat/effect-octokit';
 
 const github = fromOctokit(new Octokit({ auth: process.env.GITHUB_TOKEN }));
 const titles = github

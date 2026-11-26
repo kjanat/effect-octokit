@@ -1,8 +1,8 @@
+import { expect, test } from 'bun:test';
 import { createAppAuth } from '@octokit/auth-app';
 import { createCallbackAuth } from '@octokit/auth-callback';
 import { createTokenAuth } from '@octokit/auth-token';
 import { Octokit } from '@octokit/core';
-import { expect, test } from 'bun:test';
 import { Effect } from 'effect';
 import { bindAppStrategy, bindStrategy, createStrategy } from '../../src/octokit/auth/strategies.ts';
 

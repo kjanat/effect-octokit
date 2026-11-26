@@ -1,3 +1,4 @@
+import { expect, test } from 'bun:test';
 import { Octokit as ActionOctokit } from '@octokit/action';
 import { Octokit } from '@octokit/core';
 import {
@@ -5,9 +6,9 @@ import {
 	createOrUpdateTextFile as plugin,
 } from '@octokit/plugin-create-or-update-text-file';
 import { enterpriseCloud } from '@octokit/plugin-enterprise-cloud';
-import { enterpriseServer316 } from '@octokit/plugin-enterprise-server';
+import * as enterpriseServer from '@octokit/plugin-enterprise-server';
+import { enterpriseServer313, enterpriseServer316 } from '@octokit/plugin-enterprise-server';
 import { Octokit as RestOctokit } from '@octokit/rest';
-import { expect, test } from 'bun:test';
 import { Effect } from 'effect';
 import { Octokit as FullOctokit, RequestError } from 'octokit';
 import {
@@ -126,6 +127,14 @@ test('enterprise bundles only appear on clients that install them', () => {
 	expect(Object.keys(server).length).toBeGreaterThan(Object.keys(core).length);
 });
 
+test('every official Enterprise profile passes metadata validation', () => {
+	const plugins = { enterpriseCloud, ...enterpriseServer };
+	for (const profile of Object.keys(plugins) as Array<keyof typeof plugins>) {
+		const client = new (Octokit.plugin(plugins[profile]))();
+		expect(Object.keys(bindEnterprise(client, profile)).length).toBeGreaterThan(0);
+	}
+});
+
 test('legacy and enterprise bindings call the installed methods', async () => {
 	const urls: string[] = [];
 	const fetch = async (url: string | URL | Request) => {
@@ -141,7 +150,16 @@ test('legacy and enterprise bindings call the installed methods', async () => {
 	const server = new Server({ baseUrl: 'https://github.example/api/v3', request: { fetch } });
 	const enterprise = bindEnterprise(server, ['repos']);
 	await Effect.runPromise(enterprise.repos.get({ owner: 'a', repo: 'b' }));
-	expect(urls).toEqual(['https://api.github.com/repos/a/b', 'https://github.example/api/v3/repos/a/b']);
+	const typedEnterprise = bindEnterprise(server, 'enterpriseServer316');
+	const response = await Effect.runPromise(typedEnterprise.repos.get({ owner: 'a', repo: 'b' }));
+	expect(response.status).toBe(200);
+	expect(urls).toEqual([
+		'https://api.github.com/repos/a/b',
+		'https://github.example/api/v3/repos/a/b',
+		'https://github.example/api/v3/repos/a/b',
+	]);
+	expect(() => bindEnterprise(new Octokit(), 'enterpriseServer315')).toThrow();
+	expect(() => bindEnterprise(new (Octokit.plugin(enterpriseServer313))(), 'enterpriseServer314')).toThrow();
 	expect(() => bindEnterprise(new Octokit(), ['repos' as never])).toThrow();
 });
 

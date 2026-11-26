@@ -1,8 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>effect-octokit</title>
-  <rect width="64" height="64" rx="15" fill="#091422"/>
-  <g fill="none" stroke="#70f9dc" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M18 32v-5a14 14 0 0 1 28 0v5M22 32c0 9-5 13-11 11m17-9c0 12-4 16-9 18m17-18c0 12 4 16 9 18m-3-20c0 9 5 13 11 11"/>
-    <path d="m26 23 7-4"/>
-  </g>
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+	<title>
+		effect-octokit
+	</title>
+	<rect rx="15" width="64" height="64" fill="#091422" />
+	<g fill="none" stroke="#70f9dc" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M18 32 v-5 a14 14 0 0 1 28 0 v5 M22 32 c0 9-5 13-11 11
+		         m17-9 c0 12-4 16-9 18 m17-18 c0 12 4 16 9 18
+		         m-3-20 c0 9 5 13 11 11" />
+		<path d="m26 23 7-4" />
+	</g>
 </svg>

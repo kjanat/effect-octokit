@@ -17,7 +17,12 @@ jobs:
       - run: bun run lint
       - run: bun run typecheck
       - run: bun run build
-      - run: bun tools/check-package.ts
+      - run: bun run test/host/browser.mjs
+      - name: Test the packed consumer and npm upload
+        run: |
+          bash tools/pack-release.sh "$RUNNER_TEMP/package.tgz"
+          bun tools/check-package.ts "$RUNNER_TEMP/package.tgz"
+          bun tools/check-publication.ts "$RUNNER_TEMP/package.tgz"
       - run: bun run test
       - run: bun run research:check
       - run: bun run docs:build

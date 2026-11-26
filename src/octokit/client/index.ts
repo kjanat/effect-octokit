@@ -34,8 +34,20 @@ type RawRequest = Octokit['request'];
 export function requestOptions(
 	options: RequestParameters | undefined,
 	signal: AbortSignal,
+	defaults?: RequestParameters,
 ): RequestParameters {
-	return { ...options, request: { ...options?.request, signal } };
+	const fetch = options?.request?.fetch ?? defaults?.request?.fetch ?? globalThis.fetch;
+	return {
+		...options,
+		request: {
+			...options?.request,
+			signal,
+			fetch: (...args: Parameters<typeof globalThis.fetch>) => {
+				signal.throwIfAborted();
+				return fetch(...args);
+			},
+		},
+	};
 }
 
 export function requestSignal(
@@ -54,8 +66,12 @@ export function wrapRequest<D extends object = object>(raw: RawRequest): Request
 		return operation(
 			(signal) =>
 				typeof route === 'string'
-					? raw(route, requestOptions(parameters, signal))
-					: raw(requestOptions(parameters, signal) as RequestParameters & { url: string }),
+					? raw(route, requestOptions(parameters, signal, raw.endpoint.DEFAULTS))
+					: raw(
+							requestOptions(parameters, signal, raw.endpoint.DEFAULTS) as RequestParameters & {
+								url: string;
+							},
+						),
 			requestSignal(parameters, raw.endpoint.DEFAULTS),
 		);
 	};

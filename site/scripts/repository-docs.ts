@@ -1,8 +1,9 @@
-import type { AstroIntegration } from 'astro';
-import { Effect, FileSystem, type PlatformError } from 'effect';
-import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
+import type { AstroIntegration } from 'astro';
+import type { PlatformError } from 'effect';
+import { Effect, FileSystem } from 'effect';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const output = join(root, 'site/src/content/docs');
@@ -35,8 +36,9 @@ const syncDocs = Effect.fn('docs.sync')(function* (base: string) {
 	const fs = yield* FileSystem.FileSystem;
 	const files = (yield* Effect.forEach(sources, markdownFiles, { concurrency: 4 })).flat();
 	const routes = new Map(files.map((file) => [file, route(file)]));
-	if (new Set(routes.values()).size !== routes.size)
+	if (new Set(routes.values()).size !== routes.size) {
 		return yield* Effect.fail(Error('Duplicate documentation route'));
+	}
 	const keep = new Set();
 	for (const [file, slug] of routes) {
 		const raw = yield* fs.readFileString(join(root, file));

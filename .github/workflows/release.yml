@@ -1,0 +1,103 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions: {}
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - name: Verify release version, branch and commit signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          commit=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$commit" origin/master
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq '.commit.verification.verified')" = true
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck && bun run build && bun run test && bun run research:check
+      - name: Verify the release tarball
+        run: |
+          bash tools/pack-release.sh "$RUNNER_TEMP/package.tgz"
+          bun tools/check-package.ts "$RUNNER_TEMP/package.tgz"
+          bun tools/check-publication.ts "$RUNNER_TEMP/package.tgz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package.tgz
+          if-no-files-found: error
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.1
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+      - name: Publish to npm or verify an existing version
+        run: |
+          set -euo pipefail
+          status=$(curl -sS --retry 3 -o metadata.json -w '%{http_code}' 'https://registry.npmjs.org/@kjanat%2feffect-octokit')
+          case "$status" in
+            200)
+              version=${GITHUB_REF_NAME#v}
+              if jq -e --arg v "$version" '.versions | has($v)' metadata.json > /dev/null; then
+                digest=$(openssl dgst -sha512 -binary package.tgz | openssl base64 -A)
+                test "sha512-$digest" = "$(jq -er --arg v "$version" '.versions[$v].dist.integrity' metadata.json)"
+              else
+                tar -xzf package.tgz
+                cd package
+                repacked=$(npm pack --workspaces=false --ignore-scripts --silent --pack-destination "$RUNNER_TEMP")
+                cmp ../package.tgz "$RUNNER_TEMP/$repacked"
+                npm publish --workspaces=false --access public --ignore-scripts --provenance
+              fi
+              ;;
+            404)
+              echo "First npm publication requires the maintainer to publish the GitHub Release tarball and configure trusted publishing. See docs/releasing.md." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *) echo "npm registry returned HTTP $status" >&2; exit 1 ;;
+          esac
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+      - name: Attach verified tarball to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset="effect-octokit-${GITHUB_REF_NAME#v}.tgz"
+          mv package.tgz "$asset"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets > assets.json; then
+            if jq -e --arg name "$asset" '.assets[] | select(.name == $name)' assets.json > /dev/null; then
+              gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir existing
+              cmp "$asset" "existing/$asset"
+            else
+              gh release upload "$GITHUB_REF_NAME" "$asset" --repo "$GITHUB_REPOSITORY"
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" "$asset" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          fi

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Context, Effect, Stream } from 'effect';
+import { Context, Effect, Fiber, Stream } from 'effect';
 import { Octokit } from 'octokit';
 import { bodyStream } from '../../src/effect/body.ts';
 import { register } from '../../src/effect/callbacks/index.ts';
@@ -68,15 +68,13 @@ test('hook facade preserves wrap short circuits and error recovery', async () =>
 			Effect.gen(function* () {
 				yield* hook.wrap('example', () => Effect.succeed('short'));
 				expect(
-					yield* Effect.promise(() =>
-						hook(
-							'example',
-							async () => {
-								invoked++;
-								return 'original';
-							},
-							{},
-						),
+					yield* hook(
+						'example',
+						async () => {
+							invoked++;
+							return 'original';
+						},
+						{},
 					),
 				).toBe('short');
 			}),
@@ -88,17 +86,94 @@ test('hook facade preserves wrap short circuits and error recovery', async () =>
 			Effect.gen(function* () {
 				yield* hook.error('example', () => Effect.succeed('recovered'));
 				expect(
-					yield* Effect.promise(() =>
-						hook(
-							'example',
-							async () => {
-								throw new Error('failure');
-							},
-							{},
-						),
+					yield* hook(
+						'example',
+						async (): Promise<string> => {
+							throw new Error('failure');
+						},
+						{},
 					),
 				).toBe('recovered');
 			}),
 		),
 	);
+});
+
+test('direct hook calls preserve the upstream receiver and caller cancellation', async () => {
+	const { bindHook } = await import('../../src/octokit/hooks.ts');
+	const raw = new Octokit();
+	let receiver: unknown;
+	raw.hook = new Proxy(raw.hook, {
+		apply(target, thisArg, args) {
+			receiver = thisArg;
+			return Reflect.apply(target, thisArg, args);
+		},
+	});
+	const controller = new AbortController();
+	let signal: AbortSignal | undefined;
+	const running = Effect.runPromiseExit(
+		bindHook(raw)(
+			'custom',
+			(_options, passedSignal) => {
+				signal = passedSignal;
+				return new Promise<never>(() => {});
+			},
+			{},
+			controller.signal,
+		),
+	);
+	await new Promise<void>((resolve) => setTimeout(resolve, 0));
+	controller.abort();
+	await running;
+	expect(receiver).toBe(raw);
+	expect(signal?.aborted).toBe(true);
+});
+
+test('Effect hook methods inherit invocation services and participate in error recovery', async () => {
+	const { bindHook } = await import('../../src/octokit/hooks.ts');
+	const hook = bindHook(new Octokit());
+	let seen = '';
+	const method = () =>
+		Effect.gen(function* () {
+			seen = yield* Label;
+			return yield* Effect.fail(new Error('method failed'));
+		});
+	const result = await Effect.runPromise(
+		Effect.scoped(
+			Effect.gen(function* () {
+				yield* hook.error('custom', () => Effect.succeed('recovered'));
+				return yield* hook('custom', method, {});
+			}),
+		).pipe(Effect.provideService(Label, 'invocation')),
+	);
+	expect(seen).toBe('invocation');
+	expect(result).toBe('recovered');
+});
+
+test('hook invocation is cold, follows the hook chain, and passes an abort signal', async () => {
+	const { bindHook } = await import('../../src/octokit/hooks.ts');
+	const raw = new Octokit();
+	const hook = bindHook(raw);
+	const names = ['first', 'second'];
+	const calls: string[] = [];
+	let signal: AbortSignal | undefined;
+	raw.hook.before('first', () => {
+		calls.push('before');
+	});
+	const task = hook(
+		names,
+		(_options, currentSignal) => {
+			calls.push('method');
+			signal = currentSignal;
+			return new Promise<never>(() => {});
+		},
+		{},
+	);
+	expect(calls).toEqual([]);
+	const fiber = Effect.runFork(task);
+	await new Promise<void>((resolve) => setTimeout(resolve, 0));
+	expect(calls).toEqual(['before', 'method']);
+	expect(names).toEqual(['first', 'second']);
+	await Effect.runPromise(Fiber.interrupt(fiber));
+	expect(signal?.aborted).toBe(true);
 });

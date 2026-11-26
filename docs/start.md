@@ -1,11 +1,9 @@
 # Make a GitHub request
 
-The adapter wraps an Octokit client and returns lazy Effects. The package is private and has not been released; build or link this checkout to try the example. Octokit and Effect are peer dependencies.
-
-Install the versions used in the reference alongside a local installation of this package:
+The adapter wraps an Octokit client and returns lazy Effects. It uses Octokit and Effect as peers. Once the [first version is published](releasing.md), install the package from npm:
 
 ```sh
-bun add effect@4.1.6 octokit@5.0.5
+npm install @kjanat/effect-octokit effect octokit
 ```
 
 Save this as `request.ts` and run `bun request.ts`. It reads a public repository and prints `octokit/octokit.js`. A token is optional for this request.

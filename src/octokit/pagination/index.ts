@@ -3,27 +3,30 @@ import type {
 	EndpointOptions,
 	GetResponseTypeFromEndpointMethod,
 	OctokitResponse,
+	Route as OctokitRoute,
 	RequestInterface,
 	RequestParameters,
-	Route as OctokitRoute,
 } from '@octokit/types';
 import { Effect, Predicate, Stream } from 'effect';
 import type { Octokit } from 'octokit';
-import { type OctokitError, paginationFailure } from '../../effect/errors/index.ts';
+import type { OctokitError } from '../../effect/errors/index.ts';
+import { paginationFailure } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 import { fromIterator } from '../../effect/streams/index.ts';
-import { rawRequest } from '../client/index.ts';
+import { rawRequest, requestOptions } from '../client/index.ts';
 
-type Client = Pick<Octokit, 'request' | 'paginate'>;
-type Options = Record<string, unknown> & { request?: Record<string, unknown> & { signal?: AbortSignal } };
+export type Client = Pick<Octokit, 'request' | 'paginate'>;
+export type Options = Record<string, unknown> & {
+	request?: Record<string, unknown> & { signal?: AbortSignal };
+};
 type Method = {
 	(...args: never[]): Promise<unknown>;
 	endpoint: { (route?: unknown, parameters?: Options): Options; DEFAULTS?: Options };
 	defaults: (options: Options) => Method;
 };
-type Route = string | Options | Method | { [rawRequest]: Method };
-type Page = { data: unknown[]; [key: string]: unknown };
-type Mapper = (page: Page, done: () => void) => unknown[];
+export type Route = string | Options | Method | { [rawRequest]: Method };
+export type Page = { data: unknown[]; [key: string]: unknown };
+export type Mapper = (page: Page, done: () => void) => unknown[];
 
 function signals(...values: Array<AbortSignal | undefined>): AbortSignal | undefined {
 	const present = values.filter((value): value is AbortSignal => value !== undefined);
@@ -60,7 +63,8 @@ function prepare(
 	) as Options;
 	const originalSignal = options.request?.signal;
 	const combined = originalSignal ? AbortSignal.any([signal, originalSignal]) : signal;
-	return [method.defaults({ request: { ...options.request, signal: combined } }), options];
+	const guarded = requestOptions(options as RequestParameters, combined);
+	return [method.defaults({ request: guarded.request }), { ...options, request: guarded.request }];
 }
 
 type Data<T> = T extends { data: infer D } ? D : never;
@@ -79,9 +83,11 @@ type Raw<M> = M extends { readonly [rawRequest]: infer R } ? R : M;
 type MethodResponse<M> =
 	Raw<M> extends RequestInterface ? Normalized<GetResponseTypeFromEndpointMethod<Raw<M>>> : never;
 type MethodParams<M> = Raw<M> extends (...args: infer P) => unknown ? P[0] : never;
-type MethodInput = RequestInterface | { readonly [rawRequest]: RequestInterface };
+export type MethodInput = RequestInterface | { readonly [rawRequest]: RequestInterface };
 type MapperOf<P, M extends unknown[]> = (page: P, done: () => void) => M;
 type Item<D> = D extends readonly (infer I)[] ? I : never;
+
+export type { Data, MapperOf, MethodParams, MethodResponse };
 export interface PageStreams {
 	<R extends keyof PaginatingEndpoints>(
 		route: R,
@@ -204,29 +210,19 @@ export function bindGraphqlPagination(client: {
 	const iterator = <T = unknown>(query: string, parameters?: RequestParameters) =>
 		fromIterator<T>(
 			(signal) =>
-				client.graphql.paginate.iterator(query, {
-					...parameters,
-					request: {
-						...parameters?.request,
-						signal: parameters?.request?.signal
-							? AbortSignal.any([signal, parameters.request.signal])
-							: signal,
-					},
-				}),
+				client.graphql.paginate.iterator(
+					query,
+					requestOptions(parameters, signal, client.graphql.endpoint?.DEFAULTS),
+				),
 			signals(client.graphql.endpoint?.DEFAULTS?.request?.signal, parameters?.request?.signal),
 		).pipe(Stream.mapError(graphqlPaginationError));
 	const paginate = <T extends object = object>(query: string, parameters?: RequestParameters) =>
 		operation<T>(
 			(signal) =>
-				client.graphql.paginate<T>(query, {
-					...parameters,
-					request: {
-						...parameters?.request,
-						signal: parameters?.request?.signal
-							? AbortSignal.any([signal, parameters.request.signal])
-							: signal,
-					},
-				}),
+				client.graphql.paginate<T>(
+					query,
+					requestOptions(parameters, signal, client.graphql.endpoint?.DEFAULTS),
+				),
 			signals(client.graphql.endpoint?.DEFAULTS?.request?.signal, parameters?.request?.signal),
 		).pipe(Effect.mapError(graphqlPaginationError));
 	return Object.assign(paginate, { iterator });

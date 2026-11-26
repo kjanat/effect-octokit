@@ -3,29 +3,28 @@ import type { Octokit } from 'octokit';
 import type { OctokitError } from './effect/errors/index.ts';
 import { operation } from './effect/execution/index.ts';
 import { bindAuth } from './octokit/auth/index.ts';
-import { bindRequest, type Request } from './octokit/client/index.ts';
-import { bindGraphql, type Graphql } from './octokit/graphql/index.ts';
+import type { Request } from './octokit/client/index.ts';
+import { bindRequest } from './octokit/client/index.ts';
+import type { Graphql } from './octokit/graphql/index.ts';
+import { bindGraphql } from './octokit/graphql/index.ts';
 import { bindHook } from './octokit/hooks.ts';
-import { type bindGraphqlPagination, bindPagination } from './octokit/pagination/index.ts';
+import type { bindGraphqlPagination } from './octokit/pagination/index.ts';
+import { bindPagination } from './octokit/pagination/index.ts';
 import { bindLegacy } from './octokit/plugins/profiles.ts';
-import { bindRest, type Rest } from './octokit/rest/index.ts';
+import type { Rest } from './octokit/rest/index.ts';
+import { bindRest } from './octokit/rest/index.ts';
 
 export type { Endpoints } from '@octokit/types';
 export type { PageInfoBackward, PageInfoForward } from 'octokit';
 export { bodyStream } from './effect/body.ts';
-export {
-	classifyError,
-	type OctokitError,
-	type OctokitError as GitHubError,
-	safeDiagnostic,
-} from './effect/errors/index.ts';
+export type { OctokitError, OctokitError as GitHubError } from './effect/errors/index.ts';
+export { classifyError, safeDiagnostic } from './effect/errors/index.ts';
+export { traceRequest } from './effect/tracing/index.ts';
+export type { BoundAppStrategy, BoundOAuthAppStrategy, BoundStrategy } from './octokit/auth/strategies.ts';
 export {
 	bindAppStrategy,
 	bindOAuthAppStrategy,
 	bindStrategy,
-	type BoundAppStrategy,
-	type BoundOAuthAppStrategy,
-	type BoundStrategy,
 	createStrategy,
 } from './octokit/auth/strategies.ts';
 export type { Hooks } from './octokit/hooks.ts';
@@ -34,7 +33,7 @@ export {
 	createOrUpdateTextFile,
 	extend,
 	extensionTools,
-} from './octokit/plugins/index.ts';
+} from './octokit/plugins/extensions.ts';
 export { bindEnterprise } from './octokit/plugins/profiles.ts';
 
 type Auth = (...args: never[]) => Promise<unknown>;
@@ -68,10 +67,11 @@ export function fromOctokit<C extends object>(client: C): GitHubClient<C> {
 		const rest = bindRest({ rest: raw.rest });
 		Object.assign(facade, bindLegacy(raw as Pick<Octokit, 'rest'>, rest), { rest });
 	}
-	if (raw.hook) Object.assign(facade, { hook: bindHook({ hook: raw.hook }) });
+	if (raw.hook) Object.assign(facade, { hook: bindHook(raw as Pick<Octokit, 'hook'>) });
 	if (raw.graphql) Object.assign(facade, { graphql: bindGraphql({ graphql: raw.graphql }) });
-	if (raw.request && raw.paginate)
+	if (raw.request && raw.paginate) {
 		Object.assign(facade, bindPagination(raw as Pick<Octokit, 'request' | 'paginate'>));
+	}
 	if (raw.log) Object.assign(facade, { log: raw.log });
 	if (raw.retry) Object.assign(facade, { retry: raw.retry });
 	return facade as GitHubClient<C>;

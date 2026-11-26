@@ -1,7 +1,9 @@
-import { Console, Effect, FileSystem, Stream } from 'effect';
-import { runCommand, runMain } from './runtime.ts';
 import { dirname, join } from 'node:path';
-import { collectInventory, type Inventory, type MethodSpec } from './inventory.ts';
+import { Console, Effect, FileSystem, Stream } from 'effect';
+import { exportMapping } from './export-map.ts';
+import type { Inventory, MethodSpec } from './inventory.ts';
+import { collectInventory } from './inventory.ts';
+import { runCommand, runMain } from './runtime.ts';
 
 const docs = join(import.meta.dirname, '../docs/upstream');
 const request = '@octokit/request';
@@ -39,8 +41,9 @@ function routeDifferences(data: Inventory, named: Set<string>, paginated: Set<st
 		const { version, routes } = data.types[consumer];
 		const group = versions.get(version);
 		if (group) {
-			if (group.routes.size !== routes.length || routes.some((route) => !group.routes.has(route)))
+			if (group.routes.size !== routes.length || routes.some((route) => !group.routes.has(route))) {
 				throw Error(`Conflicting route tables for ${version}`);
+			}
 			group.consumers.push(consumer);
 		} else versions.set(version, { routes: new Set(routes), consumers: [consumer] });
 	}
@@ -53,8 +56,9 @@ function routeDifferences(data: Inventory, named: Set<string>, paginated: Set<st
 			named.has(route),
 			...Array.from(versions.values(), (group) => group.routes.has(route)),
 		];
-		if (!membership.every(Boolean))
+		if (!membership.every(Boolean)) {
 			rows.push([code(route), ...membership.map(mark), mark(paginated.has(route))]);
+		}
 	}
 	const labels = [...versions.keys()];
 	return [
@@ -63,10 +67,14 @@ function routeDifferences(data: Inventory, named: Set<string>, paginated: Set<st
 		...Array.from(
 			versions,
 			([v, { routes, consumers }]) =>
-				`- \`@octokit/types@${v}\` (${count(routes.size)} literal routes) is used by ${consumers.map(code).join(', ')}.`,
+				`- \`@octokit/types@${v}\` (${count(routes.size)} literal routes) is used by ${consumers
+					.map(code)
+					.join(', ')}.`,
 		),
 		'',
-		`${[...raw].filter((route) => !named.has(route)).length} request routes have no named method at this baseline. ${[...named].filter((route) => !raw.has(route)).length} distinct named route templates are absent from the request map. An absent literal can still be passed via the dynamic overload. Match exact upstream route strings, including template variables.`,
+		`${[...raw].filter((route) => !named.has(route)).length} request routes have no named method at this baseline. ${
+			[...named].filter((route) => !raw.has(route)).length
+		} distinct named route templates are absent from the request map. An absent literal can still be passed via the dynamic overload. Match exact upstream route strings, including template variables.`,
 		'',
 		'This table lists every route without a named method and every named route missing from a type map. Other routes are covered by the namespace tables and appear in every type map. The final column is the pagination plugin’s own classification.',
 		'',
@@ -103,7 +111,9 @@ function rest(data: Inventory): Pages {
 		pages[`rest/${ns}.md`] = [
 			`# rest.${ns}`,
 			'',
-			`Octokit exposes these methods on ${code(`octokit.rest.${ns}`)}. The last column lists defaults and decorations applied by the SDK.`,
+			`Octokit exposes these methods on ${code(
+				`octokit.rest.${ns}`,
+			)}. The last column lists defaults and decorations applied by the SDK.`,
 			'',
 			'[Catalogue and sources](README.md)',
 			'',
@@ -114,11 +124,19 @@ function rest(data: Inventory): Pages {
 	pages['rest/README.md'] = [
 		'# Find a REST endpoint',
 		'',
-		`The standard profile has **${count(total)} named methods** across **${counts.length} namespaces** covering **${named.size} distinct route templates**. Paginate-rest publishes **${paginated.size} known routes**. The raw request declaration resolves **${count(data.types[request].routes.length)} literal routes**. These are separately versioned sets.`,
+		`The standard profile has **${count(
+			total,
+		)} named methods** across **${counts.length} namespaces** covering **${named.size} distinct route templates**. Paginate-rest publishes **${paginated.size} known routes**. The raw request declaration resolves **${count(
+			data.types[request].routes.length,
+		)} literal routes**. These are separately versioned sets.`,
 		'',
 		'Choose a namespace to look up the Octokit method, HTTP route and any SDK-specific defaults. A “yes” in the pagination column means the exact route appears in the pagination plugin. These counts describe the upstream SDK.',
 		'',
-		`[Standalone plugin differences](plugins.md) · [Route-only entries and version differences](routes.md) · [Adapter design](../../../src/octokit/rest/README.md) · [Named endpoint table](${`https://unpkg.com/${methods}@${data.standardVersions[methods]}/dist-src/generated/endpoints.js`}) · [Pagination table](${`https://unpkg.com/${paginate}@${data.standardVersions[paginate]}/dist-src/generated/paginating-endpoints.js`})`,
+		`[Standalone plugin differences](plugins.md) · [Route-only entries and version differences](routes.md) · [Adapter design](../../../src/octokit/rest/README.md) · [Named endpoint table](${`https://unpkg.com/${methods}@${
+			data.standardVersions[methods]
+		}/dist-src/generated/endpoints.js`}) · [Pagination table](${`https://unpkg.com/${paginate}@${
+			data.standardVersions[paginate]
+		}/dist-src/generated/paginating-endpoints.js`})`,
 		'',
 		table(['Namespace', 'Named methods', 'Methods on a listed pagination route'], counts, [
 			'---',
@@ -149,7 +167,11 @@ function rest(data: Inventory): Pages {
 	pages['rest/plugins.md'] = [
 		'# Compare REST plugins',
 		'',
-		`The umbrella client uses endpoint methods ${data.standardVersions[methods]} and pagination ${data.standardVersions[paginate]}. The research installation also includes standalone methods ${data.packages[methods].version} and pagination ${data.packages[paginate].version}. Both method lists are checked against their runtime exports. An em dash in place of a route means that method is absent.`,
+		`The umbrella client uses endpoint methods ${data.standardVersions[methods]} and pagination ${
+			data.standardVersions[paginate]
+		}. The research installation also includes standalone methods ${data.packages[methods].version} and pagination ${
+			data.packages[paginate].version
+		}. Both method lists are checked against their runtime exports. An em dash in place of a route means that method is absent.`,
 		'',
 		'[Standard client methods](README.md) · [Package versions](../profiles.md)',
 		'',
@@ -253,9 +275,15 @@ function webhookEvents(data: Inventory) {
 	return [
 		'# Webhook event and action inventory',
 		'',
-		`The exported emitter table in @octokit/webhooks ${data.packages[pkg].version} contains ${data.emitterEventNames.length} registration names. In each row, a bare subscription listens to the event; action suffixes form names such as \`pull_request.opened\`. Use the upstream payload mapping for narrowing, and preserve \`onAny\` and \`onError\` independently. The SDK’s table is a release snapshot.`,
+		`The exported emitter table in @octokit/webhooks ${
+			data.packages[pkg].version
+		} contains ${data.emitterEventNames.length} registration names. In each row, a bare subscription listens to the event; action suffixes form names such as \`pull_request.opened\`. Use the upstream payload mapping for narrowing, and preserve \`onAny\` and \`onError\` independently. The SDK’s table is a release snapshot.`,
 		'',
-		`[Webhook binding](../../src/octokit/webhooks/README.md) · [Published event names](${source(data, pkg, 'dist-src/generated/webhook-names.js')})`,
+		`[Webhook binding](../../src/octokit/webhooks/README.md) · [Published event names](${source(
+			data,
+			pkg,
+			'dist-src/generated/webhook-names.js',
+		)})`,
 		'',
 		table(['Event', 'Bare subscription', 'Action suffixes'], rows),
 		'',
@@ -275,12 +303,14 @@ runMain(
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const [mode, ...extra] = process.argv.slice(2);
-		if (extra.length || !['--write', '--check'].includes(mode))
+		if (extra.length || !['--write', '--check'].includes(mode)) {
 			return yield* Effect.fail(Error('Use --write or --check'));
+		}
 		const data = yield* collectInventory();
 		const pages = {
 			...rest(data),
 			...enterprise(data),
+			'export-mapping.md': exportMapping(data),
 			'webhook-events.md': webhookEvents(data),
 			'profiles.md': packageExports(data, yield* fs.readFileString(join(docs, 'profiles.md'))),
 		};
@@ -317,7 +347,8 @@ runMain(
 			}
 		}
 		yield* Console.log(`${Object.keys(pages).length} catalogues checked, ${differences} differences`);
-		if (mode === '--check' && differences)
+		if (mode === '--check' && differences) {
 			return yield* Effect.fail(Error('Regenerate the catalogues with bun run research:update'));
+		}
 	}),
 );

@@ -1,13 +1,13 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as cloud from '@octokit/plugin-enterprise-cloud';
 import * as server from '@octokit/plugin-enterprise-server';
 import { paginatingEndpoints as standalonePagination } from '@octokit/plugin-paginate-rest';
 import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods';
 import { emitterEventNames } from '@octokit/webhooks';
 import { Console, Effect, FileSystem, Schema } from 'effect';
-import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Octokit } from 'octokit';
 import root from '../package.json' with { type: 'json' };
 import profile from './package.json' with { type: 'json' };
@@ -30,12 +30,13 @@ const readExports = Effect.fn('inventory.readExports')(function* () {
 	for (const name of Object.keys(profile.devDependencies)) {
 		if (name !== 'octokit' && !name.startsWith('@octokit/')) continue;
 		const manifest = yield* manifestAt(join(yield* directory(name), 'package.json'));
-		if (manifest.version !== pins[name])
+		if (manifest.version !== pins[name]) {
 			return yield* Effect.fail(
 				Error(
 					`Reinstall the research profile for ${name}: expected ${pins[name]}, found ${manifest.version}`,
 				),
 			);
+		}
 		const values = typePackages.has(name) ? [] : Object.keys(yield* loadModule(name)).sort();
 		packages[name] = { version: manifest.version, values };
 	}
@@ -57,8 +58,9 @@ const readRoutes = Effect.fn('inventory.readRoutes')(function* (consumer: string
 		!routes.length ||
 		routes.some((route) => !/^[A-Z]+ \S/.test(route)) ||
 		new Set(routes).size !== routes.length
-	)
+	) {
 		return yield* Effect.fail(Error(`Invalid or duplicate endpoint declaration in ${file}`));
+	}
 	return { version, routes };
 });
 
@@ -110,8 +112,9 @@ export const collectInventory = Effect.fn('inventory.collect')(function* () {
 	const pageRoot = dirname(dirname(yield* Effect.try(() => resolveUmbrella(pagePkg))));
 	const manifest = Effect.fnUntraced(function* (dir: string, name: string) {
 		const json = yield* manifestAt(join(dir, 'package.json'));
-		if (json.name !== name)
+		if (json.name !== name) {
 			return yield* Effect.fail(Error(`Expected ${name} at ${dir}, found ${json.name}`));
+		}
 		return json.version;
 	});
 	const standardVersions: Record<string, string> = {
@@ -158,5 +161,6 @@ export const collectInventory = Effect.fn('inventory.collect')(function* () {
 	};
 });
 export type Inventory = Effect.Success<ReturnType<typeof collectInventory>>;
-if (import.meta.main)
+if (import.meta.main) {
 	runMain(Effect.flatMap(collectInventory(), (data) => Console.log(JSON.stringify(data))));
+}

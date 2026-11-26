@@ -1,9 +1,10 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { Octokit } from '@octokit/core';
 import { paginateRest } from '@octokit/plugin-paginate-rest';
 import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods';
 import { Effect, Fiber, Stream } from 'effect';
-import assert from 'node:assert/strict';
-import test from 'node:test';
 
 import { Octokit as Umbrella } from 'octokit';
 import { openPulls } from './upstream-pulls.ts';
@@ -112,11 +113,12 @@ test('upstream pull report traverses empty pages, stops at the limit and restart
 	});
 	const report = Stream.runCollect(pulls);
 	assert.deepEqual(seen, []);
-	for (let i = 0; i < 2; i++)
+	for (let i = 0; i < 2; i++) {
 		assert.deepEqual(
 			(await Effect.runPromise(report)).map((pr) => pr.number),
 			[1, 2],
 		);
+	}
 	assert.deepEqual(seen, [1, 2, 1, 2]);
 });
 
@@ -144,4 +146,28 @@ test('interrupting the pull report aborts its in-flight page', { timeout: 5000 }
 	} finally {
 		await Effect.runPromise(Fiber.interrupt(fiber));
 	}
+});
+
+test('pull report CLI prints filtered items from mocked paginated responses', async () => {
+	const child = Bun.spawn(
+		[
+			'bun',
+			'--preload',
+			fileURLToPath(new URL('./fixtures/pulls-fetch.ts', import.meta.url)),
+			fileURLToPath(new URL('./upstream-pulls.ts', import.meta.url)),
+			'example/project',
+			'2',
+		],
+		{
+			stdout: 'pipe',
+			stderr: 'pipe',
+		},
+	);
+	const [stdout, stderr, exitCode] = await Promise.all([
+		new Response(child.stdout).text(),
+		new Response(child.stderr).text(),
+		child.exited,
+	]);
+	assert.equal(exitCode, 0, stderr);
+	assert.equal(stdout, '#1\tFirst\thttps://example.test/1\n#2\tSecond\thttps://example.test/2\n');
 });

@@ -1,6 +1,7 @@
 import * as BunRuntime from '@effect/platform-bun/BunRuntime';
 import * as BunServices from '@effect/platform-bun/BunServices';
-import { Effect, Schema, type Scope, Stream } from 'effect';
+import type { Scope } from 'effect';
+import { Effect, Schema, Stream } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 export function runMain<A, E>(program: Effect.Effect<A, E, BunServices.BunServices | Scope.Scope>) {
@@ -30,7 +31,8 @@ export const runCommand = Effect.fn('tools.runCommand')(function* (
 		[Stream.mkString(Stream.decodeText(child.stdout)), child.exitCode],
 		{ concurrency: 'unbounded' },
 	);
-	if (exitCode !== 0)
+	if (exitCode !== 0) {
 		return yield* new CommandFailed({ command: [executable, ...args].join(' '), exitCode, output });
+	}
 	return output;
 }, Effect.scoped);

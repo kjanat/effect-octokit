@@ -1,6 +1,7 @@
+import { dirname, resolve } from 'node:path';
 import { Console, Effect, FileSystem } from 'effect';
 import { runCommand, runMain } from './runtime.ts';
-import { dirname, resolve } from 'node:path';
+
 const root = resolve(import.meta.dirname, '..');
 runMain(
 	Effect.gen(function* () {
@@ -28,8 +29,9 @@ runMain(
 				for (const match of line.matchAll(/\]\((?:<([^>]+)>|([^\s)]+))\)/g)) {
 					const path = (match[1] ?? match[2]).split(/[?#]/)[0];
 					if (!path || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(path)) continue;
-					if (!(yield* fs.exists(resolve(dirname(file), decodeURIComponent(path)))))
+					if (!(yield* fs.exists(resolve(dirname(file), decodeURIComponent(path))))) {
 						broken.push(`${name}:${index + 1}: ${path}`);
+					}
 				}
 			}
 		}

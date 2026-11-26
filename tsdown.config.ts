@@ -8,6 +8,7 @@ export default defineConfig({
 		oauth: 'src/octokit/oauth/index.ts',
 		webhooks: 'src/octokit/webhooks/index.ts',
 		plugins: 'src/octokit/plugins/index.ts',
+		standalone: 'src/octokit/standalone.ts',
 		'middleware/node': 'src/octokit/middleware/node.ts',
 		'middleware/web': 'src/octokit/middleware/web.ts',
 		'middleware/lambda': 'src/octokit/middleware/lambda.ts',

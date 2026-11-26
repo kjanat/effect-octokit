@@ -1,5 +1,5 @@
-import { Octokit as Core } from '@octokit/core';
 import { expect, test } from 'bun:test';
+import { Octokit as Core } from '@octokit/core';
 import { Effect } from 'effect';
 import { Octokit } from 'octokit';
 import { fromOctokit } from '../../src/index.ts';

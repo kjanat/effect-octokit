@@ -1,8 +1,10 @@
-import type { Endpoints } from '@octokit/types';
 import { expectTypeOf } from 'bun:test';
+import type { PaginatingEndpoints } from '@octokit/plugin-paginate-rest';
+import type { Endpoints } from '@octokit/types';
 import type { Effect, Stream } from 'effect';
 import type { Octokit } from 'octokit';
 import { bindPagination } from '../../src/octokit/pagination/index.ts';
+import { composePaginateRest } from '../../src/octokit/plugins/index.ts';
 import { bindRest } from '../../src/octokit/rest/index.ts';
 
 declare const raw: Octokit;
@@ -33,3 +35,24 @@ const metricsMethod = raw.rest.copilot.copilotMetricsForOrganization;
 const metricsByMethod = items(metricsMethod, metricsParams);
 type Metric = Awaited<ReturnType<typeof metricsMethod>>['data'][number];
 expectTypeOf<Stream.Success<typeof metricsByMethod>>().toEqualTypeOf<Metric>();
+
+const composeRoute = 'GET /agents/tasks';
+const composed = composePaginateRest(raw, composeRoute);
+const composedPages = composePaginateRest.iterator(raw, composeRoute);
+type Task = Endpoints[typeof composeRoute]['response']['data']['tasks'][number];
+expectTypeOf<Effect.Success<typeof composed>>().toEqualTypeOf<
+	PaginatingEndpoints[typeof composeRoute]['response']['data']
+>();
+expectTypeOf<Stream.Success<typeof composedPages>['data'][number]>().toEqualTypeOf<Task>();
+const composedMapped = composePaginateRest(
+	raw,
+	'GET /repos/{owner}/{repo}/pulls',
+	parameters,
+	(page, done) => {
+		done();
+		return page.data.map((pull) => pull.number);
+	},
+);
+expectTypeOf<Effect.Success<typeof composedMapped>>().toEqualTypeOf<number[]>();
+// @ts-expect-error upstream rejects an invalid state
+composePaginateRest(raw, 'GET /repos/{owner}/{repo}/pulls', { ...parameters, state: 123 });

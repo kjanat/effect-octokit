@@ -3,10 +3,10 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
+		"check": "bun catalogues.ts --check && bun generate-enterprise.ts --check && bun check-links.ts && bun run probe && bun check-examples.ts",
 		"inventory": "bun inventory.ts",
 		"probe": "bun test probe.test.ts",
-		"update": "bun catalogues.ts --write",
-		"check": "bun catalogues.ts --check && bun check-links.ts && bun run probe && bun check-examples.ts"
+		"update": "bun catalogues.ts --write && bun generate-enterprise.ts"
 	},
 	"devDependencies": {
 		"@effect/platform-bun": "catalog:",

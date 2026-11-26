@@ -3,7 +3,8 @@ import type { Effect } from 'effect';
 import type { Octokit } from 'octokit';
 import type { OctokitError } from '../../effect/errors/index.js';
 import { operation } from '../../effect/execution/index.js';
-import { rawRequest, type Request, requestOptions, requestSignal, wrapRequest } from '../client/index.js';
+import type { Request } from '../client/index.js';
+import { rawRequest, requestOptions, requestSignal, wrapRequest } from '../client/index.js';
 
 type Method<M> = M extends (...args: infer A) => Promise<infer R>
 	? ((...args: A) => Effect.Effect<R, OctokitError>) & { readonly [rawRequest]: M } & (M extends {
@@ -27,7 +28,12 @@ export function bindRestNamespace<N extends object>(rawNamespace: N): { [M in ke
 			const method = raw as unknown as Octokit['request'];
 			const invoke = (parameters?: RequestParameters) =>
 				operation(
-					(signal) => method(requestOptions(parameters, signal) as RequestParameters & { url: string }),
+					(signal) =>
+						method(
+							requestOptions(parameters, signal, method.endpoint.DEFAULTS) as RequestParameters & {
+								url: string;
+							},
+						),
 					requestSignal(parameters, method.endpoint.DEFAULTS),
 				);
 			const wrapped = Object.assign(invoke, {
