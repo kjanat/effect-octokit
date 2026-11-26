@@ -15,6 +15,9 @@ export default defineConfig({
 			logo: { src: './public/brand/mark.svg' },
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/kjanat/effect-octokit' }],
 			customCss: ['./src/styles/docs.css'],
+			components: {
+				Head: './src/components/Head.astro',
+			},
 			sidebar: [
 				{ label: 'Make a request', slug: 'guide/start' },
 				{ label: 'Read multiple pages', slug: 'guide/pagination' },
