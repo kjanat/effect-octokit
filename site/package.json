@@ -14,6 +14,8 @@
 		"astro": "catalog:"
 	},
 	"devDependencies": {
+		"@effect/platform-bun": "catalog:",
+		"effect": "catalog:research",
 		"parse5": "catalog:"
 	}
 }

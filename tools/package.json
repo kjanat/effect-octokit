@@ -9,6 +9,7 @@
 		"check": "bun catalogues.ts --check && bun check-links.ts && bun run probe && bun check-examples.ts"
 	},
 	"devDependencies": {
+		"@effect/platform-bun": "catalog:",
 		"@octokit/action": "catalog:research",
 		"@octokit/app": "catalog:research",
 		"@octokit/auth-action": "catalog:research",

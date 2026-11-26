@@ -1,5 +1,6 @@
 import type { AstroIntegration } from 'astro';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { Effect, FileSystem, type PlatformError } from 'effect';
+import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,16 +9,19 @@ const output = join(root, 'site/src/content/docs');
 const sources = ['docs', 'src', 'test', 'tools'];
 const sourceUrl = 'https://github.com/kjanat/effect-octokit/blob/master/';
 
-async function markdownFiles(directory: string): Promise<string[]> {
+const markdownFiles = Effect.fnUntraced(function* (
+	directory: string,
+): Effect.fn.Return<string[], PlatformError.PlatformError, FileSystem.FileSystem> {
+	const fs = yield* FileSystem.FileSystem;
 	const files = [];
-	for (const entry of await readdir(join(root, directory), { withFileTypes: true })) {
+	for (const entry of yield* fs.readDirectoryEntries(join(root, directory))) {
 		if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
 		const path = posix.join(directory, entry.name);
-		if (entry.isDirectory()) files.push(...(await markdownFiles(path)));
+		if (entry.type === 'Directory') files.push(...(yield* markdownFiles(path)));
 		else if (entry.name.endsWith('.md')) files.push(path);
 	}
 	return files;
-}
+});
 
 function route(file: string) {
 	return file
@@ -27,15 +31,17 @@ function route(file: string) {
 		.toLowerCase();
 }
 
-export async function syncDocs(base: string) {
-	const files = (await Promise.all(sources.map(markdownFiles))).flat();
+const syncDocs = Effect.fn('docs.sync')(function* (base: string) {
+	const fs = yield* FileSystem.FileSystem;
+	const files = (yield* Effect.forEach(sources, markdownFiles, { concurrency: 4 })).flat();
 	const routes = new Map(files.map((file) => [file, route(file)]));
-	if (new Set(routes.values()).size !== routes.size) throw Error('Duplicate documentation route');
+	if (new Set(routes.values()).size !== routes.size)
+		return yield* Effect.fail(Error('Duplicate documentation route'));
 	const keep = new Set();
 	for (const [file, slug] of routes) {
-		const raw = await readFile(join(root, file), 'utf8');
+		const raw = yield* fs.readFileString(join(root, file));
 		const [, title, body] = /^# ([^\n]+)\n+([\s\S]*)$/.exec(raw) ?? [];
-		if (!title) throw Error(`Missing page title: ${file}`);
+		if (!title) return yield* Effect.fail(Error(`Missing page title: ${file}`));
 		const linked = body
 			.split(/(^```[^\n]*\n[\s\S]*?^```[^\n]*$)/gm)
 			.map((part, index) =>
@@ -57,25 +63,26 @@ export async function syncDocs(base: string) {
 			: '';
 		const content = `---\ntitle: ${JSON.stringify(title)}\n---\n\n${note}${linked}`;
 		keep.add(dest);
-		if ((await readFile(dest, 'utf8').catch(() => null)) !== content) {
-			await mkdir(dirname(dest), { recursive: true });
-			await writeFile(dest, content);
+		if (!(yield* fs.exists(dest)) || (yield* fs.readFileString(dest)) !== content) {
+			yield* fs.makeDirectory(dirname(dest), { recursive: true });
+			yield* fs.writeFileString(dest, content);
 		}
 	}
-	for (const file of await markdownFiles('site/src/content/docs')) {
+	for (const file of yield* markdownFiles('site/src/content/docs')) {
 		const path = join(root, file);
-		if (!keep.has(path)) await rm(path);
+		if (!keep.has(path)) yield* fs.remove(path);
 	}
-}
+});
 
 export function repositoryDocs(base: string): AstroIntegration {
+	const sync = () => Effect.runPromise(syncDocs(base).pipe(Effect.provide(BunFileSystem.layer)));
 	return {
 		name: 'repository-docs',
 		hooks: {
-			'astro:config:setup': () => syncDocs(base),
+			'astro:config:setup': sync,
 			'astro:server:setup': ({ server }) => {
 				const roots = sources.map((dir) => `${join(root, dir)}/`);
-				server.watcher.add(roots.map((dir) => `${dir}**/*.md`));
+				server.watcher.add(roots);
 				let pending = Promise.resolve();
 				server.watcher.on('all', (_event, path) => {
 					if (
@@ -83,9 +90,7 @@ export function repositoryDocs(base: string): AstroIntegration {
 						roots.some((dir) => path.startsWith(dir)) &&
 						!path.includes('/node_modules/')
 					) {
-						pending = pending
-							.then(() => syncDocs(base))
-							.catch((error) => server.config.logger.error(String(error)));
+						pending = pending.then(sync).catch((error) => server.config.logger.error(String(error)));
 					}
 				});
 			},
