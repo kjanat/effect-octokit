@@ -4,7 +4,7 @@
 
 **Design stage.** This repository maps Octokit’s API and tests how it behaves under Effect. The adapter currently exports no runtime API.
 
-[Make a GitHub request with Octokit and Effect](https://kjanat.github.io/effect-octokit/guide/start/) · [Find an endpoint](docs/upstream/rest/README.md) · [Watch the intro](site/public/brand/intro.mp4)
+[Make a GitHub request with Octokit and Effect](https://effect-octokit.kjanat.dev/guide/start/) · [Find an endpoint](docs/upstream/rest/README.md) · [Watch the intro](site/public/brand/intro.mp4)
 
 The [proposed adapter](docs/public-api.md) wraps an existing Octokit client. Octokit handles route expansion, authentication and plugin hooks. The handwritten [Effect modules](src/effect/README.md) define when work starts, how interruption reaches fetch, and how a stream releases its iterator. The [source layout](src/README.md) and [implementation sequence](docs/roadmap/README.md) map that work to files and tests.
 
