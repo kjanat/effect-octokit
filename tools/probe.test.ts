@@ -1,11 +1,12 @@
 import { Octokit } from '@octokit/core';
 import { paginateRest } from '@octokit/plugin-paginate-rest';
 import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods';
-import { Effect, Fiber } from 'effect';
+import { Effect, Fiber, Stream } from 'effect';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { Octokit as Umbrella } from 'octokit';
+import { openPulls } from './upstream-pulls.ts';
 
 const Standalone = Octokit.plugin(restEndpointMethods, paginateRest);
 for (const name of ['umbrella', 'standalone']) {
@@ -86,6 +87,60 @@ test('a cold Effect request passes fiber interruption to fetch', { timeout: 5000
 		await Effect.runPromise(Fiber.interrupt(fiber));
 		assert.equal(signal.aborted, true);
 		assert.equal(calls, 1);
+	} finally {
+		await Effect.runPromise(Fiber.interrupt(fiber));
+	}
+});
+
+test('upstream pull report traverses empty pages, stops at the limit and restarts cold', async () => {
+	const seen: number[] = [];
+	const pulls = openPulls('o', 'r', 2, {
+		request: {
+			fetch: async (input: string, init: RequestInit) => {
+				const url = new URL(input);
+				assert.ok(init.signal instanceof AbortSignal);
+				assert.equal(url.searchParams.get('per_page'), '2');
+				const page = Number(url.searchParams.get('page') ?? 1);
+				seen.push(page);
+				assert.ok(page <= 2);
+				url.searchParams.set('page', String(page + 1));
+				return Response.json(page === 1 ? [] : [{ number: 1 }, { number: 2 }], {
+					headers: { link: `<${url.href}>; rel="next"` },
+				});
+			},
+		},
+	});
+	const report = Stream.runCollect(pulls);
+	assert.deepEqual(seen, []);
+	for (let i = 0; i < 2; i++)
+		assert.deepEqual(
+			(await Effect.runPromise(report)).map((pr) => pr.number),
+			[1, 2],
+		);
+	assert.deepEqual(seen, [1, 2, 1, 2]);
+});
+
+test('interrupting the pull report aborts its in-flight page', { timeout: 5000 }, async () => {
+	const entered = Promise.withResolvers<AbortSignal>();
+	const pulls = openPulls('o', 'r', 10, {
+		retry: { enabled: false },
+		throttle: { enabled: false },
+		request: {
+			fetch: (_url: string, { signal }: RequestInit) => {
+				assert.ok(signal);
+				entered.resolve(signal);
+				return new Promise((_resolve, reject) =>
+					signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+				);
+			},
+		},
+	});
+	const fiber = Effect.runFork(Stream.runDrain(pulls));
+	try {
+		const signal = await entered.promise;
+		assert.equal(signal.aborted, false);
+		await Effect.runPromise(Fiber.interrupt(fiber));
+		assert.equal(signal.aborted, true);
 	} finally {
 		await Effect.runPromise(Fiber.interrupt(fiber));
 	}

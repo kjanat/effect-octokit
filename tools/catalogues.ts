@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { Console, Effect, FileSystem, Stream } from 'effect';
+import { runCommand, runMain } from './runtime.ts';
 import { dirname, join } from 'node:path';
 import { collectInventory, type Inventory, type MethodSpec } from './inventory.ts';
 
@@ -261,8 +261,7 @@ function webhookEvents(data: Inventory) {
 		'',
 	].join('\n');
 }
-function packageExports(data: Inventory) {
-	const doc = readFileSync(join(docs, 'profiles.md'), 'utf8');
+function packageExports(data: Inventory, doc: string) {
 	const headers = ['Package and release', 'Runtime values'];
 	const pattern = /^\|[ \t]*Package and release[ \t]*\|[ \t]*Runtime values[ \t]*\|\n(?:\|[^\n]*\|\n)+/gm;
 	if ([...doc.matchAll(pattern)].length !== 1) throw Error('Expected one exports table in profiles.md');
@@ -272,48 +271,53 @@ function packageExports(data: Inventory) {
 	]);
 	return doc.replace(pattern, () => `${table(headers, rows)}\n`);
 }
-const [mode, ...extra] = process.argv.slice(2);
-if (extra.length || !['--write', '--check'].includes(mode)) throw Error('Use --write or --check');
-const data = await collectInventory();
-const pages = {
-	...rest(data),
-	...enterprise(data),
-	'webhook-events.md': webhookEvents(data),
-	'profiles.md': packageExports(data),
-};
-let differences = 0;
-for (const [file, markdown] of Object.entries(pages)) {
-	const dest = join(docs, file);
-	const content = execFileSync(process.execPath, ['fmt', '--no-script', '--stdin-filepath', dest], {
-		cwd: join(docs, '../..'),
-		input: markdown,
-		encoding: 'utf8',
-		maxBuffer: 16 * 1024 * 1024,
-	});
-	if (existsSync(dest) && readFileSync(dest, 'utf8') === content) continue;
-	differences++;
-	console.log(file);
-	if (mode === '--write') {
-		mkdirSync(dirname(dest), { recursive: true });
-		writeFileSync(dest, content);
-	}
-}
-for (const [dir, heading] of [
-	['rest', '# rest.'],
-	['enterprise', '# Enterprise methods · '],
-]) {
-	for (const name of readdirSync(join(docs, dir))) {
-		const file = `${dir}/${name}`;
-		if (
-			name.endsWith('.md') &&
-			!(file in pages) &&
-			readFileSync(join(docs, file), 'utf8').startsWith(heading)
-		) {
+runMain(
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const [mode, ...extra] = process.argv.slice(2);
+		if (extra.length || !['--write', '--check'].includes(mode))
+			return yield* Effect.fail(Error('Use --write or --check'));
+		const data = yield* collectInventory();
+		const pages = {
+			...rest(data),
+			...enterprise(data),
+			'webhook-events.md': webhookEvents(data),
+			'profiles.md': packageExports(data, yield* fs.readFileString(join(docs, 'profiles.md'))),
+		};
+		let differences = 0;
+		for (const [file, markdown] of Object.entries(pages)) {
+			const dest = join(docs, file);
+			const content = yield* runCommand(process.execPath, ['fmt', '--no-script', '--stdin-filepath', dest], {
+				cwd: join(docs, '../..'),
+				stdin: Stream.encodeText(Stream.make(markdown)),
+			});
+			if ((yield* fs.exists(dest)) && (yield* fs.readFileString(dest)) === content) continue;
 			differences++;
-			console.log(`${file} (obsolete)`);
-			if (mode === '--write') unlinkSync(join(docs, file));
+			yield* Console.log(file);
+			if (mode === '--write') {
+				yield* fs.makeDirectory(dirname(dest), { recursive: true });
+				yield* fs.writeFileString(dest, content);
+			}
 		}
-	}
-}
-console.log(`${Object.keys(pages).length} catalogues checked, ${differences} differences`);
-if (mode === '--check' && differences) process.exitCode = 1;
+		for (const [dir, heading] of [
+			['rest', '# rest.'],
+			['enterprise', '# Enterprise methods · '],
+		]) {
+			for (const name of yield* fs.readDirectory(join(docs, dir))) {
+				const file = `${dir}/${name}`;
+				if (
+					name.endsWith('.md') &&
+					!(file in pages) &&
+					(yield* fs.readFileString(join(docs, file))).startsWith(heading)
+				) {
+					differences++;
+					yield* Console.log(`${file} (obsolete)`);
+					if (mode === '--write') yield* fs.remove(join(docs, file));
+				}
+			}
+		}
+		yield* Console.log(`${Object.keys(pages).length} catalogues checked, ${differences} differences`);
+		if (mode === '--check' && differences)
+			return yield* Effect.fail(Error('Regenerate the catalogues with bun run research:update'));
+	}),
+);

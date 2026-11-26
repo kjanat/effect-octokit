@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { Effect, FileSystem } from 'effect';
+import { runCommand, runMain } from '../runtime.ts';
 
 import { join, resolve } from 'node:path';
 const cwd = resolve(import.meta.dirname, '../../site/public/brand');
@@ -23,49 +23,50 @@ const gif = filter
 		'setsar=1[v]',
 		'setsar=1,fps=10,scale=600:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=bayer:bayer_scale=4[v]',
 	);
-const work = mkdtempSync(join(cwd, '.render-'));
-try {
-	const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', 'medusa.webp'];
-	execFileSync(
-		'ffmpeg',
-		[
-			...args,
-			'-filter_complex',
-			filter,
-			'-map',
-			'[v]',
-			'-an',
-			'-c:v',
-			'libx264',
-			'-preset',
-			'medium',
-			'-crf',
-			'23',
-			'-pix_fmt',
-			'yuv420p',
-			'-movflags',
-			'+faststart',
-			join(work, 'intro.mp4'),
-		],
-		{ cwd, stdio: 'inherit' },
-	);
-	execFileSync(
-		'ffmpeg',
-		[
-			...args,
-			'-filter_complex_threads',
-			'1',
-			'-filter_complex',
-			gif,
-			'-map',
-			'[v]',
-			'-loop',
-			'0',
-			join(work, 'intro.gif'),
-		],
-		{ cwd, stdio: 'inherit' },
-	);
-	for (const file of ['intro.mp4', 'intro.gif']) renameSync(join(work, file), join(cwd, file));
-} finally {
-	rmSync(work, { recursive: true, force: true });
-}
+runMain(
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const work = yield* fs.makeTempDirectoryScoped({ directory: cwd, prefix: '.render-' });
+		const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', 'medusa.webp'];
+		yield* runCommand(
+			'ffmpeg',
+			[
+				...args,
+				'-filter_complex',
+				filter,
+				'-map',
+				'[v]',
+				'-an',
+				'-c:v',
+				'libx264',
+				'-preset',
+				'medium',
+				'-crf',
+				'23',
+				'-pix_fmt',
+				'yuv420p',
+				'-movflags',
+				'+faststart',
+				join(work, 'intro.mp4'),
+			],
+			{ cwd },
+		);
+		yield* runCommand(
+			'ffmpeg',
+			[
+				...args,
+				'-filter_complex_threads',
+				'1',
+				'-filter_complex',
+				gif,
+				'-map',
+				'[v]',
+				'-loop',
+				'0',
+				join(work, 'intro.gif'),
+			],
+			{ cwd },
+		);
+		for (const file of ['intro.mp4', 'intro.gif']) yield* fs.rename(join(work, file), join(cwd, file));
+	}),
+);

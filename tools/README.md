@@ -16,9 +16,13 @@ bun run --cwd tools check
 | `bun run probe`                 | Runs the offline transport experiments for fiber interruption and REST paginator signal propagation.                                                                                                         |
 | `bun run check`                 | Reports catalogue drift without writing, checks local Markdown file links and runs the probes. It also type-checks and runs all three guide examples against local HTTP responses. Exits nonzero on failure. |
 
+To inspect open PRs in an upstream SDK repository, run `bun upstream-pulls.ts octokit/rest.js 20` in this directory. The command uses GitHub’s API and accepts an optional `GITHUB_TOKEN`. The inventory and catalogue commands run offline.
+
 **Updating upstream.** Edit the exact versions in `catalogs.research` in the [root package.json](../package.json). From the repository root, run `bun install`, `bun run research:update`, then `bun run research:check`. The generator formats its Markdown with `bun fmt` before writing or comparing it. Review the lockfile and catalogue diff together. Review handwritten distribution descriptions, source observations and capability contracts against the new releases. If the paginator starts forwarding the signal itself, the characterization test fails deliberately so the recorded observation gets reviewed.
 
 [Indexer](inventory.ts) · [Catalogue renderer](catalogues.ts) · [Transport probes](probe.test.ts) · [Link checker](check-links.ts)
+
+The indexer reads package manifests through Effect’s `FileSystem` and decodes them with `Schema`. The [CLI runtime](runtime.ts) supplies Bun’s services. Formatters, Git, the example compiler and FFmpeg run as scoped child processes. A nonzero exit fails the command. Temporary example and media directories are scoped to each run.
 
 ### Tooling boundaries
 
