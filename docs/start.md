@@ -11,19 +11,22 @@ bun add effect@4.1.5 octokit@5.0.5
 Save this as `request.ts` and run `bun request.ts`. It reads a public repository and prints `octokit/octokit.js`. A token is optional for this request.
 
 ```ts
-import { Effect } from "effect"
-import { Octokit } from "octokit"
+import { Effect } from 'effect';
+import { Octokit } from 'octokit';
 
-const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN })
+const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
 const repository = Effect.tryPromise({
-  try: signal => octokit.rest.repos.get({
-    owner: "octokit", repo: "octokit.js", request: { signal },
-  }),
-  catch: (cause) => new Error("Could not read the repository", { cause }),
-})
+	try: (signal) =>
+		octokit.rest.repos.get({
+			owner: 'octokit',
+			repo: 'octokit.js',
+			request: { signal },
+		}),
+	catch: (cause) => new Error('Could not read the repository', { cause }),
+});
 
-const { data } = await Effect.runPromise(repository)
-console.log(data.full_name)
+const { data } = await Effect.runPromise(repository);
+console.log(data.full_name);
 ```
 
 Creating `repository` makes zero HTTP requests. Running it starts the request. Passing the fiber’s signal into Octokit lets interruption reach the active fetch. Octokit still applies the authentication, headers and retry settings of that client.

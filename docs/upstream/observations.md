@@ -2,20 +2,24 @@
 
 The following probes run under Bun 1.4.5 with Effect 4.1.5, Core 7.0.8, request 10.0.16, the umbrella’s REST endpoint methods 17.0.0 and paginate-rest 14.0.0, and the separately installed methods 18.0.0 and paginator 16.0.0. The fake fetch returned synthetic responses locally. Run the [transport probes](../../tools/probe.test.ts) with `bun run --cwd tools probe` after installing the locked research dependencies.
 
-| Probe | Setup | Result and design implication |
-| --- | --- | --- |
-| Cold request and fiber interrupt | Build `Effect.tryPromise` around `client.request("GET /user", { request: { signal } })`. The fake fetch waits for its signal. Run in a fiber, wait for transport entry, then interrupt. | Zero fetches at construction. The active fetch observed abort. Keep the promise allocation inside the thunk. |
-| Iterator-level signal | Fake fetch returns an empty array plus a Link to page two, followed by an empty array. Pass a known signal in the route iterator's initial options. | Two page fetches, neither received that signal. An empty page also did not mean traversal was complete. |
-| Defaulted page method | Same two responses, supply `client.rest.pulls.list.defaults({ request: { signal } })` as the iterator's method. | Both page fetches received the identical signal. The probe covered the defaulted `pulls.list` method on one fake transport. The [pagination contract](../../src/octokit/pagination/README.md) covers the other call forms and cancellation races. |
+| Probe                            | Setup                                                                                                                                                                                   | Result and design implication                                                                                                                                                                                                                     |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cold request and fiber interrupt | Build `Effect.tryPromise` around `client.request("GET /user", { request: { signal } })`. The fake fetch waits for its signal. Run in a fiber, wait for transport entry, then interrupt. | Zero fetches at construction. The active fetch observed abort. Keep the promise allocation inside the thunk.                                                                                                                                      |
+| Iterator-level signal            | Fake fetch returns an empty array plus a Link to page two, followed by an empty array. Pass a known signal in the route iterator's initial options.                                     | Two page fetches, neither received that signal. An empty page also did not mean traversal was complete.                                                                                                                                           |
+| Defaulted page method            | Same two responses, supply `client.rest.pulls.list.defaults({ request: { signal } })` as the iterator's method.                                                                         | Both page fetches received the identical signal. The probe covered the defaulted `pulls.list` method on one fake transport. The [pagination contract](../../src/octokit/pagination/README.md) covers the other call forms and cancellation races. |
 
 A minimal reproduction of the signal comparison:
 
 ```ts
-const args = { owner: "o", repo: "r", request: { signal } }
-const route = "GET /repos/{owner}/{repo}/pulls"
-const method = client.rest.pulls.list.defaults(args)
-for await (const page of client.paginate.iterator(route, args)) { /* drain */ }
-for await (const page of client.paginate.iterator(method)) { /* drain */ }
+const args = { owner: 'o', repo: 'r', request: { signal } };
+const route = 'GET /repos/{owner}/{repo}/pulls';
+const method = client.rest.pulls.list.defaults(args);
+for await (const page of client.paginate.iterator(route, args)) {
+	/* drain */
+}
+for await (const page of client.paginate.iterator(method)) {
+	/* drain */
+}
 // In fake fetch record init.signal === signal separately for each run.
 ```
 
