@@ -1,2 +1,100 @@
-// The package boundary is reserved for the API defined in docs/public-api.md.
-export {};
+import { Context, Effect, Layer } from 'effect';
+import type { Octokit } from 'octokit';
+import type { OctokitError } from './effect/errors/index.ts';
+import { operation } from './effect/execution/index.ts';
+import { bindAuth } from './octokit/auth/index.ts';
+import { bindRequest, type Request } from './octokit/client/index.ts';
+import { bindGraphql, type Graphql } from './octokit/graphql/index.ts';
+import { bindHook } from './octokit/hooks.ts';
+import { type bindGraphqlPagination, bindPagination } from './octokit/pagination/index.ts';
+import { bindLegacy } from './octokit/plugins/profiles.ts';
+import { bindRest, type Rest } from './octokit/rest/index.ts';
+
+export type { Endpoints } from '@octokit/types';
+export type { PageInfoBackward, PageInfoForward } from 'octokit';
+export { bodyStream } from './effect/body.ts';
+export {
+	classifyError,
+	type OctokitError,
+	type OctokitError as GitHubError,
+	safeDiagnostic,
+} from './effect/errors/index.ts';
+export {
+	bindAppStrategy,
+	bindOAuthAppStrategy,
+	bindStrategy,
+	type BoundAppStrategy,
+	type BoundOAuthAppStrategy,
+	type BoundStrategy,
+	createStrategy,
+} from './octokit/auth/strategies.ts';
+export type { Hooks } from './octokit/hooks.ts';
+export {
+	composeCreateOrUpdateTextFile,
+	createOrUpdateTextFile,
+	extend,
+	extensionTools,
+} from './octokit/plugins/index.ts';
+export { bindEnterprise } from './octokit/plugins/profiles.ts';
+
+type Auth = (...args: never[]) => Promise<unknown>;
+export type GitHubClient<C extends object> = {
+	use<A>(callback: (client: C, signal: AbortSignal) => A | PromiseLike<A>): Effect.Effect<A, OctokitError>;
+} & (C extends { request: Octokit['request'] } ? { request: Request } : object) &
+	(C extends { auth: infer A extends Auth } ? { auth: ReturnType<typeof bindAuth<A>> } : object) &
+	(C extends { rest: infer R } ? { rest: Rest<R> } : object) &
+	(C extends Parameters<typeof bindGraphql>[0]
+		? {
+				graphql: Graphql &
+					(C extends { graphql: { paginate: unknown } }
+						? { paginate: ReturnType<typeof bindGraphqlPagination> }
+						: object);
+			}
+		: object) &
+	(C extends Pick<Octokit, 'paginate' | 'request'> ? ReturnType<typeof bindPagination> : object) &
+	(C extends { rest: infer R } ? Pick<Rest<R>, Extract<keyof C, keyof R>> : object) &
+	(C extends Pick<Octokit, 'hook'> ? { hook: ReturnType<typeof bindHook> } : object) &
+	Pick<C, Extract<'log' | 'retry', keyof C>>;
+
+export function fromOctokit<C extends object>(client: C): GitHubClient<C> {
+	const raw = client as Partial<Octokit>;
+	const facade = {
+		use: <A>(callback: (client: C, signal: AbortSignal) => A | PromiseLike<A>) =>
+			operation(async (signal) => callback(client, signal)),
+	};
+	if (raw.request) Object.assign(facade, { request: bindRequest({ request: raw.request }) });
+	if (raw.auth) Object.assign(facade, { auth: bindAuth(raw as Pick<Octokit, 'auth'>) });
+	if (raw.rest) {
+		const rest = bindRest({ rest: raw.rest });
+		Object.assign(facade, bindLegacy(raw as Pick<Octokit, 'rest'>, rest), { rest });
+	}
+	if (raw.hook) Object.assign(facade, { hook: bindHook({ hook: raw.hook }) });
+	if (raw.graphql) Object.assign(facade, { graphql: bindGraphql({ graphql: raw.graphql }) });
+	if (raw.request && raw.paginate)
+		Object.assign(facade, bindPagination(raw as Pick<Octokit, 'request' | 'paginate'>));
+	if (raw.log) Object.assign(facade, { log: raw.log });
+	if (raw.retry) Object.assign(facade, { retry: raw.retry });
+	return facade as GitHubClient<C>;
+}
+
+const serviceId = '@kjanat/effect-octokit/GitHub' as const;
+const StandardService: Context.ServiceClass<
+	GitHub,
+	typeof serviceId,
+	GitHubClient<Octokit>
+> = Context.Service<GitHub, GitHubClient<Octokit>>()(serviceId);
+export class GitHub extends StandardService {}
+
+export const layerFromOctokit = (client: Octokit) => Layer.succeed(GitHub, fromOctokit(client));
+
+export const layerFromConstructor = <Args extends unknown[]>(
+	Constructor: new (...args: Args) => Octokit,
+	...args: Args
+) =>
+	Layer.effect(
+		GitHub,
+		Effect.sync(() => fromOctokit(new Constructor(...args))),
+	);
+
+export const layerFor = <C extends object, I>(key: Context.Key<I, GitHubClient<C>>, client: C) =>
+	Layer.succeed(key, fromOctokit(client));

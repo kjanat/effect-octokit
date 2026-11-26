@@ -2,7 +2,7 @@
 	"name": "@kjanat/effect-octokit",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Design and upstream API reference for an Effect adapter around Octokit.",
+	"description": "An Effect adapter for Octokit clients, pagination, and callbacks.",
 	"keywords": [
 		"effect",
 		"octokit",
@@ -20,6 +20,38 @@
 		".": {
 			"types": "./dist/index.d.mts",
 			"import": "./dist/index.mjs"
+		},
+		"./app": {
+			"types": "./dist/app.d.mts",
+			"import": "./dist/app.mjs"
+		},
+		"./oauth": {
+			"types": "./dist/oauth.d.mts",
+			"import": "./dist/oauth.mjs"
+		},
+		"./webhooks": {
+			"types": "./dist/webhooks.d.mts",
+			"import": "./dist/webhooks.mjs"
+		},
+		"./plugins": {
+			"types": "./dist/plugins.d.mts",
+			"import": "./dist/plugins.mjs"
+		},
+		"./middleware/node": {
+			"types": "./dist/middleware/node.d.mts",
+			"import": "./dist/middleware/node.mjs"
+		},
+		"./middleware/web": {
+			"types": "./dist/middleware/web.d.mts",
+			"import": "./dist/middleware/web.mjs"
+		},
+		"./middleware/lambda": {
+			"types": "./dist/middleware/lambda.d.mts",
+			"import": "./dist/middleware/lambda.mjs"
+		},
+		"./auth": {
+			"types": "./dist/auth.d.mts",
+			"import": "./dist/auth.mjs"
 		}
 	},
 	"files": [
@@ -33,17 +65,40 @@
 	],
 	"scripts": {
 		"build": "tsdown",
-		"typecheck": "bun check",
-		"lint": "biome lint .",
-		"fmt:check": "bun fmt --check",
-		"docs:dev": "bun run --cwd site dev",
 		"docs:build": "bun run --cwd site build",
+		"docs:dev": "bun run --cwd site dev",
 		"docs:preview": "bun run --cwd site preview",
+		"fmt:check": "bun fmt --no-script --check",
+		"lint": "biome lint .",
 		"research:check": "bun run --cwd tools check",
-		"research:update": "bun run --cwd tools update"
+		"research:update": "bun run --cwd tools update",
+		"test": "bun test test",
+		"typecheck": "bun check"
+	},
+	"dependencies": {
+		"@octokit/app": "catalog:research",
+		"@octokit/auth-app": "catalog:research",
+		"@octokit/auth-oauth-app": "catalog:research",
+		"@octokit/oauth-app": "catalog:research",
+		"@octokit/oauth-authorization-url": "catalog:research",
+		"@octokit/oauth-methods": "catalog:research",
+		"@octokit/plugin-paginate-rest": "14.0.0",
+		"@octokit/types": "catalog:research",
+		"@octokit/webhooks": "catalog:research",
+		"@octokit/webhooks-methods": "catalog:research"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "catalog:",
+		"@octokit/action": "catalog:research",
+		"@octokit/auth-callback": "catalog:research",
+		"@octokit/auth-token": "catalog:research",
+		"@octokit/core": "catalog:research",
+		"@octokit/plugin-create-or-update-text-file": "catalog:research",
+		"@octokit/plugin-enterprise-cloud": "catalog:research",
+		"@octokit/plugin-enterprise-server": "catalog:research",
+		"@octokit/plugin-paginate-graphql": "catalog:research",
+		"@octokit/rest": "catalog:research",
+		"@types/bun": "^1.4.5",
 		"@types/node": "catalog:",
 		"tsdown": "catalog:",
 		"typescript": "catalog:"

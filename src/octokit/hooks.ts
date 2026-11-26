@@ -1,0 +1,74 @@
+import type { Effect, Scope } from 'effect';
+import type { Octokit } from 'octokit';
+import { register } from '../effect/callbacks/index.ts';
+
+declare const upstreamHook: Octokit['hook'];
+type RequestBefore = Parameters<typeof upstreamHook.before<'request'>>[1];
+type RequestAfter = Parameters<typeof upstreamHook.after<'request'>>[1];
+type RequestErrorHook = Parameters<typeof upstreamHook.error<'request'>>[1];
+type RequestWrap = Parameters<typeof upstreamHook.wrap<'request'>>[1];
+type Options<N extends string> = N extends 'request' ? Parameters<RequestBefore>[0] : unknown;
+type Result<N extends string> = N extends 'request' ? Parameters<RequestAfter>[0] : unknown;
+type HookError<N extends string> = N extends 'request' ? Parameters<RequestErrorHook>[0] : unknown;
+type Method<N extends string> = N extends 'request'
+	? Parameters<RequestWrap>[0]
+	: (options: unknown) => unknown;
+
+export type Hooks = {
+	<N extends string>(
+		name: N | N[],
+		method: (options: Options<N>) => Result<N> | Promise<Result<N>>,
+		options?: Options<N>,
+	): Promise<Result<N>>;
+	before<N extends string, A, E, R>(
+		name: N,
+		handler: (options: Options<N>) => Effect.Effect<A, E, R>,
+	): Effect.Effect<void, never, R | Scope.Scope>;
+	after<N extends string, A, E, R>(
+		name: N,
+		handler: (result: Result<N>, options: Options<N>) => Effect.Effect<A, E, R>,
+	): Effect.Effect<void, never, R | Scope.Scope>;
+	error<N extends string, A, E, R>(
+		name: N,
+		handler: (error: HookError<N>, options: Options<N>) => Effect.Effect<A, E, R>,
+	): Effect.Effect<void, never, R | Scope.Scope>;
+	wrap<N extends string, E, R>(
+		name: N,
+		handler: (method: Method<N>, options: Options<N>) => Effect.Effect<Result<N>, E, R>,
+	): Effect.Effect<void, never, R | Scope.Scope>;
+	remove: Octokit['hook']['remove'];
+};
+
+/** Bind scoped Effect handlers to an Octokit hook collection. */
+export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
+	const hook = client.hook;
+	return Object.assign(hook.bind(hook), {
+		before: <E, R>(name: string, handler: (options: unknown) => Effect.Effect<void, E, R>) =>
+			register((callback: (options: unknown) => Promise<void>) => {
+				hook.before(name, callback);
+				return () => hook.remove(name, callback);
+			}, handler),
+		after: <E, R>(name: string, handler: (result: unknown, options: unknown) => Effect.Effect<void, E, R>) =>
+			register((callback: (result: unknown, options: unknown) => Promise<void>) => {
+				hook.after(name, callback);
+				return () => hook.remove(name, callback);
+			}, handler),
+		error: <E, R>(
+			name: string,
+			handler: (error: unknown, options: unknown) => Effect.Effect<unknown, E, R>,
+		) =>
+			register((callback: (error: unknown, options: unknown) => Promise<unknown>) => {
+				hook.error(name, callback);
+				return () => hook.remove(name, callback);
+			}, handler),
+		wrap: <E, R>(
+			name: string,
+			handler: (method: (options: unknown) => unknown, options: unknown) => Effect.Effect<unknown, E, R>,
+		) =>
+			register((callback: (method: (options: unknown) => unknown, options: unknown) => Promise<unknown>) => {
+				hook.wrap(name, callback);
+				return () => hook.remove(name, callback);
+			}, handler),
+		remove: hook.remove.bind(hook),
+	}) as unknown as Hooks;
+};

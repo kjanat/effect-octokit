@@ -1,0 +1,224 @@
+import { describe, expect, test } from 'bun:test';
+import { Effect, Fiber, Stream } from 'effect';
+import { generateKeyPairSync } from 'node:crypto';
+import { App, OAuthApp, Octokit } from 'octokit';
+import { fromApp } from '../../src/octokit/apps/index.ts';
+import { fromOAuthApp } from '../../src/octokit/oauth/index.ts';
+import { createDeviceCode } from '../../src/octokit/oauth/standalone.ts';
+
+describe('App and OAuthApp adapters', () => {
+	test('preserves optional App getters and wraps the original installation client', async () => {
+		const app = new App({ appId: 1, privateKey: 'unused' });
+		const installation = new Octokit({ auth: 'installation-token' });
+		app.getInstallationOctokit = async () => installation;
+		const adapted = fromApp(app);
+		expect(() => adapted.oauth).toThrow();
+		expect(() => adapted.webhooks).toThrow();
+		const child = await Effect.runPromise(adapted.getInstallationOctokit(42));
+		expect(await Effect.runPromise(child.use((raw) => Promise.resolve(raw === installation)))).toBe(true);
+	});
+
+	test("creates fresh installation streams and keeps each client's identity", async () => {
+		const app = new App({ appId: 1, privateKey: 'unused' });
+		const first = new Octokit();
+		const second = new Octokit();
+		let pulls = 0;
+		app.eachInstallation.iterator = () => ({
+			async *[Symbol.asyncIterator]() {
+				pulls++;
+				yield { octokit: first, installation: { id: 1 } as never };
+				pulls++;
+				yield { octokit: second, installation: { id: 2 } as never };
+			},
+		});
+		const rows = fromApp(app).eachInstallation.iterator();
+		const run = () => Effect.runPromise(Stream.runCollect(Stream.take(rows, 1)));
+		for (const row of await run()) {
+			expect(row.installation.id).toBe(1);
+			expect(await Effect.runPromise(row.octokit.use((raw) => Promise.resolve(raw === first)))).toBe(true);
+		}
+		await run();
+		expect(pulls).toBe(2);
+		const result = await Effect.runPromise(
+			Effect.flip(fromApp(app).eachInstallation(() => Effect.fail('stop'))),
+		);
+		expect(result).toBe('stop');
+		expect(pulls).toBe(3);
+		const thrown = new Error('callback failed');
+		const sync = await Effect.runPromise(
+			Effect.flip(
+				fromApp(app).eachInstallation(() => {
+					throw thrown;
+				}),
+			),
+		);
+		const asyncFailure = await Effect.runPromise(
+			Effect.flip(
+				fromApp(app).eachInstallation(async () => {
+					throw thrown;
+				}),
+			),
+		);
+		expect(sync._tag).toBe('UnknownError');
+		expect(asyncFailure._tag).toBe('UnknownError');
+		expect(sync.originalCause).toBe(thrown);
+		expect(asyncFailure.originalCause).toBe(thrown);
+	});
+
+	test('preserves explicit OAuth state and defers generated state', async () => {
+		const oauth = fromOAuthApp(new OAuthApp({ clientId: 'id', clientSecret: 'secret' }));
+		const explicit = oauth.getWebFlowAuthorizationUrl({ state: 'chosen' });
+		expect(explicit.state).toBe('chosen');
+		const deferred = oauth.getWebFlowAuthorizationUrlEffect({});
+		const one = await Effect.runPromise(deferred);
+		const two = await Effect.runPromise(deferred);
+		expect(one.state).not.toBe(two.state);
+	});
+
+	test('standalone OAuth requests run lazily with the supplied request', async () => {
+		let calls = 0;
+		const request = Object.assign(
+			async () => {
+				calls++;
+				throw new Error('offline');
+			},
+			{ endpoint: new Octokit().request.endpoint },
+		) as unknown as Octokit['request'];
+		const action = createDeviceCode({ clientType: 'oauth-app', clientId: 'id', request });
+		expect(calls).toBe(0);
+		const error = await Effect.runPromise(Effect.flip(action));
+		expect(error._tag).toBe('UnknownError');
+		expect(calls).toBe(1);
+	});
+
+	test('real installation clients keep separate auth and share the app token cache', async () => {
+		const tokens: string[] = [];
+		const authorization: string[] = [];
+		const CustomOctokit = Octokit.defaults({
+			request: {
+				fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+					const request = new Request(input, init);
+					const match = new URL(request.url).pathname.match(/installations\/(\d+)\/access_tokens/);
+					if (match) {
+						tokens.push(match[1]);
+						return Response.json(
+							{
+								token: `installation-${match[1]}`,
+								expires_at: '2099-01-01T00:00:00Z',
+								permissions: {},
+								repository_selection: 'all',
+							},
+							{ status: 201 },
+						);
+					}
+					authorization.push(request.headers.get('authorization') ?? '');
+					return Response.json({ login: 'test' });
+				},
+			},
+		});
+		const { privateKey } = generateKeyPairSync('rsa', {
+			modulusLength: 2048,
+			privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+			publicKeyEncoding: { type: 'spki', format: 'pem' },
+		});
+		const app = fromApp(
+			new App({
+				appId: 1,
+				privateKey,
+				Octokit: CustomOctokit,
+				oauth: { clientId: 'id', clientSecret: 'secret' },
+				webhooks: { secret: 'secret' },
+			}),
+		);
+		const first = await Effect.runPromise(app.getInstallationOctokit(1));
+		const second = await Effect.runPromise(app.getInstallationOctokit(2));
+		const firstAgain = await Effect.runPromise(app.getInstallationOctokit(1));
+		for (const client of [first, second, firstAgain]) await Effect.runPromise(client.request('GET /user'));
+		expect(tokens).toEqual(['1', '2']);
+		expect(authorization).toEqual(['token installation-1', 'token installation-2', 'token installation-1']);
+		expect(await Effect.runPromise(first.use((raw) => raw instanceof CustomOctokit))).toBe(true);
+		const user = await Effect.runPromise(app.oauth.getUserOctokit({ token: 'nested-user' }));
+		await Effect.runPromise(user.request('GET /user'));
+		expect(authorization.at(-1)).toBe('token nested-user');
+		expect(await Effect.runPromise(user.use((raw) => raw instanceof CustomOctokit))).toBe(true);
+		expect(typeof app.webhooks.verifyAndReceive).toBe('function');
+	});
+
+	test('OAuth user clients retain token identity and await token listeners', async () => {
+		const authorization: string[] = [];
+		const CustomOctokit = Octokit.defaults({
+			request: {
+				fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+					authorization.push(new Request(input, init).headers.get('authorization') ?? '');
+					return Response.json({ login: 'test' });
+				},
+			},
+		});
+		const oauth = fromOAuthApp(
+			new OAuthApp({ clientId: 'id', clientSecret: 'secret', Octokit: CustomOctokit }),
+		);
+		const events: string[] = [];
+		oauth.on('token.created', ({ token }) => {
+			events.push(token);
+		});
+		const first = await Effect.runPromise(oauth.getUserOctokit({ token: 'user-one', scopes: [] }));
+		const second = await Effect.runPromise(oauth.getUserOctokit({ token: 'user-two', scopes: ['repo'] }));
+		await Effect.runPromise(first.request('GET /user'));
+		await Effect.runPromise(second.request('GET /user'));
+		expect(events).toEqual(['user-one', 'user-two']);
+		expect(authorization).toEqual(['token user-one', 'token user-two']);
+		expect(await Effect.runPromise(first.use((raw) => raw instanceof CustomOctokit))).toBe(true);
+	});
+
+	test('OAuth listener failures propagate and duplicate registrations are preserved', async () => {
+		const oauth = fromOAuthApp(new OAuthApp({ clientId: 'id', clientSecret: 'secret' }));
+		let count = 0;
+		const listener = () => {
+			count++;
+		};
+		oauth.on('token.created', listener);
+		oauth.on('token.created', listener);
+		oauth.on('token.created', async () => {
+			throw new Error('listener failed');
+		});
+		const failure = await Effect.runPromise(Effect.flip(oauth.getUserOctokit({ token: 'user', scopes: [] })));
+		expect(count).toBe(2);
+		expect(failure._tag).toBe('UnknownError');
+		expect(failure.originalCause).toEqual(new Error('listener failed'));
+	});
+
+	test('interrupting an opaque App iterator stops future pulls while the current pull finishes', async () => {
+		const app = new App({ appId: 1, privateKey: 'unused' });
+		let started!: () => void;
+		let release!: () => void;
+		const entered = new Promise<void>((resolve) => {
+			started = resolve;
+		});
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let pulls = 0;
+		let finished = false;
+		app.eachInstallation.iterator = () => ({
+			async *[Symbol.asyncIterator]() {
+				try {
+					pulls++;
+					started();
+					await gate;
+					yield { octokit: new Octokit(), installation: { id: 1 } as never };
+					pulls++;
+				} finally {
+					finished = true;
+				}
+			},
+		});
+		const fiber = Effect.runFork(Stream.runCollect(fromApp(app).eachInstallation.iterator()));
+		await entered;
+		await Effect.runPromise(Fiber.interrupt(fiber));
+		expect(finished).toBe(false);
+		release();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(finished).toBe(true);
+		expect(pulls).toBe(1);
+	});
+});
