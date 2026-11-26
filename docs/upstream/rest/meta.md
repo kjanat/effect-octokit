@@ -4,10 +4,10 @@ Octokit exposes these methods on `octokit.rest.meta`. The last column lists defa
 
 [Catalogue and sources](README.md)
 
-| Method | Upstream route | Pagination | SDK behavior |
-| --- | --- | --- | --- |
-| `get` | `GET /meta` | — | — |
-| `getAllVersions` | `GET /versions` | — | — |
-| `getOctocat` | `GET /octocat` | — | — |
-| `getZen` | `GET /zen` | — | — |
-| `root` | `GET /` | — | — |
+| Method           | Upstream route  | Pagination | SDK behavior |
+| ---------------- | --------------- | ---------- | ------------ |
+| `get`            | `GET /meta`     | —          | —            |
+| `getAllVersions` | `GET /versions` | —          | —            |
+| `getOctocat`     | `GET /octocat`  | —          | —            |
+| `getZen`         | `GET /zen`      | —          | —            |
+| `root`           | `GET /`         | —          | —            |

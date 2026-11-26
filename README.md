@@ -15,7 +15,6 @@ Install the tool versions in [mise.toml](mise.toml), then run from the repositor
 ```sh
 mise install
 mise exec -- bun install --frozen-lockfile
-mise exec -- bun install --cwd tools --frozen-lockfile
 mise exec -- bun run docs:dev
 ```
 

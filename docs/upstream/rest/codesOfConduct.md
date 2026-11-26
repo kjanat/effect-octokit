@@ -4,7 +4,7 @@ Octokit exposes these methods on `octokit.rest.codesOfConduct`. The last column 
 
 [Catalogue and sources](README.md)
 
-| Method | Upstream route | Pagination | SDK behavior |
-| --- | --- | --- | --- |
-| `getAllCodesOfConduct` | `GET /codes_of_conduct` | — | — |
-| `getConductCode` | `GET /codes_of_conduct/{key}` | — | — |
+| Method                 | Upstream route                | Pagination | SDK behavior |
+| ---------------------- | ----------------------------- | ---------- | ------------ |
+| `getAllCodesOfConduct` | `GET /codes_of_conduct`       | —          | —            |
+| `getConductCode`       | `GET /codes_of_conduct/{key}` | —          | —            |

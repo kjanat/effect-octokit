@@ -4,6 +4,6 @@ Octokit exposes these methods on `octokit.rest.rateLimit`. The last column lists
 
 [Catalogue and sources](README.md)
 
-| Method | Upstream route | Pagination | SDK behavior |
-| --- | --- | --- | --- |
-| `get` | `GET /rate_limit` | — | — |
+| Method | Upstream route    | Pagination | SDK behavior |
+| ------ | ----------------- | ---------- | ------------ |
+| `get`  | `GET /rate_limit` | —          | —            |

@@ -4,6 +4,6 @@ Octokit exposes these methods on `octokit.rest.credentials`. The last column lis
 
 [Catalogue and sources](README.md)
 
-| Method | Upstream route | Pagination | SDK behavior |
-| --- | --- | --- | --- |
-| `revoke` | `POST /credentials/revoke` | — | — |
+| Method   | Upstream route             | Pagination | SDK behavior |
+| -------- | -------------------------- | ---------- | ------------ |
+| `revoke` | `POST /credentials/revoke` | —          | —            |

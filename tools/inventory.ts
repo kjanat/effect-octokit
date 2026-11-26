@@ -4,7 +4,7 @@ import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods';
 import { paginatingEndpoints as standalonePagination } from '@octokit/plugin-paginate-rest';
 import { emitterEventNames } from '@octokit/webhooks';
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -12,24 +12,25 @@ import { Octokit } from 'octokit';
 
 const base = dirname(fileURLToPath(import.meta.url));
 const profile = JSON.parse(await readFile(join(base, 'package.json'), 'utf8'));
+const { catalogs } = JSON.parse(await readFile(join(base, '../package.json'), 'utf8'));
 const typePackages = new Set(['@octokit/types', '@octokit/openapi-types', '@octokit/openapi-webhooks-types']);
-const directory = (name: string) => join(base, 'node_modules', name);
+const directory = (name: string) => realpath(join(base, 'node_modules', name));
 
 async function readExports() {
 	const packages: Record<string, { version: string; values: string[] }> = {};
-	for (const [name, version] of Object.entries(profile.devDependencies)) {
+	for (const name of Object.keys(profile.devDependencies)) {
 		if (name !== 'octokit' && !name.startsWith('@octokit/')) continue;
-		const manifest = JSON.parse(await readFile(join(directory(name), 'package.json'), 'utf8'));
-		assert.equal(manifest.version, version, `Reinstall the research profile for ${name}`);
+		const manifest = JSON.parse(await readFile(join(await directory(name), 'package.json'), 'utf8'));
+		assert.equal(manifest.version, catalogs.research[name], `Reinstall the research profile for ${name}`);
 		const values = typePackages.has(name) ? [] : Object.keys(await import(name)).sort();
 		packages[name] = { version: manifest.version, values };
 	}
 	return packages;
 }
 
-async function readRoutes(consumer: string, baseDir = directory(consumer)) {
+async function readRoutes(consumer: string, baseDir?: string) {
 	// Nested copies can expose different Endpoints interfaces in the same install.
-	const require = createRequire(join(baseDir, 'package.json'));
+	const require = createRequire(join(baseDir ?? (await directory(consumer)), 'package.json'));
 	const manifestFile = require.resolve('@octokit/types/package.json');
 	const { version }: { version: string } = JSON.parse(await readFile(manifestFile, 'utf8'));
 	const file = join(dirname(manifestFile), 'dist-types/generated/Endpoints.d.ts');
@@ -44,8 +45,8 @@ async function readRoutes(consumer: string, baseDir = directory(consumer)) {
 
 export type MethodSpec = [string, Record<string, unknown>?, Record<string, unknown>?];
 export type MethodTable = Record<string, Record<string, MethodSpec>>;
-async function table(name: string, filename: string, baseDir = directory(name)): Promise<MethodTable> {
-	const file = join(baseDir, 'dist-src/generated', filename);
+async function table(name: string, filename: string, baseDir?: string): Promise<MethodTable> {
+	const file = join(baseDir ?? (await directory(name)), 'dist-src/generated', filename);
 	return (await import(pathToFileURL(file).href)).default;
 }
 
@@ -80,7 +81,7 @@ export async function collectInventory() {
 			},
 		},
 	});
-	const resolveUmbrella = createRequire(join(directory('octokit'), 'package.json')).resolve;
+	const resolveUmbrella = createRequire(join(await directory('octokit'), 'package.json')).resolve;
 	const methodPkg = '@octokit/plugin-rest-endpoint-methods',
 		pagePkg = '@octokit/plugin-paginate-rest';
 	// Both pinned plugins put the public entry one directory below the package root.
@@ -114,7 +115,7 @@ export async function collectInventory() {
 	types[`octokit → ${pagePkg}`] = await readRoutes(pagePkg, pageRoot);
 	const enterprise = await readEnterprise(client);
 	const enterpriseTables = await readdir(
-		join(directory('@octokit/plugin-enterprise-server'), 'dist-src/generated'),
+		join(await directory('@octokit/plugin-enterprise-server'), 'dist-src/generated'),
 	);
 	const exportedTables = new Set(Object.values(enterprise).map((profile) => profile.filename));
 	const enterpriseUnexported = enterpriseTables

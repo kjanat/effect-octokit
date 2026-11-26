@@ -5,5 +5,5 @@ Octokit exposes these methods on `octokit.rest.emojis`. The last column lists de
 [Catalogue and sources](README.md)
 
 | Method | Upstream route | Pagination | SDK behavior |
-| --- | --- | --- | --- |
-| `get` | `GET /emojis` | — | — |
+| ------ | -------------- | ---------- | ------------ |
+| `get`  | `GET /emojis`  | —          | —            |

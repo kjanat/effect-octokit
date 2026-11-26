@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { collectInventory, type Inventory, type MethodSpec } from './inventory.ts';
@@ -263,7 +264,7 @@ function webhookEvents(data: Inventory) {
 function packageExports(data: Inventory) {
 	const doc = readFileSync(join(docs, 'profiles.md'), 'utf8');
 	const headers = ['Package and release', 'Runtime values'];
-	const pattern = /^\| Package and release \| Runtime values \|\n(?:\|[^\n]*\|\n)+/gm;
+	const pattern = /^\|[ \t]*Package and release[ \t]*\|[ \t]*Runtime values[ \t]*\|\n(?:\|[^\n]*\|\n)+/gm;
 	if ([...doc.matchAll(pattern)].length !== 1) throw Error('Expected one exports table in profiles.md');
 	const rows = entries(data.packages).map(([name, info]) => [
 		`[${name} ${info.version}](${source(data, name, 'package.json')})`,
@@ -281,8 +282,14 @@ const pages = {
 	'profiles.md': packageExports(data),
 };
 let differences = 0;
-for (const [file, content] of Object.entries(pages)) {
+for (const [file, markdown] of Object.entries(pages)) {
 	const dest = join(docs, file);
+	const content = execFileSync(process.execPath, ['fmt', '--no-script', '--stdin-filepath', dest], {
+		cwd: join(docs, '../..'),
+		input: markdown,
+		encoding: 'utf8',
+		maxBuffer: 16 * 1024 * 1024,
+	});
 	if (existsSync(dest) && readFileSync(dest, 'utf8') === content) continue;
 	differences++;
 	console.log(file);
