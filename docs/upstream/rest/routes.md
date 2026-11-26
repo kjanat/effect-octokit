@@ -1,12 +1,15 @@
 # Route-only entries and version differences
 
-The raw request package resolves @octokit/types 18.0.0 (1,225 literal routes). The named-method and pagination packages resolve 16.0.0 (1,116). 256 request routes have no named method at this baseline. 30 distinct named route templates are absent from the request map. An absent literal can still be passed via the dynamic overload. Match exact upstream route strings, including template variables.
+- `@octokit/types@18.0.0` (1,225 literal routes) is used by `@octokit/request`.
+- `@octokit/types@16.0.0` (1,116 literal routes) is used by `@octokit/plugin-rest-endpoint-methods`, `@octokit/plugin-paginate-rest`, `octokit`.
 
-This table lists every route without a named method and every difference between the two type maps. Other routes are covered by the namespace tables and appear in both type maps. The final column is the pagination plugin’s own classification. Keep each API tied to the declarations from its own package.
+256 request routes have no named method at this baseline. 30 distinct named route templates are absent from the request map. An absent literal can still be passed via the dynamic overload. Match exact upstream route strings, including template variables.
 
-[Named methods](README.md) · [Request route declarations](https://unpkg.com/@octokit/types@18.0.0/dist-types/generated/Endpoints.d.ts) · [Named-method type version](https://unpkg.com/@octokit/types@16.0.0/dist-types/generated/Endpoints.d.ts)
+This table lists every route without a named method and every named route missing from a type map. Other routes are covered by the namespace tables and appear in every type map. The final column is the pagination plugin’s own classification.
 
-| Exact route | Named | Request types v18 | Types v16 | Pagination |
+[Named methods](README.md) · [Types 18.0.0](https://unpkg.com/@octokit/types@18.0.0/dist-types/generated/Endpoints.d.ts) · [Types 16.0.0](https://unpkg.com/@octokit/types@16.0.0/dist-types/generated/Endpoints.d.ts)
+
+| Exact route | Named | Types 18.0.0 | Types 16.0.0 | Pagination |
 | --- | --- | --- | --- | --- |
 | `DELETE /enterprises/{enterprise}/actions/oidc/customization/properties/repo/{custom_property_name}` | — | yes | — | — |
 | `DELETE /enterprises/{enterprise}/copilot/policies/coding_agent/organizations` | — | yes | — | — |
