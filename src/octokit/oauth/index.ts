@@ -46,7 +46,12 @@ function subscribeOAuth<T extends OAuthLike, E, R>(
 				if (!group) {
 					const handlers = new Set<Listener>();
 					app.on(name, async (event) => {
-						for (const fn of [...handlers]) if (handlers.has(fn)) await fn(event);
+						const results = await Promise.allSettled(Array.from(handlers, async (fn) => fn(event)));
+						const failures = results.flatMap((result) =>
+							result.status === 'rejected' ? [result.reason] : [],
+						);
+						if (failures.length === 1) throw failures[0];
+						if (failures.length > 1) throw new AggregateError(failures, 'OAuth event handlers failed');
 					});
 					events.set(name, handlers);
 					group = handlers;

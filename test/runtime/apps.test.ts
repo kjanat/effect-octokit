@@ -197,6 +197,34 @@ describe('App and OAuthApp adapters', () => {
 		expect(failure.originalCause).toEqual(new Error('listener failed'));
 	});
 
+	test('scoped listeners start independently and report every failure', async () => {
+		const oauth = fromOAuthApp(new OAuthApp({ clientId: 'id', clientSecret: 'secret' }));
+		const gate = Promise.withResolvers<void>();
+		const calls: string[] = [];
+		const failure = await Effect.runPromise(
+			Effect.gen(function* () {
+				yield* oauth.onScoped('token.created', () =>
+					Effect.gen(function* () {
+						yield* Effect.promise(() => gate.promise);
+						calls.push('first');
+						return yield* Effect.fail('first failed');
+					}),
+				);
+				yield* oauth.onScoped('token.created', () =>
+					Effect.gen(function* () {
+						calls.push('second');
+						gate.resolve();
+						return yield* Effect.fail('second failed');
+					}),
+				);
+				return yield* Effect.flip(oauth.getUserOctokit({ token: 'test', scopes: [] }));
+			}).pipe(Effect.scoped),
+		);
+		expect(calls).toEqual(['second', 'first']);
+		expect(failure.originalCause).toBeInstanceOf(AggregateError);
+		expect((failure.originalCause as AggregateError).errors).toHaveLength(2);
+	});
+
 	test('OAuth Effect listeners capture services and are awaited by token creation', async () => {
 		class Recorder extends Context.Service<Recorder, { values: string[] }>()('test/Recorder') {}
 		const oauth = fromOAuthApp(new OAuthApp({ clientId: 'id', clientSecret: 'secret' }));
