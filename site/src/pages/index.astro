@@ -3,6 +3,7 @@ import '@fontsource-variable/bricolage-grotesque';
 import '../styles/home.css';
 import { Code } from '@astrojs/starlight/components';
 import Analytics from '@vercel/analytics/astro';
+import SpeedInsights from '@vercel/speed-insights/astro';
 import start from '../../../docs/start.md?raw';
 import catalogue from '../../../docs/upstream/rest/README.md?raw';
 
@@ -25,6 +26,7 @@ const example = start.split('```ts\n')[1].split('\n```')[0];
 		/>
 		<link rel="icon" href={href('brand/mark.svg')} type="image/svg+xml" />
 		<Analytics />
+		<SpeedInsights />
 	</head>
 	<body>
 		<a class="skip" href="#main">Skip to content</a>
