@@ -10,7 +10,7 @@ export default defineConfig({
 		repositoryDocs(base),
 		starlight({
 			title: 'effect-octokit',
-			description: 'Use Octokit with Effect and explore the proposed adapter.',
+			description: 'Use Octokit with Effect and explore the adapter.',
 			favicon: '/brand/mark.svg',
 			logo: { src: './public/brand/mark.svg' },
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/kjanat/effect-octokit' }],
@@ -34,10 +34,11 @@ export default defineConfig({
 					],
 				},
 				{
-					label: 'Adapter design',
+					label: 'Adapter',
 					collapsed: true,
 					items: [
-						{ label: 'Proposed API', slug: 'guide/public-api' },
+						{ label: 'API', slug: 'guide/public-api' },
+						{ label: 'Compatibility', slug: 'guide/compatibility' },
 						{ label: 'Source layout', slug: 'architecture' },
 						{ label: 'Design and test notes', slug: 'guide/roadmap' },
 						{ label: 'Upstream experiments', slug: 'guide/upstream/observations' },

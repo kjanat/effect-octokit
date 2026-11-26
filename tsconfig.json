@@ -7,11 +7,12 @@
 		"verbatimModuleSyntax": true,
 		"skipLibCheck": true,
 		"noEmit": true,
-		"types": ["node"],
+		"types": ["node", "bun"],
 		"allowImportingTsExtensions": true
 	},
 	"include": [
 		"src/**/*.ts",
+		"test/**/*.ts",
 		"tsdown.config.ts",
 		"tools/**/*.ts",
 		"site/astro.config.ts",

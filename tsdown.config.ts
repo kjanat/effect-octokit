@@ -1,12 +1,23 @@
 import { defineConfig } from 'tsdown';
 
 export default defineConfig({
-	entry: ['src/index.ts'],
+	entry: {
+		index: 'src/index.ts',
+		auth: 'src/octokit/auth/strategies.ts',
+		app: 'src/octokit/apps/index.ts',
+		oauth: 'src/octokit/oauth/index.ts',
+		webhooks: 'src/octokit/webhooks/index.ts',
+		plugins: 'src/octokit/plugins/index.ts',
+		'middleware/node': 'src/octokit/middleware/node.ts',
+		'middleware/web': 'src/octokit/middleware/web.ts',
+		'middleware/lambda': 'src/octokit/middleware/lambda.ts',
+	},
 	tsconfig: 'tsconfig.build.json',
 	format: 'esm',
 	platform: 'neutral',
 	target: 'es2022',
 	dts: true,
+	exports: true,
 	fixedExtension: true,
 	sourcemap: true,
 	clean: true,

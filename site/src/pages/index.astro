@@ -22,7 +22,7 @@ const example = start.split('```ts\n')[1].split('\n```')[0];
 		<title>effect-octokit — Octokit, in Effect.</title>
 		<meta
 			name="description"
-			content="Run Octokit requests with Effect, look up GitHub endpoints, and explore the proposed adapter."
+			content="Run Octokit requests with Effect and look up GitHub endpoints."
 		/>
 		<link rel="icon" href={href('brand/mark.svg')} type="image/svg+xml" />
 		<Analytics />
@@ -52,7 +52,7 @@ const example = start.split('```ts\n')[1].split('\n```')[0];
 					<p class="category"><i></i> OCTOKIT + EFFECT</p>
 					<h1>Octokit,<br /><em>in Effect.</em></h1>
 					<p class="lead">
-						Run GitHub requests with Octokit and Effect. The adapter is still a design. The examples use the published upstream packages.
+						Run GitHub requests with Octokit and Effect. The adapter wraps your existing client and preserves its configuration.
 					</p>
 					<div class="actions">
 						<a class="primary" href={href('guide/start/')}>Make a request</a><button
@@ -77,7 +77,7 @@ const example = start.split('```ts\n')[1].split('\n```')[0];
 					<p class="category"><i></i> TYPESCRIPT</p>
 					<h2 id="contract-title">One request.<br />One <em>Effect.</em></h2>
 					<p class="bodycopy">
-						Pass the fiber’s signal to Octokit so interrupting the request can cancel the fetch.
+						Wrap your Octokit client and run a request as an Effect. Interrupting the fiber cancels the active fetch.
 					</p><a class="textlink" href={href('guide/pagination/')}>Read multiple pages <span aria-hidden="true"
 						>↗</span></a>
 				</div>

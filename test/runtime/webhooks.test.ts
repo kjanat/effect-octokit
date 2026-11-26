@@ -1,0 +1,146 @@
+import { describe, expect, test } from 'bun:test';
+import { Context, Effect, Exit, Scope } from 'effect';
+import {
+	createEventHandler,
+	fromEventHandler,
+	fromWebhooks,
+	verifyWithFallback,
+	Webhooks,
+} from '../../src/octokit/webhooks/index.ts';
+
+class Value extends Context.Service<Value, string>()('test/Value') {}
+
+describe('webhooks', () => {
+	test('verifies raw payload, supports secret rotation and rejects invalid deliveries', async () => {
+		const hooks = fromWebhooks(new Webhooks({ secret: 'new', additionalSecrets: ['old'] }));
+		const old = new Webhooks({ secret: 'old' });
+		const payload = '{ "text": "héllo 🌍" }';
+		const signature = await old.sign(payload);
+		expect((await Effect.runPromise(verifyWithFallback('new', payload, signature, ['old']))) && true).toBe(
+			true,
+		);
+		expect(await Effect.runPromise(hooks.verify(payload, signature))).toBe(false);
+		await Effect.runPromise(hooks.verifyAndReceive({ id: '1', name: 'ping', payload, signature }));
+		expect(
+			(
+				await Effect.runPromiseExit(
+					hooks.verifyAndReceive({ id: '2', name: 'ping', payload: `${payload} `, signature }),
+				)
+			)._tag,
+		).toBe('Failure');
+		const malformed = '{bad';
+		expect(
+			(
+				await Effect.runPromiseExit(
+					hooks.verifyAndReceive({
+						id: '3',
+						name: 'ping',
+						payload: malformed,
+						signature: await old.sign(malformed),
+					}),
+				)
+			)._tag,
+		).toBe('Failure');
+	});
+
+	test('captures independent services, awaits handlers, and removes only scoped listeners', async () => {
+		const hooks = fromWebhooks(new Webhooks({ secret: 'secret' }));
+		const values: string[] = [];
+		const a = await Effect.runPromise(Scope.make());
+		const b = await Effect.runPromise(Scope.make());
+		const register = hooks.on('ping', () =>
+			Effect.gen(function* () {
+				const value = yield* Value;
+				yield* Effect.sleep('5 millis');
+				values.push(value);
+			}),
+		);
+		await Effect.runPromise(register.pipe(Effect.provideService(Value, 'a'), Scope.provide(a)));
+		await Effect.runPromise(register.pipe(Effect.provideService(Value, 'b'), Scope.provide(b)));
+		const payload = '{}';
+		const signature = await Effect.runPromise(hooks.sign(payload));
+		const event = { id: '1', name: 'ping', payload, signature };
+		await Effect.runPromise(hooks.verifyAndReceive(event));
+		expect(values.sort()).toEqual(['a', 'b']);
+		await Effect.runPromise(Scope.close(a, Exit.void));
+		values.length = 0;
+		await Effect.runPromise(hooks.verifyAndReceive(event));
+		expect(values).toEqual(['b']);
+		await Effect.runPromise(Scope.close(b, Exit.void));
+	});
+});
+
+test('standalone dispatcher passes transformed events and removes its listener', async () => {
+	const hooks = fromEventHandler(
+		createEventHandler<{ client: string }>({ transform: (event) => ({ ...event, client: 'installation' }) }),
+	);
+	const values: string[] = [];
+	const scope = await Effect.runPromise(Scope.make());
+	await Effect.runPromise(
+		hooks
+			.onAny((event) =>
+				Effect.sync(() => {
+					values.push(event.client);
+				}),
+			)
+			.pipe(Scope.provide(scope)),
+	);
+	const event = { id: '1', name: 'ping', payload: {} } as Parameters<typeof hooks.receive>[0];
+	await Effect.runPromise(hooks.receive(event));
+	await Effect.runPromise(Scope.close(scope, Exit.void));
+	await Effect.runPromise(hooks.receive(event));
+	expect(values).toEqual(['installation']);
+});
+
+test('dispatch retains multiple handler failures and removes error listeners', async () => {
+	const hooks = fromWebhooks(new Webhooks({ secret: 'secret' }));
+	const errors: unknown[] = [];
+	const scope = await Effect.runPromise(Scope.make());
+	await Effect.runPromise(hooks.on('ping', () => Effect.fail(new Error('first'))).pipe(Scope.provide(scope)));
+	await Effect.runPromise(hooks.onAny(() => Effect.fail(new Error('second'))).pipe(Scope.provide(scope)));
+	await Effect.runPromise(
+		hooks
+			.onError((error) =>
+				Effect.sync(() => {
+					errors.push(error);
+				}),
+			)
+			.pipe(Scope.provide(scope)),
+	);
+	const payload = '{}';
+	const signature = await Effect.runPromise(hooks.sign(payload));
+	const event = { id: 'delivery', name: 'ping', payload, signature };
+	const failure = await Effect.runPromise(Effect.flip(hooks.verifyAndReceive(event)));
+	expect(failure._tag).toBe('WebhookError');
+	if (failure._tag !== 'WebhookError') throw new Error('Expected webhook error');
+	expect(failure.deliveryId).toBe('delivery');
+	expect(failure.children).toHaveLength(2);
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(errors).toHaveLength(1);
+	expect((errors[0] as AggregateError).errors).toHaveLength(2);
+	await Effect.runPromise(Scope.close(scope, Exit.void));
+	await Effect.runPromise(hooks.verifyAndReceive(event));
+	expect(errors).toHaveLength(1);
+});
+
+test('closing a scope interrupts an active handler and settles delivery', async () => {
+	const hooks = fromWebhooks(new Webhooks({ secret: 'secret' }));
+	const scope = await Effect.runPromise(Scope.make());
+	let started!: () => void;
+	const entered = new Promise<void>((resolve) => {
+		started = resolve;
+	});
+	await Effect.runPromise(
+		hooks
+			.on('ping', () => Effect.sync(started).pipe(Effect.andThen(Effect.never)))
+			.pipe(Scope.provide(scope)),
+	);
+	const payload = '{}';
+	const signature = await Effect.runPromise(hooks.sign(payload));
+	const delivery = Effect.runPromiseExit(
+		hooks.verifyAndReceive({ id: '1', name: 'ping', payload, signature }),
+	);
+	await entered;
+	await Effect.runPromise(Scope.close(scope, Exit.void));
+	expect((await delivery)._tag).toBe('Failure');
+});

@@ -2,11 +2,11 @@
 
 [![Animated intro for effect-octokit](site/public/brand/intro.gif)](site/public/brand/intro.mp4)
 
-**Design stage.** This repository maps Octokit’s API and tests how it behaves under Effect. The adapter currently exports no runtime API.
+An Effect adapter for Octokit, with an endpoint reference and compatibility experiments. The package is private and has not been released.
 
 [Make a GitHub request with Octokit and Effect](https://effect-octokit.kjanat.dev/guide/start/) · [Find an endpoint](docs/upstream/rest/README.md) · [Watch the intro](site/public/brand/intro.mp4)
 
-The [proposed adapter](docs/public-api.md) wraps an existing Octokit client. Octokit handles route expansion, authentication and plugin hooks. The handwritten [Effect modules](src/effect/README.md) define when work starts, how interruption reaches fetch, and how a stream releases its iterator. The [source layout](src/README.md) and [implementation sequence](docs/roadmap/README.md) map that work to files and tests.
+The [adapter](docs/public-api.md) wraps an existing Octokit client. Octokit handles route expansion, authentication and plugin hooks. The [Effect modules](src/effect/README.md) define when work starts, how interruption reaches fetch, and how a stream releases its iterator. The [compatibility report](docs/compatibility.md) records the locked baseline and verification boundaries.
 
 ## Development
 
@@ -18,4 +18,4 @@ mise exec -- bun install --frozen-lockfile
 mise exec -- bun run docs:dev
 ```
 
-The root package builds ESM and declarations with `bun run build`. Its entry point is empty while the API is at the contract stage. `bun fmt` formats the repository, `bun check` type-checks the TypeScript, `bun run lint` uses Biome, and `bun run research:check` verifies the locked research profile. The [site guide](site/README.md) covers production builds and hosting.
+The root package builds ESM and declarations with `bun run build`. `bun fmt` formats the repository, `bun check` type-checks the TypeScript, `bun run lint` uses Biome, and `bun run research:check` verifies the locked research profile. The [site guide](site/README.md) covers production builds and hosting.

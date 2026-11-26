@@ -7,3 +7,5 @@ Preserve both `request(route, parameters?)` and `request(options)`, relative pat
 Return the original response shape, including status, headers, URL, data and any plugin extensions. Conditional GET can reject with 304; HEAD, 204 and 205 have distinct upstream body behavior. Preserve binary, text, SCIM/JSON, bigint-capable parsing, upload streams and `parseSuccessResponseBody: false`. A raw response body can outlive request completion; give a scoped body-stream adapter its own release contract. Never read a one-shot upload twice.
 
 **Check.** Compare a fake transport's inputs and upstream outputs for raw/options/defaulted calls, GHES paths, upload host override, HEAD, 304 and binary media. Exercise a custom fetch and a custom header hook together. [Request](https://unpkg.com/@octokit/request@10.0.16/dist-src/fetch-wrapper.js) · [Endpoint](https://github.com/octokit/endpoint.js) · [Core](https://github.com/octokit/core.js)
+
+`bodyStream(body)` consumes a raw `ReadableStream<Uint8Array>` once. Its reader is acquired when the stream runs; ending consumption cancels the reader and releases its lock. Read failures are classified as `OctokitError` values.

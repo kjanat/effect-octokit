@@ -1,8 +1,22 @@
-# Proposed adapter API
+# Adapter API
 
-**Design specification.** The package currently exports no runtime API. The signatures and snippets on this page describe the proposed adapter. For code you can run, start with [Make a GitHub request](start.md).
+The package wraps an existing Octokit client with `fromOctokit`. Use `GitHub`, `layerFromOctokit`, `layerFromConstructor`, or `layerFor` to provide a client through Effect services. `GitHubClient<C>` retains the supplied client's capabilities, and `GitHubError` describes adapter failures. Start with [Make a GitHub request](start.md).
 
-Calls keep their Octokit member paths. A request returns a lazy `Effect`, each page iterator returns a `Stream`, and endpoint preparation runs synchronously. The table specifies the result and execution rules for each family.
+Use these package entry points to select the integration you need:
+
+| Import                                                      | Main helpers                                                                        |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `@kjanat/effect-octokit`                                    | `fromOctokit`, `GitHub`, layers, `bindStrategy`, `createStrategy`, `safeDiagnostic` |
+| `@kjanat/effect-octokit/auth`                               | `bindStrategy`, `createStrategy`                                                    |
+| `@kjanat/effect-octokit/app`                                | `fromApp`                                                                           |
+| `@kjanat/effect-octokit/oauth`                              | `fromOAuthApp`                                                                      |
+| `@kjanat/effect-octokit/webhooks`                           | `fromWebhooks`, `fromEventHandler`, signing and verification helpers                |
+| `@kjanat/effect-octokit/plugins`                            | `extend`, `bindEnterprise`, text-file helpers                                       |
+| `@kjanat/effect-octokit/middleware/node`, `/web`, `/lambda` | Host-specific middleware and invocation helpers                                     |
+
+The snippets below illustrate composition; supply the imports and application values in your own program.
+
+Calls keep their Octokit member paths. A request returns a lazy `Effect`, each page iterator returns a `Stream`, and endpoint preparation runs synchronously. The table describes the intended execution rules for each family; consult the [compatibility report](compatibility.md) for the verified baseline.
 
 | SDK member or shape                                                               | Public result                                                    | Rule                                                                                                                  |
 | --------------------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |

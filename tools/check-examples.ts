@@ -18,7 +18,11 @@ runMain(
 		}
 		yield* fs.writeFileString(
 			join(temp, 'tsconfig.json'),
-			JSON.stringify({ extends: '../../tsconfig.json', include: ['./*.ts'] }),
+			JSON.stringify({
+				extends: '../../tsconfig.json',
+				compilerOptions: { paths: { '@kjanat/effect-octokit': ['../../src/index.ts'] } },
+				include: ['./*.ts'],
+			}),
 		);
 		yield* runCommand(process.execPath, ['check', '--project', temp], { cwd: root });
 		for (const [slug, status, expected] of [
