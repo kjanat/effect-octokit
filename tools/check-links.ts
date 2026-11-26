@@ -1,6 +1,7 @@
-import { Console, Effect, FileSystem } from 'effect';
 import { dirname, resolve } from 'node:path';
+import { Console, Effect, FileSystem } from 'effect';
 import { runCommand, runMain } from './runtime.ts';
+
 const root = resolve(import.meta.dirname, '..');
 runMain(
 	Effect.gen(function* () {

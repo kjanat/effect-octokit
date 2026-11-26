@@ -1,6 +1,6 @@
+import { expectTypeOf } from 'bun:test';
 import type { PaginatingEndpoints } from '@octokit/plugin-paginate-rest';
 import type { Endpoints } from '@octokit/types';
-import { expectTypeOf } from 'bun:test';
 import type { Effect, Stream } from 'effect';
 import type { Octokit } from 'octokit';
 import { bindPagination } from '../../src/octokit/pagination/index.ts';

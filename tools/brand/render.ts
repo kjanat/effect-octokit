@@ -1,7 +1,7 @@
+import { join, resolve } from 'node:path';
 import { Effect, FileSystem } from 'effect';
 import { runCommand, runMain } from '../runtime.ts';
 
-import { join, resolve } from 'node:path';
 const cwd = resolve(import.meta.dirname, '../../site/public/brand');
 const fontDir = process.env.FONT_DIR ?? '/usr/share/fonts/truetype/dejavu';
 const mono = join(fontDir, 'DejaVuSansMono.ttf');

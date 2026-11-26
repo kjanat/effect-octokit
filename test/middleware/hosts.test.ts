@@ -1,8 +1,8 @@
-import { OAuthApp } from '@octokit/oauth-app';
 import { describe, expect, test } from 'bun:test';
+import { OAuthApp } from '@octokit/oauth-app';
 import { Effect } from 'effect';
-import { normalizeEvent } from '../../src/octokit/middleware/lambda-event.ts';
 import { createOAuthAWSLambdaAPIGatewayV2Handler } from '../../src/octokit/middleware/lambda.ts';
+import { normalizeEvent } from '../../src/octokit/middleware/lambda-event.ts';
 import { createOAuthWebWorkerHandler, invoke } from '../../src/octokit/middleware/web.ts';
 
 const app = new OAuthApp({ clientId: 'client', clientSecret: 'secret' });

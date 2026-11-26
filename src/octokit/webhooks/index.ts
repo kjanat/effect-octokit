@@ -1,17 +1,17 @@
 import { createEventHandler, emitterEventNames, validateEventName, Webhooks } from '@octokit/webhooks';
-import * as methods from '@octokit/webhooks-methods';
 import type {
 	EmitterWebhookEvent,
 	EmitterWebhookEventName,
 	WebhookEventHandlerError,
 } from '@octokit/webhooks/types';
+import * as methods from '@octokit/webhooks-methods';
 import { Effect } from 'effect';
 import { subscribe } from '../../effect/callbacks/index.ts';
 import { type OctokitError, webhookFailure } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 
-export { createEventHandler, emitterEventNames, validateEventName, Webhooks };
 export type { EmitterWebhookEvent, EmitterWebhookEventName };
+export { createEventHandler, emitterEventNames, validateEventName, Webhooks };
 
 export const sign = (secret: string, payload: string) => operation(() => methods.sign(secret, payload));
 export const verify = (secret: string, payload: string, signature: string) =>

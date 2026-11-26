@@ -1,8 +1,8 @@
 // Exercise npm's directory publish path against a private loopback registry.
 import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
-import { Console, Effect, FileSystem } from 'effect';
 import { join, resolve } from 'node:path';
+import { Console, Effect, FileSystem } from 'effect';
 import { runCommand, runMain } from './runtime.ts';
 
 const digest = (bytes: Uint8Array) => createHash('sha512').update(bytes).digest('base64');

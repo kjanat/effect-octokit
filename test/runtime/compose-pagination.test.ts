@@ -1,5 +1,5 @@
-import { Octokit } from '@octokit/core';
 import { expect, test } from 'bun:test';
+import { Octokit } from '@octokit/core';
 import { Effect, Fiber, Stream } from 'effect';
 import { composePaginateRest } from '../../src/octokit/plugins/index.ts';
 

@@ -43,7 +43,7 @@
 		"docs:dev": "bun run --cwd site dev",
 		"docs:preview": "bun run --cwd site preview",
 		"fmt:check": "bun fmt --no-script --check",
-		"lint": "biome lint .",
+		"lint": "biome check .",
 		"research:check": "bun run --cwd tools check",
 		"research:update": "bun run --cwd tools update",
 		"test": "bun test test",

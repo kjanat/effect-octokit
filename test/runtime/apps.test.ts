@@ -1,8 +1,8 @@
+import { describe, expect, test } from 'bun:test';
+import { generateKeyPairSync } from 'node:crypto';
 import { App as StandaloneApp } from '@octokit/app';
 import { OAuthApp as StandaloneOAuthApp } from '@octokit/oauth-app';
-import { describe, expect, test } from 'bun:test';
 import { Context, Effect, Fiber, Stream } from 'effect';
-import { generateKeyPairSync } from 'node:crypto';
 import { App, OAuthApp, Octokit } from 'octokit';
 import { fromApp } from '../../src/octokit/apps/index.ts';
 import { fromOAuthApp } from '../../src/octokit/oauth/index.ts';

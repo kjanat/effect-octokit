@@ -21,12 +21,12 @@ export {
 } from './effect/errors/index.ts';
 export { traceRequest } from './effect/tracing/index.ts';
 export {
-	bindAppStrategy,
-	bindOAuthAppStrategy,
-	bindStrategy,
 	type BoundAppStrategy,
 	type BoundOAuthAppStrategy,
 	type BoundStrategy,
+	bindAppStrategy,
+	bindOAuthAppStrategy,
+	bindStrategy,
 	createStrategy,
 } from './octokit/auth/strategies.ts';
 export type { Hooks } from './octokit/hooks.ts';

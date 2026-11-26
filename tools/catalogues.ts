@@ -1,5 +1,5 @@
-import { Console, Effect, FileSystem, Stream } from 'effect';
 import { dirname, join } from 'node:path';
+import { Console, Effect, FileSystem, Stream } from 'effect';
 import { exportMapping } from './export-map.ts';
 import { collectInventory, type Inventory, type MethodSpec } from './inventory.ts';
 import { runCommand, runMain } from './runtime.ts';

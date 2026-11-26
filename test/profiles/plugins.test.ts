@@ -1,3 +1,4 @@
+import { expect, test } from 'bun:test';
 import { Octokit as ActionOctokit } from '@octokit/action';
 import { Octokit } from '@octokit/core';
 import {
@@ -5,10 +6,9 @@ import {
 	createOrUpdateTextFile as plugin,
 } from '@octokit/plugin-create-or-update-text-file';
 import { enterpriseCloud } from '@octokit/plugin-enterprise-cloud';
-import { enterpriseServer313, enterpriseServer316 } from '@octokit/plugin-enterprise-server';
 import * as enterpriseServer from '@octokit/plugin-enterprise-server';
+import { enterpriseServer313, enterpriseServer316 } from '@octokit/plugin-enterprise-server';
 import { Octokit as RestOctokit } from '@octokit/rest';
-import { expect, test } from 'bun:test';
 import { Effect } from 'effect';
 import { Octokit as FullOctokit, RequestError } from 'octokit';
 import {

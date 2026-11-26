@@ -1,10 +1,10 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { Octokit } from '@octokit/core';
 import { paginateRest } from '@octokit/plugin-paginate-rest';
 import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods';
 import { Effect, Fiber, Stream } from 'effect';
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { Octokit as Umbrella } from 'octokit';
 import { openPulls } from './upstream-pulls.ts';

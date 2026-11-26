@@ -1,12 +1,12 @@
 import {
-	composePaginateRest as upstreamComposePaginateRest,
 	type PaginatingEndpoints,
+	composePaginateRest as upstreamComposePaginateRest,
 } from '@octokit/plugin-paginate-rest';
 import type {
 	EndpointOptions,
 	OctokitResponse,
-	RequestParameters,
 	Route as OctokitRoute,
+	RequestParameters,
 } from '@octokit/types';
 import type { Effect, Stream } from 'effect';
 import type { Octokit } from 'octokit';

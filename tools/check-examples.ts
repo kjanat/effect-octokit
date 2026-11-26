@@ -1,5 +1,5 @@
-import { Console, Effect, FileSystem } from 'effect';
 import { join } from 'node:path';
+import { Console, Effect, FileSystem } from 'effect';
 import { runCommand, runMain } from './runtime.ts';
 
 // Compile the exact blocks readers copy. Resolve imports from the locked research installation.

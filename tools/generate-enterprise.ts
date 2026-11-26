@@ -1,9 +1,9 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { Octokit } from '@octokit/core';
 import { enterpriseCloud } from '@octokit/plugin-enterprise-cloud';
 import * as server from '@octokit/plugin-enterprise-server';
 import { Effect, Stream } from 'effect';
-import { readFile, writeFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { fingerprint } from '../src/octokit/plugins/fingerprint.ts';
 import { runCommand, runMain } from './runtime.ts';
 

@@ -43,6 +43,7 @@ oauth.exchangeDeviceCode({ clientType: 'github-app', clientId: 'id', code: 'code
 
 import { App as StandaloneApp } from '@octokit/app';
 import { OAuthApp as StandaloneOAuthApp } from '@octokit/oauth-app';
+
 const standaloneApp = fromApp(new StandaloneApp({ appId: 1, privateKey: 'unused' }));
 standaloneApp.getInstallationOctokit(123);
 standaloneApp.oauth.getUserOctokit({ token: 'user' });

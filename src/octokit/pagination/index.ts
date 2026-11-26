@@ -3,9 +3,9 @@ import type {
 	EndpointOptions,
 	GetResponseTypeFromEndpointMethod,
 	OctokitResponse,
+	Route as OctokitRoute,
 	RequestInterface,
 	RequestParameters,
-	Route as OctokitRoute,
 } from '@octokit/types';
 import { Effect, Predicate, Stream } from 'effect';
 import type { Octokit } from 'octokit';
@@ -85,6 +85,7 @@ type MethodParams<M> = Raw<M> extends (...args: infer P) => unknown ? P[0] : nev
 export type MethodInput = RequestInterface | { readonly [rawRequest]: RequestInterface };
 type MapperOf<P, M extends unknown[]> = (page: P, done: () => void) => M;
 type Item<D> = D extends readonly (infer I)[] ? I : never;
+
 export type { Data, MapperOf, MethodParams, MethodResponse };
 export interface PageStreams {
 	<R extends keyof PaginatingEndpoints>(

@@ -1,7 +1,7 @@
 import { graphql as upstreamGraphql, withCustomRequest as upstreamWithCustomRequest } from '@octokit/graphql';
 import { request as upstreamRequest } from '@octokit/request';
 import type { RequestInterface } from '@octokit/types';
-import { rawRequest, type Request, wrapRequest } from './client/index.js';
+import { type Request, rawRequest, wrapRequest } from './client/index.js';
 import { type Graphql, wrapGraphql } from './graphql/index.js';
 
 export { endpoint } from '@octokit/endpoint';

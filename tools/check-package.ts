@@ -1,5 +1,5 @@
-import { Console, Effect, FileSystem, Schema } from 'effect';
 import { dirname, join, resolve } from 'node:path';
+import { Console, Effect, FileSystem, Schema } from 'effect';
 import { runCommand, runMain } from './runtime.ts';
 
 const root = resolve(import.meta.dirname, '..');

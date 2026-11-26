@@ -3,7 +3,7 @@ import type { Effect } from 'effect';
 import type { Octokit } from 'octokit';
 import type { OctokitError } from '../../effect/errors/index.js';
 import { operation } from '../../effect/execution/index.js';
-import { rawRequest, type Request, requestOptions, requestSignal, wrapRequest } from '../client/index.js';
+import { type Request, rawRequest, requestOptions, requestSignal, wrapRequest } from '../client/index.js';
 
 type Method<M> = M extends (...args: infer A) => Promise<infer R>
 	? ((...args: A) => Effect.Effect<R, OctokitError>) & { readonly [rawRequest]: M } & (M extends {
