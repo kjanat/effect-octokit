@@ -1,19 +1,17 @@
-export { createNodeMiddleware as createAppNodeMiddleware } from '@octokit/app';
-export { createNodeMiddleware as createOAuthNodeMiddleware, sendNodeResponse } from '@octokit/oauth-app';
-export { createNodeMiddleware as createWebhooksNodeMiddleware } from '@octokit/webhooks';
-export { invoke } from './invoke.ts';
-
-import { createNodeMiddleware as createAppNodeHandlerSDK } from '@octokit/app';
+import { createNodeMiddleware as createAppNodeMiddleware } from '@octokit/app';
+import { createNodeMiddleware as createOAuthNodeMiddleware } from '@octokit/oauth-app';
+import { createNodeMiddleware as createWebhooksNodeMiddleware } from '@octokit/webhooks';
 import type { HostFactory } from './invoke.ts';
 import { bindHost } from './invoke.ts';
-export const makeAppNodeHandler: HostFactory<typeof createAppNodeHandlerSDK> =
-	bindHost(createAppNodeHandlerSDK);
 
-import { createNodeMiddleware as createOAuthNodeHandlerSDK } from '@octokit/oauth-app';
-export const makeOAuthNodeHandler: HostFactory<typeof createOAuthNodeHandlerSDK> =
-	bindHost(createOAuthNodeHandlerSDK);
+export { sendNodeResponse } from '@octokit/oauth-app';
+export { invoke } from './invoke.ts';
+export { createAppNodeMiddleware, createOAuthNodeMiddleware, createWebhooksNodeMiddleware };
 
-import { createNodeMiddleware as createWebhooksNodeHandlerSDK } from '@octokit/webhooks';
-export const makeWebhooksNodeHandler: HostFactory<typeof createWebhooksNodeHandlerSDK> = bindHost(
-	createWebhooksNodeHandlerSDK,
+export const makeAppNodeHandler: HostFactory<typeof createAppNodeMiddleware> =
+	bindHost(createAppNodeMiddleware);
+export const makeOAuthNodeHandler: HostFactory<typeof createOAuthNodeMiddleware> =
+	bindHost(createOAuthNodeMiddleware);
+export const makeWebhooksNodeHandler: HostFactory<typeof createWebhooksNodeMiddleware> = bindHost(
+	createWebhooksNodeMiddleware,
 );

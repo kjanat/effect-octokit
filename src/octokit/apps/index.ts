@@ -1,5 +1,6 @@
 import type { App } from '@octokit/app';
 import { App as SDKApp } from '@octokit/app';
+import type { Webhooks } from '@octokit/webhooks';
 import type { EmitterWebhookEvent, EmitterWebhookEventName } from '@octokit/webhooks/types';
 import type { Scope } from 'effect';
 import { Effect, Stream } from 'effect';
@@ -49,9 +50,7 @@ export type AppFacade<T extends AppLike> = {
 		) => Effect.Effect<unknown, E, R>,
 	): Effect.Effect<void, never, R | Scope.Scope>;
 	readonly oauth: OAuthFacade<T['oauth']>;
-	readonly webhooks: ReturnType<
-		typeof fromWebhooks<T['webhooks'] extends import('@octokit/webhooks').Webhooks<infer U> ? U : never>
-	>;
+	readonly webhooks: ReturnType<typeof fromWebhooks<T['webhooks'] extends Webhooks<infer U> ? U : never>>;
 	getInstallationOctokit(
 		id: number,
 	): Effect.Effect<GitHubClient<Awaited<ReturnType<T['getInstallationOctokit']>>>, OctokitError>;

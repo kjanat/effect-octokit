@@ -56,7 +56,6 @@ export const operation = <A>(
 		}
 	});
 
-/** Preserve callback failures and interrupt callback fibers when the SDK call is interrupted. */
 export const withCallback = <A, E, R>(
 	run: (
 		signal: AbortSignal,

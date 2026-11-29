@@ -1,6 +1,14 @@
+import { Octokit as EnterpriseClient } from '@octokit/core';
+import { enterpriseCloud } from '@octokit/plugin-enterprise-cloud';
+import * as serverPlugins from '@octokit/plugin-enterprise-server';
+import { Effect } from 'effect';
+import type { OctokitError } from '../../effect/errors/index.ts';
+import { classifyError } from '../../effect/errors/index.ts';
+import type { Enterprise, EnterpriseProfile } from './profiles.js';
+import { bindEnterprise } from './profiles.js';
+
 export { Octokit as Core } from '@octokit/core';
 export { createOrUpdateTextFile as textFilePlugin } from '@octokit/plugin-create-or-update-text-file';
-export { enterpriseCloud } from '@octokit/plugin-enterprise-cloud';
 export { enterpriseCompatibility } from '@octokit/plugin-enterprise-compatibility';
 export * from '@octokit/plugin-enterprise-server';
 export { paginateGraphQL, VERSION as graphqlPaginationVersion } from '@octokit/plugin-paginate-graphql';
@@ -15,16 +23,9 @@ export type { ComposePaginateRest } from '../pagination/compose.ts';
 export { composePaginateRest } from '../pagination/compose.ts';
 export * from './extensions.ts';
 export type { Enterprise, EnterpriseMethod, EnterpriseNamespace, EnterpriseProfile } from './profiles.js';
-export { bindEnterprise } from './profiles.js';
-
-import { Octokit as EnterpriseClient } from '@octokit/core';
-import { enterpriseCloud } from '@octokit/plugin-enterprise-cloud';
-import * as serverPlugins from '@octokit/plugin-enterprise-server';
-import { Effect } from 'effect';
-import type { OctokitError } from '../../effect/errors/index.ts';
-import { classifyError } from '../../effect/errors/index.ts';
-import type { Enterprise, EnterpriseProfile } from './profiles.js';
-import { bindEnterprise } from './profiles.js';
+export type { TextFileOptions } from './text-file.ts';
+export { updateTextFile } from './text-file.ts';
+export { bindEnterprise, enterpriseCloud };
 
 const profiles = { enterpriseCloud, ...serverPlugins };
 export function makeEnterprise<P extends EnterpriseProfile>(
@@ -36,6 +37,3 @@ export function makeEnterprise<P extends EnterpriseProfile>(
 		catch: classifyError,
 	});
 }
-
-export type { TextFileOptions } from './text-file.ts';
-export { updateTextFile } from './text-file.ts';

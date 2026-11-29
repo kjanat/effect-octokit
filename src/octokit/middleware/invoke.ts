@@ -10,7 +10,6 @@ export const invoke = <Args extends ReadonlyArray<unknown>, A>(
 	...args: Args
 ): Effect.Effect<A, OctokitError> => operation(() => handler(...args));
 
-/** Bind a host handler to a facade and defer both setup and invocation. */
 export const bindHost =
 	<Raw, Options extends unknown[], Args extends unknown[], A>(
 		factory: (raw: Raw, ...options: Options) => (...args: Args) => PromiseLike<A>,

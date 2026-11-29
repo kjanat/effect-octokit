@@ -59,7 +59,6 @@ const classified = new WeakSet<object>();
 const isClassified = (cause: unknown): cause is OctokitError =>
 	typeof cause === 'object' && cause !== null && classified.has(cause);
 
-/** Restore SDK request errors for plugins that inspect response, request and retry metadata. */
 export const toHookFailure = (cause: unknown): unknown =>
 	isClassified(cause) &&
 	(cause._tag === 'HttpError' ||

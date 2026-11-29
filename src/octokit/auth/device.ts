@@ -1,4 +1,9 @@
-import type { OAuthAppStrategyOptions } from '@octokit/auth-oauth-device';
+import type {
+	GitHubAppAuthentication,
+	GitHubAppAuthenticationWithExpiration,
+	OAuthAppAuthentication,
+	OAuthAppStrategyOptions,
+} from '@octokit/auth-oauth-device';
 import { createOAuthDeviceAuth } from '@octokit/auth-oauth-device';
 import { request } from '@octokit/request';
 import { Effect } from 'effect';
@@ -12,10 +17,7 @@ export type DeviceOptions = {
 	fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 } & ({ clientType: 'github-app'; scopes?: never } | { clientType?: 'oauth-app'; scopes?: string[] });
 
-type DeviceGrant =
-	| import('@octokit/auth-oauth-device').OAuthAppAuthentication
-	| import('@octokit/auth-oauth-device').GitHubAppAuthentication
-	| import('@octokit/auth-oauth-device').GitHubAppAuthenticationWithExpiration;
+type DeviceGrant = OAuthAppAuthentication | GitHubAppAuthentication | GitHubAppAuthenticationWithExpiration;
 
 export const authenticateDevice = Effect.fn('GitHub.authenticateDevice')(function* <E, R>(
 	options: DeviceOptions,
