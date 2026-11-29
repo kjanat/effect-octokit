@@ -73,7 +73,7 @@ const summary = await Effect.runPromise(
 console.log(summary.sha, summary.successful);
 ```
 
-The operation follows the PR head, paginates check runs and commit statuses, keeps the newest status per context and confirms the SHA before returning. Failed checks produce a completed summary with `successful: false`. Empty or pending results keep polling. The defaults are a ten-second interval and a fifteen-minute timeout. Interruption stops polling and aborts active requests. The report covers checks visible to the token when GitHub responds. Branch-protection rules and jobs registered later can affect mergeability.
+The operation follows the PR head, paginates check runs and commit statuses, keeps the newest status per context and confirms the SHA before returning. Failed checks produce a completed summary with `successful: false`. Empty or pending results keep polling. The defaults are a ten-second interval and a fifteen-minute timeout. A timeout fails with `PullRequestChecksTimedOut`. Its `lastObservation` holds the last head SHA, checks and statuses, and empty arrays mean GitHub reported no checks for that head. Interruption stops polling and aborts active requests. The report covers checks visible to the token when GitHub responds. Branch-protection rules and jobs registered later can affect mergeability.
 
 ## Installation and OAuth clients
 

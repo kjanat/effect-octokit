@@ -22,6 +22,7 @@ import { recordReadCredentialMode } from './reads/identity.ts';
 export type { Endpoints } from '@octokit/types';
 export type { PageInfoBackward, PageInfoForward } from 'octokit';
 export { bodyStream } from './effect/body.ts';
+export type { Secret } from './effect/credentials.ts';
 export type { OctokitError, OctokitError as GitHubError } from './effect/errors/index.ts';
 export { classifyError, safeDiagnostic } from './effect/errors/index.ts';
 export { traceRequest } from './effect/tracing/index.ts';
@@ -32,6 +33,8 @@ export {
 	bindStrategy,
 	createStrategy,
 } from './octokit/auth/strategies.ts';
+export type { PullRequestChecksObservation, PullRequestChecksOptions } from './octokit/checks.ts';
+export { PullRequestChecksTimedOut, waitForPullRequestChecks } from './octokit/checks.ts';
 export type { Hooks } from './octokit/hooks.ts';
 export {
 	composeCreateOrUpdateTextFile,
@@ -119,10 +122,6 @@ export class GitHub extends StandardService {
 		);
 	}
 }
-export type { Secret } from './effect/credentials.ts';
-export type { PullRequestChecksOptions } from './octokit/checks.ts';
-export { waitForPullRequestChecks } from './octokit/checks.ts';
-
 export const layerFromOctokit = (client: Octokit) => Layer.succeed(GitHub, fromOctokit(client));
 
 export const layerFromConstructor = <Args extends unknown[]>(

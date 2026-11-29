@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { Effect } from 'effect';
+import { Effect, Option } from 'effect';
 import { GitHub, waitForPullRequestChecks } from '../../src/index.ts';
 
 const wait = waitForPullRequestChecks({
@@ -58,7 +58,50 @@ describe('PR checks', () => {
 			),
 		);
 		await started;
-		expect((await result)._tag).toBe('TimeoutError');
+		const failure = await result;
+		expect(failure._tag).toBe('PullRequestChecksTimedOut');
+		if (failure._tag !== 'PullRequestChecksTimedOut') throw Error('expected a checks timeout');
+		expect(Option.isNone(failure.lastObservation)).toBe(true);
 		expect(signal?.aborted).toBe(true);
+	});
+	test('a timeout reports the last observed head when it has no checks or statuses', async () => {
+		const layer = withFetch(async (url) => {
+			const u = new URL(url);
+			if (u.pathname.endsWith('/pulls/1')) return reply(url, { head: { sha: 'no-ci' } });
+			if (u.pathname.endsWith('/statuses')) return reply(url, []);
+			return reply(url, { total_count: 0, check_runs: [] });
+		});
+		const failure = await Effect.runPromise(
+			waitForPullRequestChecks({ owner: 'a', repo: 'b', pull_number: 1, interval: 1, timeout: 50 }).pipe(
+				Effect.provide(layer),
+				Effect.flip,
+			),
+		);
+		expect(failure._tag).toBe('PullRequestChecksTimedOut');
+		if (failure._tag !== 'PullRequestChecksTimedOut') throw Error('expected a checks timeout');
+		expect(Option.getOrThrow(failure.lastObservation)).toEqual({ sha: 'no-ci', checks: [], statuses: [] });
+	});
+	test('a timeout reports the checks and newest statuses that were still pending', async () => {
+		const layer = withFetch(async (url) => {
+			const u = new URL(url);
+			if (u.pathname.endsWith('/pulls/1')) return reply(url, { head: { sha: 'busy' } });
+			if (u.pathname.endsWith('/statuses'))
+				return reply(url, [
+					{ context: 'ci', state: 'pending' },
+					{ context: 'ci', state: 'success' },
+				]);
+			return reply(url, { total_count: 1, check_runs: [{ status: 'queued', conclusion: null }] });
+		});
+		const failure = await Effect.runPromise(
+			waitForPullRequestChecks({ owner: 'a', repo: 'b', pull_number: 1, interval: 1, timeout: 50 }).pipe(
+				Effect.provide(layer),
+				Effect.flip,
+			),
+		);
+		if (failure._tag !== 'PullRequestChecksTimedOut') throw Error('expected a checks timeout');
+		const observation = Option.getOrThrow(failure.lastObservation);
+		expect(observation.sha).toBe('busy');
+		expect(observation.checks.map((check) => check.status)).toEqual(['queued']);
+		expect(observation.statuses.map((status) => status.state)).toEqual(['pending']);
 	});
 });
