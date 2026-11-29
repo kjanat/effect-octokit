@@ -34,7 +34,7 @@ jobs:
         with:
           mode: apply
           context: ${{ steps.beepboop.outputs.context }}
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
       - name: Prepare and validate
         run: bun install
       - uses: kjanat/beepboop/actions/prepare@v1
