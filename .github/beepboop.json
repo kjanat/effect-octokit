@@ -46,7 +46,8 @@
 						"prefix": "v"
 					}
 				}
-			}
+			},
+			"credentials": ["npm-token"]
 		}
 	},
 	"managers": ["npm", "workflow"]

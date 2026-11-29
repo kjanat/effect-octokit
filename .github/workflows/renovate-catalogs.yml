@@ -3,6 +3,9 @@ on:
   pull_request:
     paths: [package.json]
 permissions: {}
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
 jobs:
   generate:
     if: github.event.pull_request.user.login == 'renovate[bot]' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'renovate/')
@@ -22,9 +25,9 @@ jobs:
       - id: patch
         run: |
           git add -A -- bun.lock docs/upstream/ src/octokit/plugins/enterprise-catalog.ts
-          git diff --cached --binary > "$RUNNER_TEMP/catalog.patch"
-          if test -s "$RUNNER_TEMP/catalog.patch"; then
-            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          git diff --cached --binary > "${RUNNER_TEMP}/catalog.patch"
+          if [[ -s "${RUNNER_TEMP}/catalog.patch" ]]; then
+            echo 'changed=true' >> "${GITHUB_OUTPUT}"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.patch.outputs.changed == 'true'
@@ -52,10 +55,10 @@ jobs:
           PR_BRANCH: ${{ github.head_ref }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          git apply --index --include=bun.lock --include='docs/upstream/*.md' --include=src/octokit/plugins/enterprise-catalog.ts "$RUNNER_TEMP/generated/catalog.patch"
+          git apply --index --include=bun.lock --include='docs/upstream/*.md' --include=src/octokit/plugins/enterprise-catalog.ts "${RUNNER_TEMP}/generated/catalog.patch"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Refresh the Bun lockfile and upstream catalogues'
-          git push origin "HEAD:refs/heads/$PR_BRANCH"
+          git push origin "HEAD:refs/heads/${PR_BRANCH}"
           # A push with GITHUB_TOKEN does not trigger another pull_request run.
-          gh workflow run ci.yml --ref "$PR_BRANCH"
+          gh workflow run ci.yml --ref "${PR_BRANCH}"
