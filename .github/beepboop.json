@@ -1,56 +1,53 @@
 {
-  "$schema": "https://beepboop.kjanat.dev/schema/v1.json",
-  "extends": ["beepboop:default"],
-  "streams": {
-    "main": {
-      "packages": ["pkg:npm/%40kjanat/effect-octokit"],
-      "mustPublish": ["pkg:npm/%40kjanat/effect-octokit"],
-      "workflows": {
-        "release": {
-          "file": "release.yml",
-          "mode": "observe",
-          "ref": "refs/tags/v*",
-          "publications": [
-            "pkg:npm/%40kjanat/effect-octokit",
-            "pkg:github/kjanat/effect-octokit"
-          ],
-          "needs": ["promote"]
-        },
-        "ci": {
-          "file": "ci.yml",
-          "mode": "observe",
-          "ref": "refs/heads/master",
-          "publications": []
-        }
-      },
-      "prepare": {
-        "strategy": "managed",
-        "workflow": {
-          "setup": {
-            "job": "prepare",
-            "commands": "bun install"
-          },
-          "file": "prepare-release.yml",
-          "ref": "master"
-        }
-      },
-      "packageTags": ["pkg:npm/%40kjanat/effect-octokit"],
-      "promote": {
-        "workflow": {
-          "setup": {
-            "job": "promote",
-            "tagPrefix": "v"
-          },
-          "file": "release-main.yml",
-          "ref": "master",
-          "publications": [],
-          "refs": {
-            "phase": "version",
-            "prefix": "v"
-          }
-        }
-      }
-    }
-  },
-  "managers": ["npm", "workflow"]
+	"$schema": "https://beepboop.kjanat.dev/schema/v1.json",
+	"extends": ["beepboop:default"],
+	"streams": {
+		"main": {
+			"packages": ["pkg:npm/%40kjanat/effect-octokit"],
+			"mustPublish": ["pkg:npm/%40kjanat/effect-octokit"],
+			"workflows": {
+				"release": {
+					"file": "release.yml",
+					"mode": "observe",
+					"ref": "refs/tags/v*",
+					"publications": ["pkg:npm/%40kjanat/effect-octokit", "pkg:github/kjanat/effect-octokit"],
+					"needs": ["promote"]
+				},
+				"ci": {
+					"file": "ci.yml",
+					"mode": "observe",
+					"ref": "refs/heads/master",
+					"publications": []
+				}
+			},
+			"prepare": {
+				"strategy": "managed",
+				"workflow": {
+					"setup": {
+						"job": "prepare",
+						"commands": "bun install"
+					},
+					"file": "prepare-release.yml",
+					"ref": "master"
+				}
+			},
+			"packageTags": ["pkg:npm/%40kjanat/effect-octokit"],
+			"promote": {
+				"workflow": {
+					"setup": {
+						"job": "promote",
+						"tagPrefix": "v"
+					},
+					"file": "release-main.yml",
+					"ref": "master",
+					"publications": [],
+					"refs": {
+						"phase": "version",
+						"prefix": "v"
+					}
+				}
+			}
+		}
+	},
+	"managers": ["npm", "workflow"]
 }
