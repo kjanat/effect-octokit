@@ -16,16 +16,7 @@ Push the approved version tag. The [release workflow](../.github/workflows/relea
 
 ## First npm publication
 
-npm requires an existing package before a maintainer can configure its trusted publisher. For the first release the workflow attaches the verified tarball to GitHub. Download it to a new directory and publish that file using the npm account that owns the scope. For version 0.1.0:
-
-```sh
-gh release download v0.1.0 --repo kjanat/effect-octokit --pattern effect-octokit-0.1.0.tgz
-tar -xzf effect-octokit-0.1.0.tgz
-cd package
-npm publish --workspaces=false --ignore-scripts --access public
-```
-
-In the package settings on npm, add the GitHub Actions trusted publisher for owner `kjanat`, repository `effect-octokit`, workflow `release.yml`, and allow direct publication. Subsequent approved tags publish the verified tarball with OIDC and provenance. A retry checks the integrity of any version already on npm and compares any existing release asset before reusing it. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+The release workflow publishes the verified tarball with npm trusted publishing. npm accepts a trusted publisher only for an existing package, so the first version publishes with the npm credential that Beepboop grants to this repository's `release` operation. After that version exists, add the GitHub Actions trusted publisher for owner `kjanat`, repository `effect-octokit` and workflow `release.yml` in the npm package settings. A retry checks the integrity of any version already on npm and compares any existing release asset before reusing it. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 ## Local release check
 
