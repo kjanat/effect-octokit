@@ -80,7 +80,10 @@ test('raw binary response and caller options are preserved', async () => {
 	const copy = structuredClone(options);
 	const expected = await raw.request(options);
 	const result = await Effect.runPromise(fromOctokit(raw).request(options));
-	expect(new Uint8Array(result.data as ArrayBuffer)).toEqual(new Uint8Array(expected.data as ArrayBuffer));
+	if (!(result.data instanceof ArrayBuffer) || !(expected.data instanceof ArrayBuffer)) {
+		throw new Error('Expected binary response data');
+	}
+	expect(new Uint8Array(result.data)).toEqual(new Uint8Array(expected.data));
 	expect(options).toEqual(copy);
 });
 

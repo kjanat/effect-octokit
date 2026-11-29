@@ -51,10 +51,7 @@ test('the layer supplies the borrowed client and use receives its identity', asy
 test('interrupting one concurrent request aborts only its transport', async () => {
 	const signals: AbortSignal[] = [];
 	const releases: Array<() => void> = [];
-	let entered!: () => void;
-	const bothEntered = new Promise<void>((resolve) => {
-		entered = resolve;
-	});
+	const { promise: bothEntered, resolve: entered } = Promise.withResolvers<void>();
 	const raw = new Octokit({
 		request: {
 			fetch: (_input: RequestInfo | URL, init?: RequestInit) =>

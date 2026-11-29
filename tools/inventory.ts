@@ -64,12 +64,20 @@ const readRoutes = Effect.fn('inventory.readRoutes')(function* (consumer: string
 	return { version, routes };
 });
 
-export type MethodSpec = [string, Record<string, unknown>?, Record<string, unknown>?];
-export type MethodTable = Record<string, Record<string, MethodSpec>>;
+const MethodOptionsSchema = Schema.Record(Schema.String, Schema.Unknown);
+const MethodSpecSchema = Schema.Tuple([
+	Schema.String,
+	Schema.optionalKey(MethodOptionsSchema),
+	Schema.optionalKey(MethodOptionsSchema),
+]);
+const MethodTableSchema = Schema.Record(Schema.String, Schema.Record(Schema.String, MethodSpecSchema));
+export type MethodSpec = typeof MethodSpecSchema.Type;
+export type MethodTable = typeof MethodTableSchema.Type;
+const decodeMethodTable = Schema.decodeUnknownEffect(MethodTableSchema);
 const table = Effect.fn('inventory.table')(function* (name: string, filename: string, baseDir?: string) {
 	const file = join(baseDir ?? (yield* directory(name)), 'dist-src/generated', filename);
 	const module = yield* loadModule(pathToFileURL(file).href);
-	return module.default as MethodTable;
+	return yield* decodeMethodTable(module.default);
 });
 
 function verifyMethods(expected: MethodTable, actual: Record<string, object>) {

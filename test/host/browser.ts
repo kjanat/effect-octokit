@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Option, Schema } from 'effect';
 
 const dir = await mkdtemp(join(tmpdir(), 'effect-octokit-host-'));
 let browser: Bun.Subprocess | undefined;
@@ -17,7 +18,13 @@ try {
 		join(dir, 'index.html'),
 		'<!doctype html><script type="module" src="/bundle.mjs"></script>',
 	);
-	type Outcome = { ok: true; main: string; worker: string } | { ok: false; message: string };
+	const OutcomeSchema = Schema.Union([
+		Schema.Struct({ ok: Schema.Literal(true), main: Schema.String, worker: Schema.String }),
+		Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
+	]);
+	type Outcome = typeof OutcomeSchema.Type;
+	const decodeOutcome = Schema.decodeUnknownOption(OutcomeSchema);
+	const malformedOutcome: Outcome = { ok: false, message: 'The browser reported a malformed outcome' };
 	const { promise: result, resolve: settle } = Promise.withResolvers<Outcome>();
 	server = Bun.serve({
 		hostname: '127.0.0.1',
@@ -25,7 +32,7 @@ try {
 		async fetch(request) {
 			const path = new URL(request.url).pathname;
 			if (path === '/result' && request.method === 'POST') {
-				settle((await request.json()) as Outcome);
+				settle(Option.getOrElse(decodeOutcome(await request.json()), () => malformedOutcome));
 				return new Response('ok');
 			}
 			if (path === '/') {

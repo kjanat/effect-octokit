@@ -3,10 +3,19 @@
 import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
-import { Console, Effect, FileSystem } from 'effect';
+import { Console, Effect, FileSystem, Schema } from 'effect';
 import { runCommand, runMain, ToolValidationError } from './runtime.ts';
 
 const digest = (bytes: Uint8Array) => createHash('sha512').update(bytes).digest('base64');
+const decodePackageManifest = Schema.decodeUnknownEffect(
+	Schema.fromJsonString(Schema.Struct({ name: Schema.String, version: Schema.String })),
+);
+const isPublishedDocument = Schema.is(
+	Schema.Struct({
+		versions: Schema.Record(Schema.String, Schema.Struct({ name: Schema.String })),
+		_attachments: Schema.Record(Schema.String, Schema.Struct({ data: Schema.String })),
+	}),
+);
 
 runMain(
 	Effect.gen(function* () {
@@ -18,10 +27,7 @@ runMain(
 		const expected = digest(yield* fs.readFile(archive));
 		yield* runCommand('tar', ['-xzf', archive, '-C', temp]);
 		const cwd = join(temp, 'package');
-		const pkg = JSON.parse(yield* fs.readFileString(join(cwd, 'package.json'))) as {
-			name: string;
-			version: string;
-		};
+		const pkg = yield* decodePackageManifest(yield* fs.readFileString(join(cwd, 'package.json')));
 		let received: string | undefined;
 		const registry = yield* Effect.acquireRelease(
 			Effect.sync(() =>
@@ -35,10 +41,10 @@ runMain(
 						) {
 							return Response.json({ error: 'not found' }, { status: 404 });
 						}
-						const body = (await request.json()) as {
-							versions: Record<string, { name: string }>;
-							_attachments: Record<string, { data: string }>;
-						};
+						const body: unknown = await request.json();
+						if (!isPublishedDocument(body)) {
+							return Response.json({ error: 'unexpected document' }, { status: 400 });
+						}
 						const attachments = Object.values(body._attachments);
 						if (body.versions[pkg.version]?.name !== pkg.name || attachments.length !== 1) {
 							return Response.json({ error: 'unexpected package' }, { status: 400 });

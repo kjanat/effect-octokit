@@ -165,10 +165,7 @@ test('attempt spans inherit the parent sampling decision', async () => {
 
 test('interruption records the logical outcome and aborted transport attempt', async () => {
 	const spans: Tracer.NativeSpan[] = [];
-	let attemptEnded!: () => void;
-	const attemptFinished = new Promise<void>((resolve) => {
-		attemptEnded = resolve;
-	});
+	const { promise: attemptFinished, resolve: attemptEnded } = Promise.withResolvers<void>();
 	const tracer = Tracer.make({
 		span(options) {
 			const span = new Tracer.NativeSpan(options);
@@ -183,10 +180,7 @@ test('interruption records the logical outcome and aborted transport attempt', a
 			return span;
 		},
 	});
-	let started!: () => void;
-	const startedRequest = new Promise<void>((resolve) => {
-		started = resolve;
-	});
+	const { promise: startedRequest, resolve: started } = Promise.withResolvers<void>();
 	const raw = new Octokit({
 		retry: { enabled: false },
 		request: {

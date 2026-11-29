@@ -9,7 +9,7 @@ import { enterpriseCloud } from '@octokit/plugin-enterprise-cloud';
 import * as enterpriseServer from '@octokit/plugin-enterprise-server';
 import { enterpriseServer313, enterpriseServer316 } from '@octokit/plugin-enterprise-server';
 import { Octokit as RestOctokit } from '@octokit/rest';
-import { Effect } from 'effect';
+import { Effect, Struct } from 'effect';
 import { Octokit as FullOctokit, RequestError } from 'octokit';
 import {
 	bindEnterprise,
@@ -130,7 +130,7 @@ test('enterprise bundles only appear on clients that install them', () => {
 
 test('every official Enterprise profile passes metadata validation', () => {
 	const plugins = { enterpriseCloud, ...enterpriseServer };
-	for (const profile of Object.keys(plugins) as Array<keyof typeof plugins>) {
+	for (const profile of Struct.keys(plugins)) {
 		const client = new (Octokit.plugin(plugins[profile]))();
 		expect(Object.keys(bindEnterprise(client, profile)).length).toBeGreaterThan(0);
 	}
@@ -161,7 +161,8 @@ test('legacy and enterprise bindings call the installed methods', async () => {
 	]);
 	expect(() => bindEnterprise(new Octokit(), 'enterpriseServer315')).toThrow();
 	expect(() => bindEnterprise(new (Octokit.plugin(enterpriseServer313))(), 'enterpriseServer314')).toThrow();
-	expect(() => bindEnterprise(new Octokit(), ['repos' as never])).toThrow();
+	const clientWithoutRepos: { repos?: object; request: unknown } = new Octokit();
+	expect(() => bindEnterprise(clientWithoutRepos, ['repos'])).toThrow();
 });
 
 test('retry helper annotates the original error without sending a request', () => {

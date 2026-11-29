@@ -88,10 +88,7 @@ test('standalone pagination accepts endpoint options and effectified methods', a
 });
 
 test('interrupting standalone traversal aborts its second page', async () => {
-	let started!: () => void;
-	const pageStarted = new Promise<void>((resolve) => {
-		started = resolve;
-	});
+	const { promise: pageStarted, resolve: started } = Promise.withResolvers<void>();
 	let aborted = false;
 	const client = new Octokit({
 		request: {
