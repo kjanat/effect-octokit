@@ -128,7 +128,7 @@
 		"parse5": "8.1.1",
 		"tsdown": "^0.23.7",
 		"tsrs": "7.1.0-beta.tsrs6",
-		"graphql": "^16.15.0"
+		"graphql": "^17.0.0"
 	},
 	"catalogs": {
 		"research": {
