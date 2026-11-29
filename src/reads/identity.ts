@@ -1,8 +1,11 @@
-// Only clients constructed here with fixed credentials can share a transport request.
-export type ReadIdentity = 'token' | 'anonymous' | 'dynamic';
-const identities = new WeakMap<object, ReadIdentity>();
-export function identify<C extends object>(client: C, identity: ReadIdentity): C {
-	identities.set(client, identity);
+export type ReadCredentialMode = 'token' | 'anonymous' | 'dynamic';
+const readCredentialModeByClient = new WeakMap<object, ReadCredentialMode>();
+export function recordReadCredentialMode<Client extends object>(
+	client: Client,
+	readCredentialMode: ReadCredentialMode,
+): Client {
+	readCredentialModeByClient.set(client, readCredentialMode);
 	return client;
 }
-export const identityOf = (client: object): ReadIdentity => identities.get(client) ?? 'dynamic';
+export const readCredentialModeOf = (client: object): ReadCredentialMode =>
+	readCredentialModeByClient.get(client) ?? 'dynamic';

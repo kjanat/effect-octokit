@@ -445,3 +445,91 @@ test('the selected operation in a read document must be a query', async () => {
 	expect(fail._tag).toBe('InvalidRead');
 	expect(calls).toBe(0);
 });
+
+test('reads from separate Effect.fn and withSpan callers share one GraphQL request', async () => {
+	const wires: Wire[] = [];
+	const layer = GitHubReads.layerToken(
+		'abc',
+		client(async (_url, init) => {
+			const wire: Wire = JSON.parse(bodyText(init.body));
+			wires.push(wire);
+			return Response.json({
+				data:
+					wire.operationName === 'UserLogin'
+						? { _0_user: { login: 'alice' }, _1_user: { login: 'bob' } }
+						: { r0: { n0: { title: 'first' }, n1: { title: 'second' } } },
+			});
+		}),
+	);
+	const loadIssueTitle = Effect.fn('loadIssueTitle')(function* (number: number) {
+		const reads = yield* GitHubReads;
+		return yield* reads.issue({ ...target, number }, ['title']);
+	});
+	const loadUserLogin = Effect.fn('loadUserLogin')(function* (login: string) {
+		const reads = yield* GitHubReads;
+		return yield* reads.query(User, { login });
+	});
+	const values = await Effect.runPromise(
+		Effect.gen(function* () {
+			const reads = yield* GitHubReads;
+			return yield* Effect.all(
+				[
+					loadIssueTitle(1),
+					reads.issue({ ...target, number: 2 }, ['title']).pipe(Effect.withSpan('second issue')),
+					loadUserLogin('alice'),
+					reads.query(User, { login: 'bob' }).pipe(Effect.withSpan('second user')),
+				],
+				concurrently,
+			);
+		}).pipe(Effect.provide(layer)),
+	);
+	expect(values).toEqual([
+		{ title: 'first' },
+		{ title: 'second' },
+		{ user: { login: 'alice' } },
+		{ user: { login: 'bob' } },
+	]);
+	expect(wires.map((wire) => wire.operationName).sort()).toEqual(['GitHubReads', 'UserLogin']);
+});
+
+test('a query result that does not match its schema fails with a schema error', async () => {
+	const layer = GitHubReads.layerToken(
+		'abc',
+		client(async () => Response.json({ data: { _0_user: { login: 42 } } })),
+	);
+	const failure = await Effect.runPromise(
+		Effect.flatMap(GitHubReads, (reads) => reads.query(User, { login: 'alice' })).pipe(
+			Effect.provide(layer),
+			Effect.flip,
+		),
+	);
+	expect(failure._tag).toBe('SchemaError');
+});
+
+test('invalid owners and item numbers fail before any request', async () => {
+	let calls = 0;
+	const layer = GitHubReads.layerToken(
+		'abc',
+		client(async () => {
+			calls++;
+			return Response.json({ data: {} });
+		}),
+	);
+	const failures = await Effect.runPromise(
+		Effect.flatMap(GitHubReads, (reads) =>
+			Effect.all([
+				reads.repository({ owner: '..', repo: 'one' }, ['name']).pipe(Effect.flip),
+				reads.repository({ owner: 'acme', repo: 'a/b' }, ['name']).pipe(Effect.flip),
+				reads.issue({ ...target, number: 0 }, ['title']).pipe(Effect.flip),
+				reads.pullRequest({ ...target, number: 1.5 }, ['title']).pipe(Effect.flip),
+			]),
+		).pipe(Effect.provide(layer)),
+	);
+	expect(failures.map((failure) => failure._tag)).toEqual([
+		'InvalidRead',
+		'InvalidRead',
+		'InvalidRead',
+		'InvalidRead',
+	]);
+	expect(calls).toBe(0);
+});

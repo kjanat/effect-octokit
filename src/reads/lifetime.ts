@@ -1,42 +1,49 @@
 import { Context, Effect } from 'effect';
 
-export class Waiter extends Context.Service<
-	Waiter,
-	{ signal: AbortSignal; parent: Context.Context<never> }
->()('@kjanat/effect-octokit/ReadWaiter') {}
+export class ReadRequesterAbortSignal extends Context.Service<ReadRequesterAbortSignal, AbortSignal>()(
+	'@kjanat/effect-octokit/ReadRequesterAbortSignal',
+) {}
 
-export function track<A, E, R>(effect: Effect.Effect<A, E, R>) {
-	return Effect.contextWith((parent: Context.Context<never>) => {
-		const controller = new AbortController();
-		return effect.pipe(
-			Effect.provideService(Waiter, { parent, signal: controller.signal }),
-			Effect.onInterrupt(() => Effect.sync(() => controller.abort())),
+export function abortWhenReadRequesterIsInterrupted<A, E, R>(read: Effect.Effect<A, E, R>) {
+	return Effect.suspend(() => {
+		const requesterAbortController = new AbortController();
+		return read.pipe(
+			Effect.provideService(ReadRequesterAbortSignal, requesterAbortController.signal),
+			Effect.onInterrupt(() => Effect.sync(() => requesterAbortController.abort())),
 		);
 	});
 }
 
-export function whileNeeded<E, R>(
-	entries: readonly { context: Context.Context<never> }[],
-	job: Effect.Effect<void, E, R>,
+export function runUntilEveryReadRequesterIsInterrupted<E, R>(
+	requestEntries: readonly { readonly context: Context.Context<never> }[],
+	sharedRequestWork: Effect.Effect<void, E, R>,
 ) {
-	const signals = entries.map((entry) => Context.getUnsafe(entry.context, Waiter).signal);
-	// Each HTTP operation has its own listeners, including when the planner splits a resolver batch.
-	const abandoned = Effect.callback<void>((resume) => {
-		const pending = new Set(signals.filter((s): s is AbortSignal => !s.aborted));
-		if (!pending.size) {
+	const requesterAbortSignals = requestEntries.map((entry) =>
+		Context.getUnsafe(entry.context, ReadRequesterAbortSignal),
+	);
+	const everyRequesterInterrupted = Effect.callback<void>((resume) => {
+		const activeRequesterSignals = new Set(requesterAbortSignals.filter((signal) => !signal.aborted));
+		if (!activeRequesterSignals.size) {
 			resume(Effect.void);
 			return;
 		}
-		const onAbort = (event: Event) => {
-			pending.delete(event.target as AbortSignal);
-			if (!pending.size) resume(Effect.void);
-		};
-		for (const signal of pending) signal.addEventListener('abort', onAbort, { once: true });
+		const abortListeners = new Map<AbortSignal, () => void>();
+		for (const signal of activeRequesterSignals) {
+			const forgetRequester = () => {
+				activeRequesterSignals.delete(signal);
+				if (!activeRequesterSignals.size) resume(Effect.void);
+			};
+			abortListeners.set(signal, forgetRequester);
+			signal.addEventListener('abort', forgetRequester, { once: true });
+		}
 		return Effect.sync(() => {
-			for (const signal of pending) signal.removeEventListener('abort', onAbort);
+			for (const [signal, forgetRequester] of abortListeners)
+				signal.removeEventListener('abort', forgetRequester);
 		});
 	});
 	return Effect.suspend(() =>
-		signals.every((s) => s.aborted) ? Effect.void : Effect.raceFirst(job, abandoned),
+		requesterAbortSignals.every((signal) => signal.aborted)
+			? Effect.void
+			: Effect.raceFirst(sharedRequestWork, everyRequesterInterrupted),
 	);
 }

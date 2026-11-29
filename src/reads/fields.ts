@@ -1,45 +1,124 @@
-import { Schema } from 'effect';
+import { Schema, Struct } from 'effect';
+import type { GraphQLClientError } from 'effect/graphql/GraphQLClientError';
+import type { OctokitError } from '../effect/errors/index.ts';
 
-const text = Schema.String,
-	count = Schema.Int,
-	bool = Schema.Boolean;
-const nullableText = Schema.NullOr(text);
-function field<S extends Schema.Top>(schema: S, rest: string, graphql: string | null) {
-	return { schema, rest, graphql };
+interface ReadFieldDescriptor<FieldSchema extends Schema.Top> {
+	readonly schema: FieldSchema;
+	readonly restPropertyName: string;
+	readonly selectableThroughGraphql: boolean;
 }
-const issueFields = {
-	number: field(count, 'number', 'number'),
-	title: field(text, 'title', 'title'),
-	body: field(text, 'body', 'body'),
-	url: field(text, 'html_url', 'url'),
-	createdAt: field(text, 'created_at', 'createdAt'),
-	updatedAt: field(text, 'updated_at', 'updatedAt'),
-	closed: field(bool, 'state', 'closed'),
+
+function fieldReadableThroughRestAndGraphql<FieldSchema extends Schema.Top>(
+	schema: FieldSchema,
+	restPropertyName: string,
+): ReadFieldDescriptor<FieldSchema> {
+	return { schema, restPropertyName, selectableThroughGraphql: true };
+}
+
+function fieldReadableThroughRestOnly<FieldSchema extends Schema.Top>(
+	schema: FieldSchema,
+	restPropertyName: string,
+): ReadFieldDescriptor<FieldSchema> {
+	return { schema, restPropertyName, selectableThroughGraphql: false };
+}
+
+const issueFieldDescriptors = {
+	number: fieldReadableThroughRestAndGraphql(Schema.Int, 'number'),
+	title: fieldReadableThroughRestAndGraphql(Schema.String, 'title'),
+	body: fieldReadableThroughRestAndGraphql(Schema.String, 'body'),
+	url: fieldReadableThroughRestAndGraphql(Schema.String, 'html_url'),
+	createdAt: fieldReadableThroughRestAndGraphql(Schema.String, 'created_at'),
+	updatedAt: fieldReadableThroughRestAndGraphql(Schema.String, 'updated_at'),
+	closed: fieldReadableThroughRestAndGraphql(Schema.Boolean, 'state'),
 };
-export const fields = {
+
+export const readFieldDescriptorsByEntityKind = {
 	repository: {
-		name: field(text, 'name', 'name'),
-		description: field(nullableText, 'description', 'description'),
-		url: field(text, 'html_url', 'url'),
-		isPrivate: field(bool, 'private', 'isPrivate'),
-		isArchived: field(bool, 'archived', 'isArchived'),
-		stargazerCount: field(count, 'stargazers_count', 'stargazerCount'),
-		networkCount: field(count, 'network_count', null),
+		name: fieldReadableThroughRestAndGraphql(Schema.String, 'name'),
+		description: fieldReadableThroughRestAndGraphql(Schema.NullOr(Schema.String), 'description'),
+		url: fieldReadableThroughRestAndGraphql(Schema.String, 'html_url'),
+		isPrivate: fieldReadableThroughRestAndGraphql(Schema.Boolean, 'private'),
+		isArchived: fieldReadableThroughRestAndGraphql(Schema.Boolean, 'archived'),
+		stargazerCount: fieldReadableThroughRestAndGraphql(Schema.Int, 'stargazers_count'),
+		networkCount: fieldReadableThroughRestOnly(Schema.Int, 'network_count'),
 	},
-	issue: issueFields,
+	issue: issueFieldDescriptors,
 	pullRequest: {
-		...issueFields,
-		isDraft: field(bool, 'draft', 'isDraft'),
-		merged: field(bool, 'merged', 'merged'),
-		headRefName: field(text, 'head', 'headRefName'),
-		baseRefName: field(text, 'base', 'baseRefName'),
+		...issueFieldDescriptors,
+		isDraft: fieldReadableThroughRestAndGraphql(Schema.Boolean, 'draft'),
+		merged: fieldReadableThroughRestAndGraphql(Schema.Boolean, 'merged'),
+		headRefName: fieldReadableThroughRestAndGraphql(Schema.String, 'head'),
+		baseRefName: fieldReadableThroughRestAndGraphql(Schema.String, 'base'),
 	},
-} as const;
-export type Kind = keyof typeof fields;
-export type Field<K extends Kind> = Extract<keyof (typeof fields)[K], string>;
-export type Model<K extends Kind> = {
-	[F in Field<K>]: (typeof fields)[K][F] extends { schema: infer S extends Schema.Top } ? S['Type'] : never;
 };
+
+interface SchemaOfReadFieldDescriptor extends Struct.Lambda {
+	<Descriptor extends ReadFieldDescriptor<Schema.Top>>(descriptor: Descriptor): Descriptor['schema'];
+	readonly '~lambda.out': this['~lambda.in'] extends ReadFieldDescriptor<infer FieldSchema>
+		? FieldSchema
+		: never;
+}
+const schemaOfReadFieldDescriptor = Struct.lambda<SchemaOfReadFieldDescriptor>(
+	(descriptor) => descriptor.schema,
+);
+
+export const readModelSchemasByEntityKind = {
+	repository: Schema.Struct(
+		Struct.map(readFieldDescriptorsByEntityKind.repository, schemaOfReadFieldDescriptor),
+	),
+	issue: Schema.Struct(Struct.map(readFieldDescriptorsByEntityKind.issue, schemaOfReadFieldDescriptor)),
+	pullRequest: Schema.Struct(
+		Struct.map(readFieldDescriptorsByEntityKind.pullRequest, schemaOfReadFieldDescriptor),
+	),
+};
+
+export type Kind = keyof typeof readFieldDescriptorsByEntityKind;
+export type Model<K extends Kind> = (typeof readModelSchemasByEntityKind)[K]['Type'];
+type ReadModelFieldSchemas<K extends Kind> = (typeof readModelSchemasByEntityKind)[K]['fields'];
+export type Field<K extends Kind> = Extract<keyof ReadModelFieldSchemas<K>, string>;
+export function decodeSelectedReadFields<
+	FieldSchemas extends Schema.Struct.Fields,
+	const SelectedFields extends ReadonlyArray<keyof FieldSchemas>,
+>(model: Schema.Struct<FieldSchemas>, selectedFields: SelectedFields) {
+	return Schema.decodeUnknownEffect(
+		model.mapFields((fieldSchemas) => Struct.pick(fieldSchemas, selectedFields)),
+	);
+}
+
+const GitHubOwnerOrRepositoryName = Schema.String.check(
+	Schema.makeFilter(
+		(name: string) =>
+			(name.trim().length > 0 && !/[/\\?#]/.test(name) && name !== '.' && name !== '..') ||
+			'Expected a GitHub owner or repository name',
+	),
+);
+const GitHubIssueOrPullRequestNumber = Schema.Int.check(
+	Schema.isBetween({ minimum: 1, maximum: 2147483647 }),
+);
+
+export const ReadTargetSchema = Schema.Union([
+	Schema.Struct({
+		kind: Schema.Literal('repository'),
+		owner: GitHubOwnerOrRepositoryName,
+		repo: GitHubOwnerOrRepositoryName,
+	}),
+	Schema.Struct({
+		kind: Schema.Literals(['issue', 'pullRequest']),
+		owner: GitHubOwnerOrRepositoryName,
+		repo: GitHubOwnerOrRepositoryName,
+		number: GitHubIssueOrPullRequestNumber,
+	}),
+]);
+export type ReadTarget = typeof ReadTargetSchema.Type;
+
+export const selectedFieldNamesSchemaByEntityKind = {
+	repository: Schema.NonEmptyArray(Schema.Literals(Object.keys(readFieldDescriptorsByEntityKind.repository))),
+	issue: Schema.NonEmptyArray(Schema.Literals(Object.keys(readFieldDescriptorsByEntityKind.issue))),
+	pullRequest: Schema.NonEmptyArray(
+		Schema.Literals(Object.keys(readFieldDescriptorsByEntityKind.pullRequest)),
+	),
+};
+
 export interface Repo {
 	readonly owner: string;
 	readonly repo: string;
@@ -47,13 +126,6 @@ export interface Repo {
 export interface Numbered extends Repo {
 	readonly number: number;
 }
-export type Target =
-	(Repo & { readonly kind: 'repository' }) | (Numbered & { readonly kind: 'issue' | 'pullRequest' });
-export type Read<K extends Kind> = <const F extends Field<K>>(
-	target: K extends 'repository' ? Repo : Numbered,
-	fields: readonly [F, ...F[]],
-) => import('effect').Effect.Effect<Pick<Model<K>, F>, ReadFailure>;
-
 export class InvalidRead extends Schema.TaggedError<InvalidRead, { readonly brand: unique symbol }>()(
 	'InvalidRead',
 	{
@@ -73,47 +145,10 @@ export class ReadNotFound extends Schema.TaggedError<ReadNotFound, { readonly br
 	},
 ) {}
 export type ReadFailure =
-	| ReadNotFound
-	| InvalidRead
-	| ReadResponseError
-	| import('../index.ts').OctokitError
-	| import('effect/graphql/GraphQLClientError').GraphQLClientError
-	| Schema.SchemaError;
+	ReadNotFound | InvalidRead | ReadResponseError | OctokitError | GraphQLClientError | Schema.SchemaError;
 
-export function descriptor(kind: Kind, key: string) {
-	const table: Readonly<
-		Record<
-			string,
-			{
-				schema: typeof text | typeof nullableText | typeof bool | typeof count;
-				rest: string;
-				graphql: string | null;
-			}
-		>
-	> = fields[kind];
-	return Object.hasOwn(table, key) ? table[key] : undefined;
-}
-export function validate(target: Target, keys: readonly string[]) {
-	if (
-		![target.owner, target.repo].every(
-			(value) =>
-				typeof value === 'string' &&
-				value.trim().length > 0 &&
-				!['/', '\\', '?', '#'].some((c) => value.includes(c)) &&
-				value !== '.' &&
-				value !== '..',
-		)
-	)
-		return 'An owner and repository are required';
-	if (
-		target.kind !== 'repository' &&
-		(!Number.isSafeInteger(target.number) || target.number < 1 || target.number > 2147483647)
-	)
-		return 'Expected a positive GitHub issue or pull request number';
-	if (
-		!Array.isArray(keys) ||
-		!keys.length ||
-		keys.some((key) => typeof key !== 'string' || !descriptor(target.kind, key))
-	)
-		return 'Select at least one supported field';
+export function readFieldDescriptor(kind: Kind, fieldName: string) {
+	const descriptorsOfKind: Readonly<Record<string, ReadFieldDescriptor<Schema.Top>>> =
+		readFieldDescriptorsByEntityKind[kind];
+	return Object.hasOwn(descriptorsOfKind, fieldName) ? descriptorsOfKind[fieldName] : undefined;
 }

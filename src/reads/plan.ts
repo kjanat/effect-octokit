@@ -1,162 +1,225 @@
 import { Effect, Exit, Predicate, Request, Schema } from 'effect';
 import { GraphQL, GraphQLClient, GraphQLClientError, GraphQLGroup, GraphQLProtocol } from 'effect/graphql';
-import type { ReadFailure, Target } from './fields.ts';
-import { descriptor, ReadNotFound, ReadResponseError } from './fields.ts';
+import type { ReadFailure, ReadTarget } from './fields.ts';
+import { ReadNotFound, ReadResponseError, readFieldDescriptor } from './fields.ts';
 
-export interface Demand extends Request.Request<Record<string, unknown>, ReadFailure> {
-	readonly target: Target;
-	readonly keys: readonly string[];
+export interface EntityFieldsRequest extends Request.Request<Record<string, unknown>, ReadFailure> {
+	readonly target: ReadTarget;
+	readonly fieldNames: readonly string[];
 }
-export const demand = Request.of<Demand>();
-type Entry = Request.Entry<Demand>;
-export interface Entity {
-	target: Target;
-	keys: Set<string>;
-	entries: Entry[];
+export const makeEntityFieldsRequest = Request.of<EntityFieldsRequest>();
+type EntityFieldsRequestEntry = Request.Entry<EntityFieldsRequest>;
+
+export interface RequestedEntity {
+	readonly target: ReadTarget;
+	readonly unionOfRequestedFieldNames: Set<string>;
+	readonly requestEntries: EntityFieldsRequestEntry[];
 }
-export function collect(entries: readonly Entry[]): Entity[] {
-	const grouped = new Map<string, Entity>();
-	for (const entry of entries) {
-		const { target, keys } = entry.request;
-		const key = JSON.stringify([
+
+export function groupRequestEntriesByEntity(
+	requestEntries: readonly EntityFieldsRequestEntry[],
+): RequestedEntity[] {
+	const requestedEntitiesByIdentity = new Map<string, RequestedEntity>();
+	for (const requestEntry of requestEntries) {
+		const { target, fieldNames } = requestEntry.request;
+		const entityIdentity = JSON.stringify([
 			target.owner,
 			target.repo,
 			target.kind,
 			target.kind === 'repository' ? null : target.number,
 		]);
-		let entity = grouped.get(key);
-		if (!entity) {
-			entity = { target, keys: new Set(), entries: [] };
-			grouped.set(key, entity);
+		let requestedEntity = requestedEntitiesByIdentity.get(entityIdentity);
+		if (!requestedEntity) {
+			requestedEntity = { target, unionOfRequestedFieldNames: new Set(), requestEntries: [] };
+			requestedEntitiesByIdentity.set(entityIdentity, requestedEntity);
 		}
-		for (const key of keys) entity.keys.add(key);
-		entity.entries.push(entry);
+		for (const fieldName of fieldNames) requestedEntity.unionOfRequestedFieldNames.add(fieldName);
+		requestedEntity.requestEntries.push(requestEntry);
 	}
-	return [...grouped.values()];
+	return [...requestedEntitiesByIdentity.values()];
 }
-export function finish(entity: Entity, error: ReadFailure) {
-	for (const entry of entity.entries) entry.completeUnsafe(Exit.fail(error));
+
+export function failEveryRequestOfEntity(requestedEntity: RequestedEntity, failure: ReadFailure) {
+	for (const requestEntry of requestedEntity.requestEntries) requestEntry.completeUnsafe(Exit.fail(failure));
 }
-function restValue(field: string, value: unknown) {
-	if (field === 'closed') return value === 'closed' ? true : value === 'open' ? false : value;
-	if (field === 'headRefName' || field === 'baseRefName')
-		return Predicate.isObject(value) ? value.ref : undefined;
-	if (field === 'body' && value === null) return '';
-	return value;
+
+function projectRestPropertyOntoReadField(fieldName: string, restPropertyValue: unknown) {
+	if (fieldName === 'closed') {
+		return restPropertyValue === 'closed' ? true : restPropertyValue === 'open' ? false : restPropertyValue;
+	}
+	if (fieldName === 'headRefName' || fieldName === 'baseRefName') {
+		return Predicate.isObject(restPropertyValue) ? restPropertyValue.ref : undefined;
+	}
+	if (fieldName === 'body' && restPropertyValue === null) return '';
+	return restPropertyValue;
 }
-type Problem = GraphQLClientError.GraphQLError;
-export function distribute(
-	entity: Entity,
-	record: unknown,
-	source: 'rest' | 'graphql',
-	issues: readonly Problem[] = [],
-	basePath: readonly string[] = [],
+
+type GraphQLResponseProblem = GraphQLClientError.GraphQLError;
+
+export function completeEntityRequestsFromRecord(
+	requestedEntity: RequestedEntity,
+	entityRecord: unknown,
+	recordSource: 'rest' | 'graphql',
+	graphqlProblems: readonly GraphQLResponseProblem[] = [],
+	entityPathInGraphqlResponse: readonly string[] = [],
 ) {
 	return Effect.forEach(
-		entity.entries,
-		(entry) =>
+		requestedEntity.requestEntries,
+		(requestEntry) =>
 			Effect.gen(function* () {
-				const { keys, target } = entry.request;
-				const relevant = issues.filter((issue) => {
-					const path = issue.path;
-					if (!path?.length) return true;
-					for (let i = 0; i < Math.min(path.length, basePath.length); i++)
-						if (path[i] !== basePath[i]) return false;
-					return path.length <= basePath.length || keys.includes(String(path[basePath.length]));
+				const { fieldNames, target } = requestEntry.request;
+				const problemsAffectingRequest = graphqlProblems.filter((problem) => {
+					const problemPath = problem.path;
+					if (!problemPath?.length) return true;
+					for (
+						let index = 0;
+						index < Math.min(problemPath.length, entityPathInGraphqlResponse.length);
+						index++
+					) {
+						if (problemPath[index] !== entityPathInGraphqlResponse[index]) return false;
+					}
+					return (
+						problemPath.length <= entityPathInGraphqlResponse.length ||
+						fieldNames.includes(String(problemPath[entityPathInGraphqlResponse.length]))
+					);
 				});
-				if (relevant.length) {
-					if (relevant.every((issue) => issue.type === 'NOT_FOUND' || issue.extensions?.type === 'NOT_FOUND'))
+				if (problemsAffectingRequest.length) {
+					if (
+						problemsAffectingRequest.every(
+							(problem) => problem.type === 'NOT_FOUND' || problem.extensions?.type === 'NOT_FOUND',
+						)
+					) {
 						return yield* new ReadNotFound({ kind: target.kind });
+					}
 					return yield* new GraphQLClientError.GraphQLClientError({
 						operation: 'GitHubReads',
-						reason: new GraphQLClientError.ResponseError({ errors: [relevant[0], ...relevant.slice(1)] }),
+						reason: new GraphQLClientError.ResponseError({
+							errors: [problemsAffectingRequest[0], ...problemsAffectingRequest.slice(1)],
+						}),
 					});
 				}
-				if (record === null) {
-					const blocked = issues.filter((issue) => basePath.every((key, i) => issue.path?.[i] === key));
-					if (blocked.length)
+				if (entityRecord === null) {
+					const problemsBlockingEntity = graphqlProblems.filter((problem) =>
+						entityPathInGraphqlResponse.every((segment, index) => problem.path?.[index] === segment),
+					);
+					if (problemsBlockingEntity.length) {
 						return yield* new GraphQLClientError.GraphQLClientError({
 							operation: 'GitHubReads',
-							reason: new GraphQLClientError.ResponseError({ errors: [blocked[0], ...blocked.slice(1)] }),
+							reason: new GraphQLClientError.ResponseError({
+								errors: [problemsBlockingEntity[0], ...problemsBlockingEntity.slice(1)],
+							}),
 						});
+					}
 					return yield* new ReadNotFound({ kind: target.kind });
 				}
-				if (!Predicate.isObject(record))
+				if (!Predicate.isObject(entityRecord)) {
 					return yield* new ReadResponseError({ message: 'GitHub omitted the requested object' });
-				const result: Record<string, unknown> = {};
-				for (const key of keys) {
-					const field = descriptor(target.kind, key);
-					if (!field) return yield* new ReadResponseError({ message: 'Unknown read field' });
-					const value = source === 'rest' ? restValue(key, record[field.rest]) : record[key];
-					result[key] = yield* Schema.decodeUnknownEffect(field.schema)(value);
 				}
-				return result;
+				const selectedFieldValues: Record<string, unknown> = {};
+				for (const fieldName of fieldNames) {
+					const descriptor = readFieldDescriptor(target.kind, fieldName);
+					if (!descriptor) return yield* new ReadResponseError({ message: 'Unknown read field' });
+					selectedFieldValues[fieldName] =
+						recordSource === 'rest'
+							? projectRestPropertyOntoReadField(fieldName, entityRecord[descriptor.restPropertyName])
+							: entityRecord[fieldName];
+				}
+				return selectedFieldValues;
 			}).pipe(
 				Effect.exit,
-				Effect.map((exit) => entry.completeUnsafe(exit)),
+				Effect.map((requestExit) => requestEntry.completeUnsafe(requestExit)),
 			),
 		{ discard: true },
 	);
 }
 
-export function queryBatch(entities: Entity[], protocol: GraphQLProtocol.GraphQLProtocol['Service']) {
-	const variables: Record<string, string | number> = {};
-	const defs: string[] = [];
-	const repos = new Map<string, { alias: string; root: string; fields: Set<string> }>();
-	const paths = new Map<Entity, string[]>();
-	for (const [i, entity] of entities.entries()) {
-		const { owner, repo, kind } = entity.target;
-		const id = JSON.stringify([owner, repo]);
-		let root = repos.get(id);
-		if (!root) {
-			const n = repos.size;
-			variables[`o${n}`] = owner;
-			variables[`r${n}`] = repo;
-			defs.push(`$o${n}:String!`, `$r${n}:String!`);
-			root = { alias: `r${n}`, root: `repository(owner:$o${n},name:$r${n})`, fields: new Set() };
-			repos.set(id, root);
+export function readEntitiesThroughOneGraphqlQuery(
+	requestedEntities: readonly RequestedEntity[],
+	graphqlProtocol: GraphQLProtocol.GraphQLProtocol['Service'],
+) {
+	const queryVariables: Record<string, string | number> = {};
+	const variableDefinitions: string[] = [];
+	const repositorySelectionsByIdentity = new Map<
+		string,
+		{ readonly responseAlias: string; readonly rootField: string; readonly selections: Set<string> }
+	>();
+	const responsePathByEntity = new Map<RequestedEntity, string[]>();
+	for (const [entityIndex, requestedEntity] of requestedEntities.entries()) {
+		const { owner, repo, kind } = requestedEntity.target;
+		const repositoryIdentity = JSON.stringify([owner, repo]);
+		let repositorySelection = repositorySelectionsByIdentity.get(repositoryIdentity);
+		if (!repositorySelection) {
+			const repositoryIndex = repositorySelectionsByIdentity.size;
+			const ownerVariable = `o${repositoryIndex}`;
+			const repositoryNameVariable = `r${repositoryIndex}`;
+			queryVariables[ownerVariable] = owner;
+			queryVariables[repositoryNameVariable] = repo;
+			variableDefinitions.push(`$${ownerVariable}:String!`, `$${repositoryNameVariable}:String!`);
+			repositorySelection = {
+				responseAlias: `r${repositoryIndex}`,
+				rootField: `repository(owner:$${ownerVariable},name:$${repositoryNameVariable})`,
+				selections: new Set(),
+			};
+			repositorySelectionsByIdentity.set(repositoryIdentity, repositorySelection);
 		}
-		const keys = [...entity.keys];
-		if (kind === 'repository') {
-			for (const key of keys) root.fields.add(key);
-			paths.set(entity, [root.alias]);
+		const requestedFieldNames = [...requestedEntity.unionOfRequestedFieldNames];
+		if (requestedEntity.target.kind === 'repository') {
+			for (const fieldName of requestedFieldNames) repositorySelection.selections.add(fieldName);
+			responsePathByEntity.set(requestedEntity, [repositorySelection.responseAlias]);
 		} else {
-			const alias = `n${i}`;
-			variables[alias] = entity.target.number;
-			defs.push(`$${alias}:Int!`);
-			root.fields.add(`${alias}:${kind}(number:$${alias}){${keys.join(' ')}}`);
-			paths.set(entity, [root.alias, alias]);
+			const itemAliasAndVariable = `n${entityIndex}`;
+			queryVariables[itemAliasAndVariable] = requestedEntity.target.number;
+			variableDefinitions.push(`$${itemAliasAndVariable}:Int!`);
+			repositorySelection.selections.add(
+				`${itemAliasAndVariable}:${kind}(number:$${itemAliasAndVariable}){${requestedFieldNames.join(' ')}}`,
+			);
+			responsePathByEntity.set(requestedEntity, [repositorySelection.responseAlias, itemAliasAndVariable]);
 		}
 	}
-	const roots = [...repos.values()].map((r) => `${r.alias}:${r.root}{${[...r.fields].join(' ')}}`);
-	const op = GraphQL.query('GitHubReads', {
-		document: `query GitHubReads(${defs.join(',')}){${roots.join(' ')}}`,
+	const repositoryRootSelections = [...repositorySelectionsByIdentity.values()].map(
+		(selection) =>
+			`${selection.responseAlias}:${selection.rootField}{${[...selection.selections].join(' ')}}`,
+	);
+	const batchedReadOperation = GraphQL.query('GitHubReads', {
+		document: `query GitHubReads(${variableDefinitions.join(',')}){${repositoryRootSelections.join(' ')}}`,
 		variables: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Int])),
 		result: Schema.Record(Schema.String, Schema.Unknown),
 	});
 	return Effect.gen(function* () {
-		const client = yield* GraphQLClient.make(GraphQLGroup.make(op)).pipe(
-			Effect.provideService(GraphQLProtocol.GraphQLProtocol, protocol),
+		const graphqlClient = yield* GraphQLClient.make(GraphQLGroup.make(batchedReadOperation)).pipe(
+			Effect.provideService(GraphQLProtocol.GraphQLProtocol, graphqlProtocol),
 		);
-		const result = yield* client.GitHubReads(variables, { partial: true });
-		const selectedPaths = [...paths].flatMap(([entity, path]) =>
-			[...entity.keys].map((key) => [...path, key]),
+		const partialResult = yield* graphqlClient.GitHubReads(queryVariables, { partial: true });
+		const selectedResponsePaths = [...responsePathByEntity].flatMap(([requestedEntity, responsePath]) =>
+			[...requestedEntity.unionOfRequestedFieldNames].map((fieldName) => [...responsePath, fieldName]),
 		);
-		const issues = result.errors.map((issue) => {
-			const reported = issue.path;
-			return reported?.length &&
-				!selectedPaths.some((selection) => reported.every((key, i) => key === selection[i]))
-				? { ...issue, path: [] }
-				: issue;
+		const problemsWithAttributablePaths = partialResult.errors.map((problem) => {
+			const reportedPath = problem.path;
+			return reportedPath?.length &&
+				!selectedResponsePaths.some((selectedPath) =>
+					reportedPath.every((segment, index) => segment === selectedPath[index]),
+				)
+				? { ...problem, path: [] }
+				: problem;
 		});
-		for (const [entity, path] of paths) {
-			const row = path.reduce<unknown>((v, k) => (Predicate.isObject(v) ? v[k] : v), result.data);
-			yield* distribute(entity, row, 'graphql', issues, path);
+		for (const [requestedEntity, responsePath] of responsePathByEntity) {
+			const entityRecord = responsePath.reduce<unknown>(
+				(responseValue, segment) =>
+					Predicate.isObject(responseValue) ? responseValue[segment] : responseValue,
+				partialResult.data,
+			);
+			yield* completeEntityRequestsFromRecord(
+				requestedEntity,
+				entityRecord,
+				'graphql',
+				problemsWithAttributablePaths,
+				responsePath,
+			);
 		}
 	}).pipe(
-		Effect.catch((error) =>
+		Effect.catch((failure) =>
 			Effect.sync(() => {
-				for (const entity of entities) finish(entity, error);
+				for (const requestedEntity of requestedEntities) failEveryRequestOfEntity(requestedEntity, failure);
 			}),
 		),
 	);
