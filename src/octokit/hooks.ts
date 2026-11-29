@@ -1,5 +1,5 @@
 import type { Scope } from 'effect';
-import { Effect } from 'effect';
+import { Effect, Predicate } from 'effect';
 import type { Octokit } from 'octokit';
 import { register } from '../effect/callbacks/index.ts';
 import type { OctokitError } from '../effect/errors/index.ts';
@@ -7,115 +7,132 @@ import { toHookFailure } from '../effect/errors/index.ts';
 import { operation } from '../effect/execution/index.ts';
 
 declare const upstreamHook: Octokit['hook'];
-type RequestBefore = Parameters<typeof upstreamHook.before<'request'>>[1];
-type RequestAfter = Parameters<typeof upstreamHook.after<'request'>>[1];
-type RequestErrorHook = Parameters<typeof upstreamHook.error<'request'>>[1];
-type RequestWrap = Parameters<typeof upstreamHook.wrap<'request'>>[1];
-type Options<N extends string> = N extends 'request' ? Parameters<RequestBefore>[0] : unknown;
-type Result<N extends string> = N extends 'request' ? Parameters<RequestAfter>[0] : unknown;
-type HookError<N extends string> = N extends 'request' ? Parameters<RequestErrorHook>[0] : unknown;
-type Method<N extends string> = N extends 'request'
-	? Parameters<RequestWrap>[0]
-	: (options: unknown) => unknown;
+type HookOptions<N extends string> = Parameters<Parameters<typeof upstreamHook.before<N>>[1]>[0];
+type HookResult<N extends string> = Parameters<Parameters<typeof upstreamHook.after<N>>[1]>[0];
+type HookError<N extends string> = Parameters<Parameters<typeof upstreamHook.error<N>>[1]>[0];
+type HookMethod<N extends string> = Parameters<Parameters<typeof upstreamHook.wrap<N>>[1]>[0];
 
 export type Hooks = {
 	<N extends string, E, R>(
 		name: N | N[],
-		method: (options: Options<N>, signal: AbortSignal) => Effect.Effect<Result<N>, E, R>,
-		options?: Options<N>,
+		method: (options: HookOptions<N>, signal: AbortSignal) => Effect.Effect<HookResult<N>, E, R>,
+		options?: HookOptions<N>,
 		callerSignal?: AbortSignal,
-	): Effect.Effect<Result<N>, OctokitError, R>;
+	): Effect.Effect<HookResult<N>, OctokitError, R>;
 	<N extends string>(
 		name: N | N[],
-		method: (options: Options<N>, signal: AbortSignal) => Result<N> | PromiseLike<Result<N>>,
-		options?: Options<N>,
+		method: (options: HookOptions<N>, signal: AbortSignal) => HookResult<N> | PromiseLike<HookResult<N>>,
+		options?: HookOptions<N>,
 		callerSignal?: AbortSignal,
-	): Effect.Effect<Result<N>, OctokitError>;
+	): Effect.Effect<HookResult<N>, OctokitError>;
 	before<N extends string, A, E, R>(
 		name: N,
-		handler: (options: Options<N>) => Effect.Effect<A, E, R>,
+		handler: (options: HookOptions<N>) => Effect.Effect<A, E, R>,
 	): Effect.Effect<void, never, R | Scope.Scope>;
 	after<N extends string, A, E, R>(
 		name: N,
-		handler: (result: Result<N>, options: Options<N>) => Effect.Effect<A, E, R>,
+		handler: (result: HookResult<N>, options: HookOptions<N>) => Effect.Effect<A, E, R>,
 	): Effect.Effect<void, never, R | Scope.Scope>;
 	error<N extends string, E, R>(
 		name: N,
-		handler: (error: HookError<N>, options: Options<N>) => Effect.Effect<Result<N>, E, R>,
+		handler: (error: HookError<N>, options: HookOptions<N>) => Effect.Effect<HookResult<N>, E, R>,
 	): Effect.Effect<void, never, R | Scope.Scope>;
 	wrap<N extends string, E, R>(
 		name: N,
 		handler: (
-			next: (options: Options<N>) => Effect.Effect<Result<N>, OctokitError>,
-			options: Options<N>,
-		) => Effect.Effect<Result<N>, E, R>,
+			next: (options: HookOptions<N>) => Effect.Effect<HookResult<N>, OctokitError>,
+			options: HookOptions<N>,
+		) => Effect.Effect<HookResult<N>, E, R>,
 	): Effect.Effect<void, never, R | Scope.Scope>;
 	wrapRaw<N extends string, E, R>(
 		name: N,
-		handler: (method: Method<N>, options: Options<N>) => Effect.Effect<Result<N>, E, R>,
+		handler: (method: HookMethod<N>, options: HookOptions<N>) => Effect.Effect<HookResult<N>, E, R>,
 	): Effect.Effect<void, never, R | Scope.Scope>;
 	remove: Octokit['hook']['remove'];
 };
 
-const isRequestOptions = (value: unknown): value is Options<'request'> =>
-	typeof value === 'object' && value !== null && 'url' in value;
-
-const isHookEffect = <A, E, R>(
-	value: A | PromiseLike<A> | Effect.Effect<A, E, R>,
-): value is Effect.Effect<A, E, R> => Effect.isEffect(value);
+const isRequestOptions = (value: unknown): value is HookOptions<'request'> =>
+	Predicate.isObject(value) && 'url' in value;
 
 /** Bind scoped Effect handlers to an Octokit hook collection. */
 export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
 	const hook = client.hook;
-	const invoke = <A, E, R>(
-		name: string | string[],
-		method: (options: unknown, signal: AbortSignal) => A | PromiseLike<A> | Effect.Effect<A, E, R>,
-		options?: unknown,
+	function invokeHook<N extends string, E, R>(
+		name: N | N[],
+		method: (options: HookOptions<N>, signal: AbortSignal) => Effect.Effect<HookResult<N>, E, R>,
+		options?: HookOptions<N>,
 		callerSignal?: AbortSignal,
-	) =>
-		Effect.flatMap(Effect.context<R>(), (context) =>
+	): Effect.Effect<HookResult<N>, OctokitError, R>;
+	function invokeHook<N extends string>(
+		name: N | N[],
+		method: (options: HookOptions<N>, signal: AbortSignal) => HookResult<N> | PromiseLike<HookResult<N>>,
+		options?: HookOptions<N>,
+		callerSignal?: AbortSignal,
+	): Effect.Effect<HookResult<N>, OctokitError>;
+	function invokeHook<N extends string, E, R>(
+		name: N | N[],
+		method: (
+			options: HookOptions<N>,
+			signal: AbortSignal,
+		) => HookResult<N> | PromiseLike<HookResult<N>> | Effect.Effect<HookResult<N>, E, R>,
+		options?: HookOptions<N>,
+		callerSignal?: AbortSignal,
+	): Effect.Effect<HookResult<N>, OctokitError, R> {
+		return Effect.flatMap(Effect.context<R>(), (context) =>
 			operation(
 				(signal) =>
-					hook.call(
-						client,
+					client.hook(
 						Array.isArray(name) ? [...name] : name,
-						(value) => {
+						async (value) => {
 							const result = method(value, signal);
-							return isHookEffect(result) ? Effect.runPromiseWith(context)(result, { signal }) : result;
+							return Effect.isEffect(result) ? Effect.runPromiseWith(context)(result, { signal }) : result;
 						},
 						options,
 					),
 				callerSignal,
 			),
 		);
-	return Object.assign(invoke, {
-		before: <E, R>(name: string, handler: (options: unknown) => Effect.Effect<void, E, R>) =>
-			register((callback: (options: unknown) => Promise<void>) => {
-				hook.before(name, callback);
-				return () => hook.remove(name, callback);
-			}, handler),
-		after: <E, R>(name: string, handler: (result: unknown, options: unknown) => Effect.Effect<void, E, R>) =>
-			register((callback: (result: unknown, options: unknown) => Promise<void>) => {
-				hook.after(name, callback);
-				return () => hook.remove(name, callback);
-			}, handler),
-		error: <E, R>(
-			name: string,
-			handler: (error: unknown, options: unknown) => Effect.Effect<unknown, E, R>,
+	}
+	return Object.assign(invokeHook, {
+		before: <N extends string, A, E, R>(
+			name: N,
+			handler: (options: HookOptions<N>) => Effect.Effect<A, E, R>,
 		) =>
-			register((callback: (error: unknown, options: unknown) => Promise<unknown>) => {
+			register(
+				(callback: (options: HookOptions<N>) => Promise<void>) => {
+					hook.before(name, callback);
+					return () => hook.remove(name, callback);
+				},
+				(options) => Effect.asVoid(handler(options)),
+			),
+		after: <N extends string, A, E, R>(
+			name: N,
+			handler: (result: HookResult<N>, options: HookOptions<N>) => Effect.Effect<A, E, R>,
+		) =>
+			register(
+				(callback: (result: HookResult<N>, options: HookOptions<N>) => Promise<void>) => {
+					hook.after(name, callback);
+					return () => hook.remove(name, callback);
+				},
+				(result, options) => Effect.asVoid(handler(result, options)),
+			),
+		error: <N extends string, E, R>(
+			name: N,
+			handler: (error: HookError<N>, options: HookOptions<N>) => Effect.Effect<HookResult<N>, E, R>,
+		) =>
+			register((callback: (error: HookError<N>, options: HookOptions<N>) => Promise<HookResult<N>>) => {
 				hook.error(name, callback);
 				return () => hook.remove(name, callback);
 			}, handler),
-		wrap: <E, R>(
-			name: string,
+		wrap: <N extends string, E, R>(
+			name: N,
 			handler: (
-				next: (options: unknown) => Effect.Effect<unknown, OctokitError>,
-				options: unknown,
-			) => Effect.Effect<unknown, E, R>,
+				next: (options: HookOptions<N>) => Effect.Effect<HookResult<N>, OctokitError>,
+				options: HookOptions<N>,
+			) => Effect.Effect<HookResult<N>, E, R>,
 		) =>
 			register(
-				(callback: (method: (options: unknown) => unknown, options: unknown) => Promise<unknown>) => {
+				(callback: (method: HookMethod<N>, options: HookOptions<N>) => Promise<HookResult<N>>) => {
 					const wrapped = (...args: Parameters<typeof callback>) =>
 						callback(...args).catch((cause: unknown) => {
 							throw toHookFailure(cause);
@@ -123,7 +140,7 @@ export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
 					hook.wrap(name, wrapped);
 					return () => hook.remove(name, wrapped);
 				},
-				(method, options) =>
+				(method: HookMethod<N>, options: HookOptions<N>) =>
 					handler(
 						(value) =>
 							operation(
@@ -138,14 +155,14 @@ export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
 						options,
 					),
 			),
-		wrapRaw: <E, R>(
-			name: string,
-			handler: (method: (options: unknown) => unknown, options: unknown) => Effect.Effect<unknown, E, R>,
+		wrapRaw: <N extends string, E, R>(
+			name: N,
+			handler: (method: HookMethod<N>, options: HookOptions<N>) => Effect.Effect<HookResult<N>, E, R>,
 		) =>
-			register((callback: (method: (options: unknown) => unknown, options: unknown) => Promise<unknown>) => {
+			register((callback: (method: HookMethod<N>, options: HookOptions<N>) => Promise<HookResult<N>>) => {
 				hook.wrap(name, callback);
 				return () => hook.remove(name, callback);
 			}, handler),
 		remove: hook.remove.bind(hook),
-	}) as unknown as Hooks;
+	});
 };

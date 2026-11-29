@@ -1,5 +1,19 @@
-import type { App } from '@octokit/app';
-import type { ClientType, OAuthApp, Options } from '@octokit/oauth-app';
+import type {
+	AddEventHandler,
+	CheckTokenInterface,
+	ClientType,
+	ClientTypeFromOptions,
+	CreateTokenInterface,
+	DeleteAuthorizationInterface,
+	DeleteTokenInterface,
+	GetUserOctokitWithStateInterface,
+	GetWebFlowAuthorizationUrlInterface,
+	OctokitTypeFromOptions,
+	Options,
+	RefreshTokenInterface,
+	ResetTokenInterface,
+	ScopeTokenInterface,
+} from '@octokit/oauth-app';
 import { OAuthApp as SDKOAuthApp } from '@octokit/oauth-app';
 import type { Scope } from 'effect';
 import { Effect } from 'effect';
@@ -20,105 +34,124 @@ type AsyncMethod<F> = F extends {
 	? { (...args: A): Effect.Effect<R, OctokitError>; (...args: B): Effect.Effect<S, OctokitError> }
 	: never;
 
-type OAuthLike = OAuthApp | App['oauth'];
-type RawEvent<T extends OAuthLike> = Parameters<Parameters<T['on']>[1]>[0];
-type Listener = (event: unknown) => Promise<void>;
-const listeners = new WeakMap<object, Map<string, Set<Listener>>>();
+type OAuthAppOptions = Options<ClientType>;
+type OAuthEventNames = Parameters<AddEventHandler<OAuthAppOptions>>[0];
+type OAuthEventName = Extract<OAuthEventNames, string>;
 
-function subscribeOAuth<T extends OAuthLike, E, R>(
-	app: T,
-	names: Parameters<T['on']>[0],
-	handler: (
-		event: Omit<RawEvent<T>, 'octokit'> & { octokit: GitHubClient<RawEvent<T>['octokit']> },
-	) => Effect.Effect<unknown, E, R>,
+export type OAuthLike<TOptions extends OAuthAppOptions> = SDKOAuthApp<TOptions>;
+
+type OAuthEvent<TOptions extends OAuthAppOptions> = Parameters<Parameters<AddEventHandler<TOptions>>[1]>[0];
+type OAuthEventWithClient<TOptions extends OAuthAppOptions> = Omit<OAuthEvent<TOptions>, 'octokit'> & {
+	octokit: GitHubClient<OctokitTypeFromOptions<TOptions>>;
+};
+type OAuthEventListener = (event: never) => Promise<void>;
+const oauthEventListenersByApp = new WeakMap<object, Map<OAuthEventName, Set<OAuthEventListener>>>();
+
+function subscribeOAuth<TOptions extends OAuthAppOptions, E, R>(
+	app: OAuthLike<TOptions>,
+	names: OAuthEventNames,
+	handler: (event: OAuthEventWithClient<TOptions>) => Effect.Effect<unknown, E, R>,
 ) {
 	return subscribe(
-		(callback: (event: RawEvent<T>) => Promise<void>) => {
-			let events = listeners.get(app);
-			if (!events) {
-				events = new Map();
-				listeners.set(app, events);
+		(callback: (event: OAuthEvent<TOptions>) => Promise<void>) => {
+			let listenersByEventName = oauthEventListenersByApp.get(app);
+			if (!listenersByEventName) {
+				listenersByEventName = new Map();
+				oauthEventListenersByApp.set(app, listenersByEventName);
 			}
-			const listener: Listener = (event) => callback(event as RawEvent<T>);
-			const groups: Set<Listener>[] = [];
+			const listenerGroups: Set<OAuthEventListener>[] = [];
 			for (const name of new Set(Array.isArray(names) ? names : [names])) {
-				let group = events.get(name);
-				if (!group) {
-					const handlers = new Set<Listener>();
+				let listenerGroup = listenersByEventName.get(name);
+				if (!listenerGroup) {
+					const listenersOfThisApp = new Set<(event: OAuthEvent<TOptions>) => Promise<void>>();
 					app.on(name, async (event) => {
-						const results = await Promise.allSettled(Array.from(handlers, async (fn) => fn(event)));
+						const results = await Promise.allSettled(
+							Array.from(listenersOfThisApp, async (listener) => listener(event)),
+						);
 						const failures = results.flatMap((result) =>
 							result.status === 'rejected' ? [result.reason] : [],
 						);
 						if (failures.length === 1) throw failures[0];
 						if (failures.length > 1) throw new AggregateError(failures, 'OAuth event handlers failed');
 					});
-					events.set(name, handlers);
-					group = handlers;
+					listenersByEventName.set(name, listenersOfThisApp);
+					listenerGroup = listenersOfThisApp;
 				}
-				group.add(listener);
-				groups.push(group);
+				listenerGroup.add(callback);
+				listenerGroups.push(listenerGroup);
 			}
 			return () => {
-				for (const group of groups) group.delete(listener);
+				for (const listenerGroup of listenerGroups) listenerGroup.delete(callback);
 			};
 		},
-		(event) => handler({ ...event, octokit: fromOctokit<RawEvent<T>['octokit']>(event.octokit) }),
+		(event) => handler({ ...event, octokit: fromOctokit(event.octokit) }),
 	);
 }
 
-export type OAuthFacade<T extends OAuthLike> = {
-	readonly raw: T;
-	type: T['type'];
-	octokit: GitHubClient<T['octokit']>;
-	on: <E, R>(
-		names: Parameters<T['on']>[0],
-		handler: (event: Parameters<Parameters<T['on']>[1]>[0]) => Effect.Effect<unknown, E, R>,
-	) => Effect.Effect<void, never, R>;
-	onScoped<E, R>(
-		names: Parameters<T['on']>[0],
-		handler: (
-			event: Omit<RawEvent<T>, 'octokit'> & { octokit: GitHubClient<RawEvent<T>['octokit']> },
-		) => Effect.Effect<unknown, E, R>,
-	): Effect.Effect<void, never, R | Scope.Scope>;
-	onRaw: T['on'];
-	getWebFlowAuthorizationUrl: T['getWebFlowAuthorizationUrl'];
-	getWebFlowAuthorizationUrlEffect: (
-		...args: Parameters<T['getWebFlowAuthorizationUrl']>
-	) => Effect.Effect<ReturnType<T['getWebFlowAuthorizationUrl']>>;
-	getUserOctokit: (
-		...args: Parameters<T['getUserOctokit']>
-	) => Effect.Effect<GitHubClient<Awaited<ReturnType<T['getUserOctokit']>>>, OctokitError>;
-	createToken: AsyncMethod<T['createToken']>;
-	checkToken: AsyncMethod<T['checkToken']>;
-	resetToken: AsyncMethod<T['resetToken']>;
-	refreshToken: AsyncMethod<T['refreshToken']>;
-	scopeToken: AsyncMethod<T['scopeToken']>;
-	deleteToken: AsyncMethod<T['deleteToken']>;
-	deleteAuthorization: AsyncMethod<T['deleteAuthorization']>;
-};
-
-const lift = <F extends (...args: never[]) => PromiseLike<unknown>>(method: F): AsyncMethod<F> =>
-	((...args: Parameters<F>) => operation(() => method(...args))) as AsyncMethod<F>;
+function lift<F extends (...args: never[]) => PromiseLike<unknown>>(method: F): AsyncMethod<F>;
+function lift(method: (...args: never[]) => PromiseLike<unknown>) {
+	return (...args: never[]) => operation(() => method(...args));
+}
 
 const defer =
-	<F extends (...args: never[]) => unknown>(method: F) =>
-	(...args: Parameters<F>) =>
-		Effect.sync(() => method(...args) as ReturnType<F>);
+	<A extends unknown[], R>(method: (...args: A) => R) =>
+	(...args: A) =>
+		Effect.sync(() => method(...args));
 
 const liftClient =
-	<F extends (...args: never[]) => PromiseLike<object>>(method: F) =>
-	(...args: Parameters<F>) =>
+	<A extends unknown[], C extends object>(method: (...args: A) => PromiseLike<C>) =>
+	(...args: A) =>
 		operation(() => method(...args)).pipe(Effect.map(fromOctokit));
 
-export const fromOAuthApp = <T extends OAuthLike>(app: T): OAuthFacade<T> => {
+type OAuthClientType<TOptions extends OAuthAppOptions> = ClientTypeFromOptions<TOptions>;
+type OAuthOctokit<TOptions extends OAuthAppOptions> = OctokitTypeFromOptions<TOptions>;
+type WebFlowAuthorizationUrl<TOptions extends OAuthAppOptions> = GetWebFlowAuthorizationUrlInterface<
+	OAuthClientType<TOptions>
+>;
+type UserOctokit<TOptions extends OAuthAppOptions> = GetUserOctokitWithStateInterface<
+	OAuthClientType<TOptions>,
+	OAuthOctokit<TOptions>
+>;
+
+export interface OAuthFacadeOf<TOptions extends OAuthAppOptions> {
+	readonly raw: OAuthLike<TOptions>;
+	readonly type: OAuthClientType<TOptions>;
+	readonly octokit: GitHubClient<OAuthOctokit<TOptions>>;
+	readonly on: <E, R>(
+		names: OAuthEventNames,
+		handler: (event: OAuthEvent<TOptions>) => Effect.Effect<unknown, E, R>,
+	) => Effect.Effect<void, never, R>;
+	readonly onScoped: <E, R>(
+		names: OAuthEventNames,
+		handler: (event: OAuthEventWithClient<TOptions>) => Effect.Effect<unknown, E, R>,
+	) => Effect.Effect<void, never, R | Scope.Scope>;
+	readonly onRaw: AddEventHandler<TOptions>;
+	readonly getWebFlowAuthorizationUrl: WebFlowAuthorizationUrl<TOptions>;
+	readonly getWebFlowAuthorizationUrlEffect: (
+		...args: Parameters<WebFlowAuthorizationUrl<TOptions>>
+	) => Effect.Effect<ReturnType<WebFlowAuthorizationUrl<TOptions>>>;
+	readonly getUserOctokit: (
+		...args: Parameters<UserOctokit<TOptions>>
+	) => Effect.Effect<GitHubClient<OAuthOctokit<TOptions>>, OctokitError>;
+	readonly createToken: AsyncMethod<CreateTokenInterface<OAuthClientType<TOptions>>>;
+	readonly checkToken: AsyncMethod<CheckTokenInterface<OAuthClientType<TOptions>>>;
+	readonly resetToken: AsyncMethod<ResetTokenInterface<OAuthClientType<TOptions>>>;
+	readonly refreshToken: AsyncMethod<RefreshTokenInterface>;
+	readonly scopeToken: AsyncMethod<ScopeTokenInterface>;
+	readonly deleteToken: AsyncMethod<DeleteTokenInterface>;
+	readonly deleteAuthorization: AsyncMethod<DeleteAuthorizationInterface>;
+}
+
+export function fromOAuthApp<TOptions extends OAuthAppOptions>(
+	app: OAuthLike<TOptions>,
+): OAuthFacadeOf<TOptions> {
 	return {
 		raw: app,
 		type: app.type,
 		octokit: fromOctokit(app.octokit),
 		on: <E, R>(
-			names: Parameters<T['on']>[0],
-			handler: (event: Parameters<Parameters<T['on']>[1]>[0]) => Effect.Effect<unknown, E, R>,
+			names: OAuthEventNames,
+			handler: (event: OAuthEvent<TOptions>) => Effect.Effect<unknown, E, R>,
 		) =>
 			Effect.gen(function* () {
 				const context = yield* Effect.context<R>();
@@ -126,8 +159,10 @@ export const fromOAuthApp = <T extends OAuthLike>(app: T): OAuthFacade<T> => {
 					app.on(names, (event) => Effect.runPromiseWith(context)(Effect.suspend(() => handler(event))));
 				});
 			}),
-		onScoped: <E, R>(names: Parameters<T['on']>[0], handler: Parameters<typeof subscribeOAuth<T, E, R>>[2]) =>
-			subscribeOAuth(app, names, handler),
+		onScoped: <E, R>(
+			names: OAuthEventNames,
+			handler: (event: OAuthEventWithClient<TOptions>) => Effect.Effect<unknown, E, R>,
+		): Effect.Effect<void, never, R | Scope.Scope> => subscribeOAuth(app, names, handler),
 		onRaw: app.on,
 		getWebFlowAuthorizationUrl: app.getWebFlowAuthorizationUrl,
 		getWebFlowAuthorizationUrlEffect: defer(app.getWebFlowAuthorizationUrl),
@@ -139,8 +174,11 @@ export const fromOAuthApp = <T extends OAuthLike>(app: T): OAuthFacade<T> => {
 		scopeToken: lift(app.scopeToken),
 		deleteToken: lift(app.deleteToken),
 		deleteAuthorization: lift(app.deleteAuthorization),
-	} as unknown as OAuthFacade<T>;
-};
+	};
+}
+
+type OAuthAppOptionsOf<T> = T extends OAuthLike<infer TOptions> ? TOptions : never;
+export type OAuthFacade<T extends object> = OAuthFacadeOf<OAuthAppOptionsOf<T>>;
 
 export { oauthAuthorizationUrl } from '@octokit/oauth-authorization-url';
 export { OAuthApp } from 'octokit';

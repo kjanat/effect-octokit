@@ -2,18 +2,17 @@ import type { Endpoints, RequestParameters } from '@octokit/types';
 import type { Effect } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.js';
 import type { Request } from '../client/index.js';
-import type { Rest } from '../rest/index.js';
 import { bindRestNamespace } from '../rest/index.js';
 import type { EnterpriseCatalog } from './enterprise-catalog.js';
 import { enterpriseProfiles } from './enterprise-catalog.js';
 import { fingerprint } from './fingerprint.js';
 
 /** Legacy REST namespaces share their identity with the corresponding `rest` namespace. */
-export function bindLegacy<R extends object>(client: { rest: R }, rest: Rest<R>): Partial<Rest<R>> {
-	const result: Partial<Rest<R>> = {};
-	for (const key of Reflect.ownKeys(client.rest)) {
+export function bindLegacy(client: object, rawRest: object, rest: object): object {
+	const result = {};
+	for (const key of Reflect.ownKeys(rawRest)) {
 		const alias = Object.getOwnPropertyDescriptor(client, key);
-		if (alias && 'value' in alias && alias.value === Reflect.get(client.rest, key)) {
+		if (alias && 'value' in alias && alias.value === Reflect.get(rawRest, key)) {
 			Reflect.set(result, key, Reflect.get(rest, key));
 		}
 	}

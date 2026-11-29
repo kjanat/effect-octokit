@@ -17,14 +17,18 @@ type Effectify<F> = F extends {
 			(...args: D): Effect.Effect<U, OctokitError>;
 		}
 	: never;
-const liftMethod = <F extends (...args: never[]) => PromiseLike<unknown>>(fn: F): Effectify<F> =>
-	((...args: Parameters<F>) => operation(() => fn(...args))) as Effectify<F>;
+function liftMethod<F extends (...args: never[]) => PromiseLike<unknown>>(fn: F): Effectify<F>;
+function liftMethod(fn: (...args: never[]) => PromiseLike<unknown>) {
+	return (...args: never[]) => operation(() => fn(...args));
+}
 
 type Deferred<F> = F extends { (...args: infer A): infer R; (...args: infer B): infer S }
 	? { (...args: A): Effect.Effect<R>; (...args: B): Effect.Effect<S> }
 	: never;
-const defer = <F extends (...args: never[]) => unknown>(fn: F): Deferred<F> =>
-	((...args: Parameters<F>) => Effect.sync(() => fn(...args))) as Deferred<F>;
+function defer<F extends (...args: never[]) => unknown>(fn: F): Deferred<F>;
+function defer(fn: (...args: never[]) => unknown) {
+	return (...args: never[]) => Effect.sync(() => fn(...args));
+}
 
 export const getWebFlowAuthorizationUrl = methods.getWebFlowAuthorizationUrl;
 export const oauthAuthorizationUrl = authorizationUrl;

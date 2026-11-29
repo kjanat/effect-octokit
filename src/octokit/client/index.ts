@@ -3,19 +3,23 @@ import type {
 	EndpointKeys,
 	Endpoints,
 	OctokitResponse,
+	RequestInterface,
 	RequestParameters,
 	Route,
 } from '@octokit/types';
 import type { Effect } from 'effect';
+import { Predicate } from 'effect';
 import type { Octokit } from 'octokit';
 import type { OctokitError } from '../../effect/errors/index.js';
 import { operation } from '../../effect/execution/index.js';
 
 export const rawRequest = Symbol('effect-octokit.rawRequest');
 
+type UrlRequirementOfDefaults<D extends object> = 'url' extends keyof D ? { url?: string } : { url: string };
+
 export interface Request<D extends object = object> {
 	<T = unknown, O extends RequestParameters = RequestParameters>(
-		options: O & { method?: string } & ('url' extends keyof D ? { url?: string } : { url: string }),
+		options: O & { method?: string } & UrlRequirementOfDefaults<D>,
 	): Effect.Effect<OctokitResponse<T>, OctokitError>;
 	<R extends Route>(
 		route: EndpointKeys | R,
@@ -26,10 +30,8 @@ export interface Request<D extends object = object> {
 	>;
 	defaults<O extends RequestParameters = RequestParameters>(defaults: O): Request<D & O>;
 	endpoint: EndpointInterface<D>;
-	readonly [rawRequest]: Octokit['request'];
+	readonly [rawRequest]: RequestInterface<D>;
 }
-
-type RawRequest = Octokit['request'];
 
 export function requestOptions(
 	options: RequestParameters | undefined,
@@ -60,26 +62,60 @@ export function requestSignal(
 	return signals.length > 1 ? AbortSignal.any(signals) : signals[0];
 }
 
-export function wrapRequest<D extends object = object>(raw: RawRequest): Request<D> {
-	const invoke = (route: string | RequestParameters, options?: RequestParameters) => {
-		const parameters = typeof route === 'string' ? options : route;
+export function isRequestInterface(value: unknown): value is RequestInterface {
+	return (
+		Predicate.isFunction(value) &&
+		Predicate.hasProperty(value, 'defaults') &&
+		Predicate.isFunction(value.defaults) &&
+		Predicate.hasProperty(value, 'endpoint') &&
+		Predicate.isFunction(value.endpoint) &&
+		Predicate.hasProperty(value.endpoint, 'DEFAULTS') &&
+		Predicate.isObject(value.endpoint.DEFAULTS)
+	);
+}
+
+export function requestUrlOf(
+	options: RequestParameters | undefined,
+	defaults: { readonly url?: string },
+): string {
+	const url = options?.url ?? defaults.url;
+	if (!Predicate.isString(url)) throw new TypeError('The request options and defaults have no url');
+	return url;
+}
+
+export function wrapRequest<D extends object = object>(raw: RequestInterface<D>): Request<D> {
+	function invokeRequest<T = unknown, O extends RequestParameters = RequestParameters>(
+		options: O & { method?: string } & UrlRequirementOfDefaults<D>,
+	): Effect.Effect<OctokitResponse<T>, OctokitError>;
+	function invokeRequest<R extends Route>(
+		route: EndpointKeys | R,
+		options?: R extends EndpointKeys ? Endpoints[R]['parameters'] & RequestParameters : RequestParameters,
+	): Effect.Effect<
+		R extends EndpointKeys ? Endpoints[R]['response'] : OctokitResponse<unknown>,
+		OctokitError
+	>;
+	function invokeRequest(
+		routeOrOptions: string | RequestParameters,
+		routeParameters?: RequestParameters,
+	): Effect.Effect<OctokitResponse<unknown>, OctokitError> {
+		const parameters = Predicate.isString(routeOrOptions) ? routeParameters : routeOrOptions;
 		return operation(
 			(signal) =>
-				typeof route === 'string'
-					? raw(route, requestOptions(parameters, signal, raw.endpoint.DEFAULTS))
-					: raw(
-							requestOptions(parameters, signal, raw.endpoint.DEFAULTS) as RequestParameters & {
-								url: string;
-							},
-						),
+				Predicate.isString(routeOrOptions)
+					? raw(routeOrOptions, requestOptions(parameters, signal, raw.endpoint.DEFAULTS))
+					: raw({
+							...requestOptions(parameters, signal, raw.endpoint.DEFAULTS),
+							url: requestUrlOf(parameters, raw.endpoint.DEFAULTS),
+						}),
 			requestSignal(parameters, raw.endpoint.DEFAULTS),
 		);
-	};
-	return Object.assign(invoke, {
+	}
+	return Object.assign(invokeRequest, {
 		[rawRequest]: raw,
 		endpoint: raw.endpoint,
-		defaults: (defaults: RequestParameters) => wrapRequest(raw.defaults(defaults)),
-	}) as Request<D>;
+		defaults: <O extends RequestParameters = RequestParameters>(defaults: O) =>
+			wrapRequest(raw.defaults(defaults)),
+	});
 }
 
 export function bindRequest(client: Pick<Octokit, 'request'>): Request {

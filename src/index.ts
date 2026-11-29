@@ -1,4 +1,4 @@
-import { Config, Context, Effect, Layer, Redacted } from 'effect';
+import { Config, Context, Effect, Layer, Predicate, Redacted } from 'effect';
 import { Octokit } from 'octokit';
 import type { Secret } from './effect/credentials.ts';
 import { secretValue } from './effect/credentials.ts';
@@ -7,7 +7,7 @@ import { classifyError } from './effect/errors/index.ts';
 import { operation } from './effect/execution/index.ts';
 import { bindAuth } from './octokit/auth/index.ts';
 import type { Request } from './octokit/client/index.ts';
-import { bindRequest } from './octokit/client/index.ts';
+import { bindRequest, isRequestInterface } from './octokit/client/index.ts';
 import type { Graphql } from './octokit/graphql/index.ts';
 import { bindGraphql } from './octokit/graphql/index.ts';
 import { bindHook } from './octokit/hooks.ts';
@@ -63,26 +63,67 @@ export type GitHubClient<C extends object> = {
 	(C extends Pick<Octokit, 'hook'> ? { hook: ReturnType<typeof bindHook> } : object) &
 	Pick<C, Extract<'log' | 'retry', keyof C>>;
 
-export function fromOctokit<C extends object>(client: C): GitHubClient<C> {
-	const raw = client as Partial<Octokit>;
-	const facade = {
-		use: <A>(callback: (client: C, signal: AbortSignal) => A | PromiseLike<A>) =>
+function isFunction(value: unknown): value is (...args: never[]) => unknown {
+	return Predicate.isFunction(value);
+}
+
+function isHookCollection(value: unknown): value is Octokit['hook'] {
+	return (
+		Predicate.isFunction(value) &&
+		Predicate.hasProperty(value, 'before') &&
+		Predicate.isFunction(value.before) &&
+		Predicate.hasProperty(value, 'after') &&
+		Predicate.isFunction(value.after) &&
+		Predicate.hasProperty(value, 'error') &&
+		Predicate.isFunction(value.error) &&
+		Predicate.hasProperty(value, 'wrap') &&
+		Predicate.isFunction(value.wrap) &&
+		Predicate.hasProperty(value, 'remove') &&
+		Predicate.isFunction(value.remove)
+	);
+}
+
+function isGraphqlClient(value: unknown): value is Octokit['graphql'] {
+	return isRequestInterface(value);
+}
+
+function isRestPaginator(value: unknown): value is Octokit['paginate'] {
+	return (
+		Predicate.isFunction(value) &&
+		Predicate.hasProperty(value, 'iterator') &&
+		Predicate.isFunction(value.iterator)
+	);
+}
+
+function bindRestAndLegacyAliases(client: object, rawRest: object) {
+	const rest = bindRest({ rest: rawRest });
+	return { ...bindLegacy(client, rawRest, rest), rest };
+}
+
+export function fromOctokit<C extends object>(client: C): GitHubClient<C>;
+export function fromOctokit(client: object): object {
+	const request: unknown = Reflect.get(client, 'request');
+	const auth: unknown = Reflect.get(client, 'auth');
+	const rest: unknown = Reflect.get(client, 'rest');
+	const hook: unknown = Reflect.get(client, 'hook');
+	const graphql: unknown = Reflect.get(client, 'graphql');
+	const paginate: unknown = Reflect.get(client, 'paginate');
+	const log: unknown = Reflect.get(client, 'log');
+	const retry: unknown = Reflect.get(client, 'retry');
+	return {
+		use: <A>(callback: (client: object, signal: AbortSignal) => A | PromiseLike<A>) =>
 			operation(async (signal) => callback(client, signal)),
+		...(isRequestInterface(request) ? { request: bindRequest({ request }) } : {}),
+		...(isFunction(auth) ? { auth: bindAuth({ auth }) } : {}),
+		...(Predicate.isObjectOrArray(rest) ? bindRestAndLegacyAliases(client, rest) : {}),
+		...(isHookCollection(hook) ? { hook: bindHook({ hook }) } : {}),
+		...(isGraphqlClient(graphql) ? { graphql: bindGraphql({ graphql }) } : {}),
+		...(isRequestInterface(request) && isRestPaginator(paginate)
+			? bindPagination({ request, paginate })
+			: {}),
+		...(log ? { log } : {}),
+		...(retry ? { retry } : {}),
 	};
-	if (raw.request) Object.assign(facade, { request: bindRequest({ request: raw.request }) });
-	if (raw.auth) Object.assign(facade, { auth: bindAuth(raw as Pick<Octokit, 'auth'>) });
-	if (raw.rest) {
-		const rest = bindRest({ rest: raw.rest });
-		Object.assign(facade, bindLegacy(raw as Pick<Octokit, 'rest'>, rest), { rest });
-	}
-	if (raw.hook) Object.assign(facade, { hook: bindHook(raw as Pick<Octokit, 'hook'>) });
-	if (raw.graphql) Object.assign(facade, { graphql: bindGraphql({ graphql: raw.graphql }) });
-	if (raw.request && raw.paginate) {
-		Object.assign(facade, bindPagination(raw as Pick<Octokit, 'request' | 'paginate'>));
-	}
-	if (raw.log) Object.assign(facade, { log: raw.log });
-	if (raw.retry) Object.assign(facade, { retry: raw.retry });
-	return facade as GitHubClient<C>;
 }
 
 const serviceId = '@kjanat/effect-octokit/GitHub' as const;

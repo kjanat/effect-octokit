@@ -50,8 +50,9 @@ export type BoundAppStrategy = (<T>(
 ) => Effect.Effect<Awaited<T>, OctokitError>) &
 	BoundStrategy<AppAuth>;
 
-export function bindAppStrategy(auth: AppAuth): BoundAppStrategy {
-	return bindStrategy(auth) as BoundAppStrategy;
+export function bindAppStrategy(auth: AppAuth): BoundAppStrategy;
+export function bindAppStrategy(auth: AppAuth) {
+	return bindStrategy(auth);
 }
 
 export type BoundOAuthAppStrategy<F extends OAuthAppAuthInterface | GitHubAuthInterface> = (<T>(
@@ -61,27 +62,27 @@ export type BoundOAuthAppStrategy<F extends OAuthAppAuthInterface | GitHubAuthIn
 
 export function bindOAuthAppStrategy<F extends OAuthAppAuthInterface | GitHubAuthInterface>(
 	auth: F,
-): BoundOAuthAppStrategy<F> {
-	return bindStrategy(auth) as BoundOAuthAppStrategy<F>;
+): BoundOAuthAppStrategy<F>;
+export function bindOAuthAppStrategy<F extends OAuthAppAuthInterface | GitHubAuthInterface>(auth: F) {
+	return bindStrategy(auth);
 }
 
+type StrategyAuthenticator = ((...args: never[]) => PromiseLike<unknown>) & {
+	hook: (...args: never[]) => PromiseLike<unknown>;
+};
+
 /** Bind an existing authenticator without replacing its state or request hook. */
-export function bindStrategy<
-	F extends ((...args: never[]) => PromiseLike<unknown>) & {
-		hook: (...args: never[]) => PromiseLike<unknown>;
-	},
->(auth: F): BoundStrategy<F> {
-	const bound = (...args: Parameters<F>) => operation(() => auth(...args));
-	bound.hook = (...args: Parameters<F['hook']>) => operation(() => auth.hook(...args));
-	return bound as BoundStrategy<F>;
+export function bindStrategy<F extends StrategyAuthenticator>(auth: F): BoundStrategy<F>;
+export function bindStrategy(auth: StrategyAuthenticator) {
+	return Object.assign((...args: never[]) => operation(() => auth(...args)), {
+		hook: (...args: never[]) => operation(() => auth.hook(...args)),
+	});
 }
 
 /** Acquire a strategy lazily, including any environment reads performed by its factory. */
-export function createStrategy<
-	A extends unknown[],
-	F extends ((...args: never[]) => PromiseLike<unknown>) & {
-		hook: (...args: never[]) => PromiseLike<unknown>;
-	},
->(factory: (...args: A) => F, ...args: A): Effect.Effect<BoundStrategy<F>, OctokitError> {
+export function createStrategy<A extends unknown[], F extends StrategyAuthenticator>(
+	factory: (...args: A) => F,
+	...args: A
+): Effect.Effect<BoundStrategy<F>, OctokitError> {
 	return operation(async () => bindStrategy(factory(...args)));
 }
