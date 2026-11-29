@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
+import assert from 'node:assert/strict';
 import { Context, Effect } from 'effect';
 import { Octokit } from 'octokit';
 import type { GitHubClient } from '../../src/index.ts';
 import { fromOctokit, GitHub, layerFor, layerFromConstructor, layerFromOctokit } from '../../src/index.ts';
+import { requestUrl } from '../../tools/fixtures/request.ts';
 
 const response = () =>
 	new Response(JSON.stringify({ number: 42 }), {
@@ -15,7 +17,7 @@ test('requests are cold, repeatable, and preserve the upstream response', async 
 	const raw = new Octokit({
 		request: {
 			fetch: async (input: RequestInfo | URL) => {
-				calls.push(String(input));
+				calls.push(requestUrl(input).href);
 				return response();
 			},
 		},
@@ -49,10 +51,7 @@ test('the layer supplies the borrowed client and use receives its identity', asy
 test('interrupting one concurrent request aborts only its transport', async () => {
 	const signals: AbortSignal[] = [];
 	const releases: Array<() => void> = [];
-	let entered!: () => void;
-	const bothEntered = new Promise<void>((resolve) => {
-		entered = resolve;
-	});
+	const { promise: bothEntered, resolve: entered } = Promise.withResolvers<void>();
 	const raw = new Octokit({
 		request: {
 			fetch: (_input: RequestInfo | URL, init?: RequestInit) =>
@@ -74,7 +73,7 @@ test('interrupting one concurrent request aborts only its transport', async () =
 	const second = Effect.runPromise(effect);
 	await bothEntered;
 	controller.abort();
-	await expect(first).rejects.toBeDefined();
+	await assert.rejects(first);
 	expect(signals[0]?.aborted).toBe(true);
 	expect(signals[1]?.aborted).toBe(false);
 	releases[1]?.();
@@ -98,7 +97,7 @@ test('an already aborted caller signal does not start a request', async () => {
 		repo: 'project',
 		request: { signal: controller.signal },
 	});
-	await expect(Effect.runPromise(effect)).rejects.toBeDefined();
+	await assert.rejects(Effect.runPromise(effect));
 	expect(calls).toBe(0);
 });
 
@@ -108,7 +107,7 @@ test('raw request options match a separately configured Octokit', async () => {
 		new Octokit({
 			request: {
 				fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
-					requests.push({ url: String(input), method: init?.method, body: init?.body });
+					requests.push({ url: requestUrl(input).href, method: init?.method, body: init?.body });
 					return response();
 				},
 			},

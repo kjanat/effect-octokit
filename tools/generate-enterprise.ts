@@ -3,14 +3,27 @@ import { fileURLToPath } from 'node:url';
 import { Octokit } from '@octokit/core';
 import { enterpriseCloud } from '@octokit/plugin-enterprise-cloud';
 import * as server from '@octokit/plugin-enterprise-server';
-import { Effect, Stream } from 'effect';
+import { Effect, Predicate, Stream } from 'effect';
 import { fingerprint } from '../src/octokit/plugins/fingerprint.ts';
-import { runCommand, runMain } from './runtime.ts';
+import { runCommand, runMain, ToolValidationError } from './runtime.ts';
 
 const profiles = { enterpriseCloud, ...server };
 const output = new URL('../src/octokit/plugins/enterprise-catalog.ts', import.meta.url);
 const compare = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]) =>
 	a < b ? -1 : a > b ? 1 : 0;
+function routeOfEndpointMethod(method: unknown): string {
+	if (
+		Predicate.hasProperty(method, 'endpoint') &&
+		Predicate.hasProperty(method.endpoint, 'DEFAULTS') &&
+		Predicate.hasProperty(method.endpoint.DEFAULTS, 'method') &&
+		Predicate.isString(method.endpoint.DEFAULTS.method) &&
+		Predicate.hasProperty(method.endpoint.DEFAULTS, 'url') &&
+		Predicate.isString(method.endpoint.DEFAULTS.url)
+	) {
+		return `${method.endpoint.DEFAULTS.method} ${method.endpoint.DEFAULTS.url}`;
+	}
+	throw new TypeError('An Enterprise plugin method has no endpoint route');
+}
 const catalogue: Record<string, Record<string, Record<string, string>>> = {};
 for (const [name, plugin] of Object.entries(profiles).sort(compare)) {
 	const namespaces: Record<string, Record<string, string>> = {};
@@ -19,9 +32,7 @@ for (const [name, plugin] of Object.entries(profiles).sort(compare)) {
 		const routes: Record<string, string> = {};
 		namespaces[namespace] = routes;
 		for (const [methodName, method] of Object.entries(methods).sort(compare)) {
-			const defaults = (method as unknown as { endpoint: { DEFAULTS: { method: string; url: string } } })
-				.endpoint.DEFAULTS;
-			routes[methodName] = `${defaults.method} ${defaults.url}`;
+			routes[methodName] = routeOfEndpointMethod(method);
 		}
 	}
 }
@@ -62,7 +73,8 @@ runMain(
 		);
 		if (process.argv.includes('--check')) {
 			const existing = yield* Effect.tryPromise(() => readFile(output, 'utf8'));
-			if (existing !== generated) return yield* Effect.fail(new Error('Enterprise catalogue is out of date'));
+			if (existing !== generated)
+				return yield* new ToolValidationError({ message: 'Enterprise catalogue is out of date' });
 		} else {
 			yield* Effect.tryPromise(() => writeFile(output, generated));
 		}

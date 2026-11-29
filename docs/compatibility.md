@@ -2,16 +2,16 @@
 
 The checks below use the versions in [bun.lock](../bun.lock). The [upstream profile inventory](upstream/profiles.md) lists the independently versioned SDK packages.
 
-| Dependency | Declared peer range | Locked version |
-| ---------- | ------------------- | -------------- |
-| Effect     | `^4.1.5`            | `4.1.6`        |
-| octokit    | `^5.0.5`            | `5.0.5`        |
+| Dependency | Declared range | Locked version |
+| ---------- | -------------- | -------------- |
+| Effect     | `^4.1.5`       | `4.1.6`        |
+| octokit    | `^5.0.5`       | `5.0.5`        |
 
 The research workspace also locks Core `7.0.8`, REST `22.0.1`, Actions `8.0.4`, Enterprise Cloud `15.2.1`, and Enterprise Server `20.0.0`. The umbrella resolves REST methods `17.0.0` and REST pagination `14.0.0`; the standalone research plugins resolve methods `18.0.0` and pagination `16.0.0`. These are distinct profiles, not interchangeable endpoint catalogues.
 
 The Bun `1.4.5` runtime fixtures use synthetic responses. The [profile tests](../test/profiles/plugins.test.ts) exercise custom extensions, the text-file plugin, Enterprise plugin presence and a GHES 3.16 endpoint, legacy REST and Actions clients, and the umbrella retry helper. The [transport probes](upstream/observations.md) cover specific upstream iterator and cancellation behavior.
 
-The [packed consumer check](../tools/check-package.ts) loads the JavaScript entry points and the package manifest under Node 26.13.1. TypeScript 7.0.2 checks their declarations with NodeNext resolution, `skipLibCheck: false` and `@types/node` selected. The consumer also runs a REST request with a recording fetch.
+The [packed consumer check](../tools/check-package.ts) loads the JavaScript entry points and the package manifest under Node 26.13.1. TypeScript 7.0.2 checks their declarations with NodeNext resolution, `skipLibCheck: false` and `@types/node` selected. The consumer declares only Effect and the adapter. It exercises PR checks, token auth, GitHub App and OAuth clients, webhooks, device flow and an Enterprise profile. Octokit is an adapter dependency.
 
 CI runs the built browser bundle in a Chromium page and a dedicated Worker, then in Deno and a Deno Worker, using synthetic REST and OAuth responses. The Lambda tests cover API Gateway v2 request bodies and cookies. The [live smoke runner](../test/host/README.md) can check a deployed OAuth login route and an authenticated GHES request when the owner supplies endpoints. Actual AWS Lambda and GitHub Enterprise deployments remain unverified.
 

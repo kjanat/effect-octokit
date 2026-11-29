@@ -1,4 +1,6 @@
 import { createAWSLambdaAPIGatewayV2Handler } from '@octokit/oauth-app';
+import type { HostFactory } from './invoke.ts';
+import { bindHost } from './invoke.ts';
 import { normalizeEvent } from './lambda-event.ts';
 
 export { invoke } from './invoke.ts';
@@ -11,3 +13,7 @@ export function createOAuthAWSLambdaAPIGatewayV2Handler(
 	const handler = createAWSLambdaAPIGatewayV2Handler(...args);
 	return (event) => handler(normalizeEvent(event));
 }
+
+export const makeOAuthLambdaHandler: HostFactory<typeof createOAuthAWSLambdaAPIGatewayV2Handler> = bindHost(
+	createOAuthAWSLambdaAPIGatewayV2Handler,
+);

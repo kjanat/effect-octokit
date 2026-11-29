@@ -1,26 +1,25 @@
 # Make a GitHub request
 
-The adapter wraps an Octokit client and returns lazy Effects. It uses Octokit and Effect as peers. Once the [first version is published](releasing.md), install the package from npm:
+The adapter creates the GitHub client and returns lazy Effects. Effect is its only peer dependency. Once the [first version is published](releasing.md), install the package from npm:
 
 ```sh
-npm install @kjanat/effect-octokit effect octokit
+npm install @kjanat/effect-octokit effect
 ```
 
 Save this as `request.ts` and run `bun request.ts`. It reads a public repository and prints `octokit/octokit.js`. A token is optional for this request.
 
 ```ts
-import { fromOctokit } from '@kjanat/effect-octokit';
+import { GitHub } from '@kjanat/effect-octokit';
 import { Effect } from 'effect';
-import { Octokit } from 'octokit';
 
-const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
-const github = fromOctokit(octokit);
-const repository = github.rest.repos.get({
-	owner: 'octokit',
-	repo: 'octokit.js',
+const repository = Effect.gen(function* () {
+	const github = yield* GitHub;
+	return yield* github.rest.repos.get({
+		owner: 'octokit',
+		repo: 'octokit.js',
+	});
 });
-
-const { data } = await Effect.runPromise(repository);
+const { data } = await Effect.runPromise(repository.pipe(Effect.provide(GitHub.layer())));
 console.log(data.full_name);
 ```
 

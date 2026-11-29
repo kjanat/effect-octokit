@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'bun:test';
-import { Context, Effect, Exit, Scope } from 'effect';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { Context, Data, Effect, Exit, Scope } from 'effect';
+import type { EmitterWebhookEvent } from '../../src/octokit/webhooks/index.ts';
 import {
 	createEventHandler,
 	fromEventHandler,
@@ -7,6 +8,8 @@ import {
 	verifyWithFallback,
 	Webhooks,
 } from '../../src/octokit/webhooks/index.ts';
+
+class HandlerFailure extends Data.TaggedError('HandlerFailure')<{ message: string }> {}
 
 class Value extends Context.Service<Value, string>()('test/Value') {}
 
@@ -85,7 +88,7 @@ test('standalone dispatcher passes transformed events and removes its listener',
 			)
 			.pipe(Scope.provide(scope)),
 	);
-	const event = { id: '1', name: 'ping', payload: {} } as Parameters<typeof hooks.receive>[0];
+	const event: EmitterWebhookEvent<'ping'> = { id: '1', name: 'ping', payload: {} };
 	await Effect.runPromise(hooks.receive(event));
 	await Effect.runPromise(Scope.close(scope, Exit.void));
 	await Effect.runPromise(hooks.receive(event));
@@ -96,8 +99,12 @@ test('dispatch retains multiple handler failures and removes error listeners', a
 	const hooks = fromWebhooks(new Webhooks({ secret: 'secret' }));
 	const errors: unknown[] = [];
 	const scope = await Effect.runPromise(Scope.make());
-	await Effect.runPromise(hooks.on('ping', () => Effect.fail(new Error('first'))).pipe(Scope.provide(scope)));
-	await Effect.runPromise(hooks.onAny(() => Effect.fail(new Error('second'))).pipe(Scope.provide(scope)));
+	await Effect.runPromise(
+		hooks.on('ping', () => new HandlerFailure({ message: 'first' })).pipe(Scope.provide(scope)),
+	);
+	await Effect.runPromise(
+		hooks.onAny(() => new HandlerFailure({ message: 'second' })).pipe(Scope.provide(scope)),
+	);
 	await Effect.runPromise(
 		hooks
 			.onError((error) =>
@@ -117,7 +124,9 @@ test('dispatch retains multiple handler failures and removes error listeners', a
 	expect(failure.children).toHaveLength(2);
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(errors).toHaveLength(1);
-	expect((errors[0] as AggregateError).errors).toHaveLength(2);
+	const [firstError] = errors;
+	if (!(firstError instanceof AggregateError)) throw new Error('Expected an aggregate webhook error');
+	expect(firstError.errors).toHaveLength(2);
 	await Effect.runPromise(Scope.close(scope, Exit.void));
 	await Effect.runPromise(hooks.verifyAndReceive(event));
 	expect(errors).toHaveLength(1);
@@ -126,10 +135,7 @@ test('dispatch retains multiple handler failures and removes error listeners', a
 test('closing a scope interrupts an active handler and settles delivery', async () => {
 	const hooks = fromWebhooks(new Webhooks({ secret: 'secret' }));
 	const scope = await Effect.runPromise(Scope.make());
-	let started!: () => void;
-	const entered = new Promise<void>((resolve) => {
-		started = resolve;
-	});
+	const { promise: entered, resolve: started } = Promise.withResolvers<void>();
 	await Effect.runPromise(
 		hooks
 			.on('ping', () => Effect.sync(started).pipe(Effect.andThen(Effect.never)))
@@ -143,4 +149,84 @@ test('closing a scope interrupts an active handler and settles delivery', async 
 	await entered;
 	await Effect.runPromise(Scope.close(scope, Exit.void));
 	expect((await delivery)._tag).toBe('Failure');
+});
+
+test('onAny receives an action event once and stops after its scope closes', async () => {
+	const hooks = fromWebhooks(new Webhooks({ secret: 'secret' }));
+	const received: string[] = [];
+	const scope = await Effect.runPromise(Scope.make());
+	await Effect.runPromise(
+		hooks
+			.onAny((event) =>
+				Effect.sync(() => {
+					received.push(event.name);
+				}),
+			)
+			.pipe(Scope.provide(scope)),
+	);
+	const payload = '{"action":"opened"}';
+	const signature = await Effect.runPromise(hooks.sign(payload));
+	const delivery = { id: 'issue', name: 'issues', payload, signature };
+	await Effect.runPromise(hooks.verifyAndReceive(delivery));
+	expect(received).toEqual(['issues']);
+	await Effect.runPromise(Scope.close(scope, Exit.void));
+	await Effect.runPromise(hooks.verifyAndReceive(delivery));
+	expect(received).toEqual(['issues']);
+});
+
+test('error listeners share one upstream handler that aggregates their failures', async () => {
+	const hooks = fromWebhooks(new Webhooks({ secret: 'secret' }));
+	const fatalLogs: unknown[][] = [];
+	const consoleLog = spyOn(console, 'log').mockImplementation((...values: unknown[]) => {
+		fatalLogs.push(values);
+	});
+	try {
+		const first = await Effect.runPromise(Scope.make());
+		const second = await Effect.runPromise(Scope.make());
+		const seen: string[] = [];
+		await Effect.runPromise(
+			hooks.on('ping', () => new HandlerFailure({ message: 'handler' })).pipe(Scope.provide(first)),
+		);
+		await Effect.runPromise(
+			hooks
+				.onError(() =>
+					Effect.sync(() => seen.push('first')).pipe(
+						Effect.andThen(new HandlerFailure({ message: 'first listener' })),
+					),
+				)
+				.pipe(Scope.provide(first)),
+		);
+		await Effect.runPromise(
+			hooks
+				.onError(() =>
+					Effect.sync(() => seen.push('second')).pipe(
+						Effect.andThen(new HandlerFailure({ message: 'second listener' })),
+					),
+				)
+				.pipe(Scope.provide(second)),
+		);
+		const payload = '{}';
+		const signature = await Effect.runPromise(hooks.sign(payload));
+		const delivery = { id: 'ping', name: 'ping', payload, signature };
+		await Effect.runPromise(Effect.flip(hooks.verifyAndReceive(delivery)));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(seen.sort()).toEqual(['first', 'second']);
+		const aggregated = fatalLogs.flat().find((value) => value instanceof AggregateError);
+		if (!(aggregated instanceof AggregateError)) throw new Error('Expected aggregated listener failures');
+		expect(aggregated.errors).toHaveLength(2);
+		await Effect.runPromise(Scope.close(first, Exit.void));
+		await Effect.runPromise(
+			hooks.on('ping', () => new HandlerFailure({ message: 'handler' })).pipe(Scope.provide(second)),
+		);
+		seen.length = 0;
+		fatalLogs.length = 0;
+		await Effect.runPromise(Effect.flip(hooks.verifyAndReceive(delivery)));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(seen).toEqual(['second']);
+		expect(fatalLogs.flat().some((value) => value instanceof AggregateError)).toBe(false);
+		expect(fatalLogs.flat().some((value) => value instanceof Error)).toBe(true);
+		await Effect.runPromise(Scope.close(second, Exit.void));
+	} finally {
+		consoleLog.mockRestore();
+	}
 });

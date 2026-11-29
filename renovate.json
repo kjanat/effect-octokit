@@ -4,6 +4,10 @@
 	"gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
 	"packageRules": [
 		{
+			"matchPackageNames": ["@effect/tsgo", "oxlint", "tsrs"],
+			"groupName": "Effect and Oxc toolchain"
+		},
+		{
 			"matchPackageNames": ["effect", "@effect/platform-bun"],
 			"groupName": "Effect runtime and Bun platform"
 		}

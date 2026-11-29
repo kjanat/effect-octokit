@@ -1,13 +1,14 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Option, Schema } from 'effect';
 
 const dir = await mkdtemp(join(tmpdir(), 'effect-octokit-host-'));
-let browser;
-let server;
+let browser: Bun.Subprocess | undefined;
+let server: Bun.Server<undefined> | undefined;
 try {
 	const build = await Bun.build({
-		entrypoints: ['./test/host/smoke.mjs'],
+		entrypoints: ['./test/host/smoke.ts'],
 		target: 'browser',
 		outdir: dir,
 		naming: 'bundle.mjs',
@@ -17,17 +18,21 @@ try {
 		join(dir, 'index.html'),
 		'<!doctype html><script type="module" src="/bundle.mjs"></script>',
 	);
-	let settle;
-	const result = new Promise((resolve) => {
-		settle = resolve;
-	});
+	const OutcomeSchema = Schema.Union([
+		Schema.Struct({ ok: Schema.Literal(true), main: Schema.String, worker: Schema.String }),
+		Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
+	]);
+	type Outcome = typeof OutcomeSchema.Type;
+	const decodeOutcome = Schema.decodeUnknownOption(OutcomeSchema);
+	const malformedOutcome: Outcome = { ok: false, message: 'The browser reported a malformed outcome' };
+	const { promise: result, resolve: settle } = Promise.withResolvers<Outcome>();
 	server = Bun.serve({
 		hostname: '127.0.0.1',
 		port: 0,
 		async fetch(request) {
 			const path = new URL(request.url).pathname;
 			if (path === '/result' && request.method === 'POST') {
-				settle(await request.json());
+				settle(Option.getOrElse(decodeOutcome(await request.json()), () => malformedOutcome));
 				return new Response('ok');
 			}
 			if (path === '/') {
@@ -62,7 +67,7 @@ try {
 	const timeout = AbortSignal.timeout(30_000);
 	const outcome = await Promise.race([
 		result,
-		new Promise((_, reject) =>
+		new Promise<never>((_, reject) =>
 			timeout.addEventListener('abort', () => reject(new Error('browser smoke timed out')), { once: true }),
 		),
 		browser.exited.then((code) => {
@@ -79,6 +84,6 @@ try {
 } finally {
 	browser?.kill();
 	if (browser) await browser.exited;
-	server?.stop(true);
+	await server?.stop(true);
 	await rm(dir, { recursive: true, force: true });
 }

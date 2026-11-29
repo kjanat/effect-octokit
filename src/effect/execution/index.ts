@@ -1,4 +1,5 @@
-import { Effect } from 'effect';
+import type { Cause } from 'effect';
+import { Effect, Exit } from 'effect';
 import type { OctokitError } from '../errors/index.ts';
 import { cancelled, classifyError } from '../errors/index.ts';
 
@@ -53,4 +54,27 @@ export const operation = <A>(
 				resume(Effect.fail(classifyError(cause)));
 			}
 		}
+	});
+
+export const withCallback = <A, E, R>(
+	run: (
+		signal: AbortSignal,
+		invoke: <Value>(callback: () => Effect.Effect<Value, E, R>) => Promise<Value>,
+	) => PromiseLike<A>,
+): Effect.Effect<A, OctokitError | E, R> =>
+	Effect.gen(function* () {
+		const context = yield* Effect.context<R>();
+		let failure: Cause.Cause<E> | undefined;
+		return yield* operation((signal) =>
+			run(signal, async (callback) => {
+				const exit = await Effect.runPromiseExitWith(context)(Effect.suspend(callback), { signal });
+				if (Exit.isSuccess(exit)) return exit.value;
+				failure = exit.cause;
+				throw new Error('Effect callback failed');
+			}),
+		).pipe(
+			Effect.catch((error): Effect.Effect<never, E | OctokitError> =>
+				failure ? Effect.failCause(failure) : Effect.fail(error),
+			),
+		);
 	});

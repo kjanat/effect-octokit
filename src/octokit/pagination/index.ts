@@ -13,58 +13,78 @@ import type { OctokitError } from '../../effect/errors/index.ts';
 import { paginationFailure } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 import { fromIterator } from '../../effect/streams/index.ts';
-import { rawRequest, requestOptions } from '../client/index.ts';
+import { rawRequest, requestOptions, requestUrlOf } from '../client/index.ts';
 
 export type Client = Pick<Octokit, 'request' | 'paginate'>;
-export type Options = Record<string, unknown> & {
-	request?: Record<string, unknown> & { signal?: AbortSignal };
-};
-type Method = {
-	(...args: never[]): Promise<unknown>;
-	endpoint: { (route?: unknown, parameters?: Options): Options; DEFAULTS?: Options };
-	defaults: (options: Options) => Method;
-};
-export type Route = string | Options | Method | { [rawRequest]: Method };
-export type Page = { data: unknown[]; [key: string]: unknown };
+export type Options = RequestParameters;
+export type Route = string | Options | RequestInterface | { readonly [rawRequest]: RequestInterface };
+export type Page = OctokitResponse<unknown[]>;
 export type Mapper = (page: Page, done: () => void) => unknown[];
+
+export type PreparedPaginationRequest = RequestInterface &
+	((parameters: RequestParameters) => Promise<OctokitResponse<unknown[]>>);
+
+export interface PaginationTransport {
+	readonly request: RequestInterface;
+	readonly iterate: (
+		request: PreparedPaginationRequest,
+		parameters: RequestParameters,
+	) => AsyncIterable<Page>;
+	readonly collect: (
+		request: PreparedPaginationRequest,
+		parameters: RequestParameters,
+		mapper: Mapper | undefined,
+	) => Promise<unknown[]>;
+}
 
 function signals(...values: Array<AbortSignal | undefined>): AbortSignal | undefined {
 	const present = values.filter((value): value is AbortSignal => value !== undefined);
 	return present.length > 1 ? AbortSignal.any(present) : present[0];
 }
 
-function restSignal(client: Client, route: Route, parameters?: Options): AbortSignal | undefined {
-	const method =
-		typeof route === 'function' && rawRequest in route
-			? (route as unknown as { [rawRequest]: Method })[rawRequest]
-			: typeof route === 'function'
-				? route
-				: (client.request as unknown as Method);
-	const defaults = method.endpoint.DEFAULTS;
+function requestMethodOfRoute(transport: PaginationTransport, route: Route): RequestInterface {
+	if (Predicate.isString(route)) return transport.request;
+	if (rawRequest in route) return route[rawRequest];
+	return typeof route === 'function' ? route : transport.request;
+}
+
+function isEndpointOptionsRoute(route: Route): route is Options {
+	return !Predicate.isString(route) && !(rawRequest in route) && typeof route !== 'function';
+}
+
+function restSignal(
+	transport: PaginationTransport,
+	route: Route,
+	parameters?: Options,
+): AbortSignal | undefined {
 	return signals(
-		defaults?.request?.signal,
+		requestMethodOfRoute(transport, route).endpoint.DEFAULTS.request?.signal,
 		parameters?.request?.signal,
-		typeof route === 'object' && 'request' in route ? route.request?.signal : undefined,
+		isEndpointOptionsRoute(route) ? route.request?.signal : undefined,
 	);
 }
 
 function prepare(
-	client: Client,
+	transport: PaginationTransport,
 	route: Route,
 	parameters: Options | undefined,
 	signal: AbortSignal,
-): [Method, Options] {
-	if (typeof route === 'function' && rawRequest in route) {
-		route = (route as unknown as { [rawRequest]: Method })[rawRequest];
-	}
-	const method = typeof route === 'function' ? route : (client.request as unknown as Method);
-	const options = (
-		typeof route === 'function' ? method.endpoint(parameters) : method.endpoint(route, parameters)
-	) as Options;
+): [PreparedPaginationRequest, RequestParameters] {
+	const method = requestMethodOfRoute(transport, route);
+	const options = Predicate.isString(route)
+		? method.endpoint(route, parameters)
+		: isEndpointOptionsRoute(route)
+			? method.endpoint({ ...route, url: requestUrlOf(route, method.endpoint.DEFAULTS) })
+			: method.endpoint({ ...parameters, url: requestUrlOf(parameters, method.endpoint.DEFAULTS) });
 	const originalSignal = options.request?.signal;
 	const combined = originalSignal ? AbortSignal.any([signal, originalSignal]) : signal;
-	const guarded = requestOptions(options as RequestParameters, combined);
-	return [method.defaults({ request: guarded.request }), { ...options, request: guarded.request }];
+	const guarded = requestOptions({ ...options }, combined);
+	const prepared: PreparedPaginationRequest = method.defaults({
+		method: options.method,
+		url: options.url,
+		request: guarded.request,
+	});
+	return [prepared, { ...options, request: guarded.request }];
 }
 
 type Data<T> = T extends { data: infer D } ? D : never;
@@ -80,119 +100,149 @@ type Normalized<T> = T extends { data: infer D }
 		}
 	: never;
 type Raw<M> = M extends { readonly [rawRequest]: infer R } ? R : M;
-type MethodResponse<M> =
-	Raw<M> extends RequestInterface ? Normalized<GetResponseTypeFromEndpointMethod<Raw<M>>> : never;
-type MethodParams<M> = Raw<M> extends (...args: infer P) => unknown ? P[0] : never;
+type MethodResponse<M> = 0 extends 1 & M
+	? Page
+	: Raw<M> extends RequestInterface
+		? Normalized<GetResponseTypeFromEndpointMethod<Raw<M>>>
+		: never;
+type MethodParams<M> =
+	Raw<M> extends (...args: infer P) => unknown ? Extract<P[0], Options | undefined> : never;
 export type MethodInput = RequestInterface | { readonly [rawRequest]: RequestInterface };
 type MapperOf<P, M extends unknown[]> = (page: P, done: () => void) => M;
 type Item<D> = D extends readonly (infer I)[] ? I : never;
+type RouteParameters<R extends OctokitRoute> = R extends keyof PaginatingEndpoints
+	? PaginatingEndpoints[R]['parameters']
+	: RequestParameters;
 
 export type { Data, MapperOf, MethodParams, MethodResponse };
-export interface PageStreams {
-	<R extends keyof PaginatingEndpoints>(
+
+export function pageStream(transport: PaginationTransport, route: Route, parameters?: Options) {
+	return fromIterator<Page>(
+		(signal) => {
+			const [request, options] = prepare(transport, route, parameters, signal);
+			return transport.iterate(request, options);
+		},
+		restSignal(transport, route, parameters),
+	);
+}
+
+export function itemStream(transport: PaginationTransport, route: Route, parameters?: Options) {
+	return pageStream(transport, route, parameters).pipe(
+		Stream.flatMap((page) => Stream.fromIterable(page.data)),
+	);
+}
+
+export function collectPages(
+	transport: PaginationTransport,
+	route: Route,
+	parametersOrMapper?: Options | Mapper,
+	mapper?: Mapper,
+) {
+	const parameters = Predicate.isFunction(parametersOrMapper) ? undefined : parametersOrMapper;
+	const map = Predicate.isFunction(parametersOrMapper) ? parametersOrMapper : mapper;
+	return operation(
+		(signal) => {
+			const [request, options] = prepare(transport, route, parameters, signal);
+			return transport.collect(request, options, map);
+		},
+		restSignal(transport, route, parameters),
+	);
+}
+
+export function paginationTransportOfClient(client: Client): PaginationTransport {
+	return {
+		request: client.request,
+		iterate: (request, parameters) => client.paginate.iterator(request, parameters),
+		collect: (request, parameters, mapper) =>
+			mapper ? client.paginate(request, parameters, mapper) : client.paginate(request, parameters),
+	};
+}
+
+export function bindPagination(client: Client) {
+	const transport = paginationTransportOfClient(client);
+	function pages<R extends keyof PaginatingEndpoints>(
 		route: R,
 		parameters?: PaginatingEndpoints[R]['parameters'],
 	): Stream.Stream<OctokitResponse<Data<PaginatingEndpoints[R]['response']>>, OctokitError>;
-	<T>(options: EndpointOptions): Stream.Stream<OctokitResponse<T[]>, OctokitError>;
-	<M extends MethodInput>(
+	function pages<T>(options: EndpointOptions): Stream.Stream<OctokitResponse<T[]>, OctokitError>;
+	function pages<M extends MethodInput>(
 		method: M,
 		parameters?: MethodParams<M>,
 	): Stream.Stream<MethodResponse<M>, OctokitError>;
-	<T, R extends OctokitRoute = OctokitRoute>(
+	function pages<T, R extends OctokitRoute = OctokitRoute>(
 		route: R,
-		parameters?: R extends keyof PaginatingEndpoints
-			? PaginatingEndpoints[R]['parameters']
-			: RequestParameters,
+		parameters?: RouteParameters<R>,
 	): Stream.Stream<OctokitResponse<T[]>, OctokitError>;
-}
-export interface ItemStreams {
-	<R extends keyof PaginatingEndpoints>(
+	function pages(route: Route, parameters?: Options): Stream.Stream<unknown, OctokitError> {
+		return pageStream(transport, route, parameters);
+	}
+	function items<R extends keyof PaginatingEndpoints>(
 		route: R,
 		parameters?: PaginatingEndpoints[R]['parameters'],
 	): Stream.Stream<Item<Data<PaginatingEndpoints[R]['response']>>, OctokitError>;
-	<T>(options: EndpointOptions): Stream.Stream<T, OctokitError>;
-	<M extends MethodInput>(
+	function items<T>(options: EndpointOptions): Stream.Stream<T, OctokitError>;
+	function items<M extends MethodInput>(
 		method: M,
 		parameters?: MethodParams<M>,
 	): Stream.Stream<Item<Data<MethodResponse<M>>>, OctokitError>;
-	<T, R extends OctokitRoute = OctokitRoute>(
+	function items<T, R extends OctokitRoute = OctokitRoute>(
 		route: R,
-		parameters?: R extends keyof PaginatingEndpoints
-			? PaginatingEndpoints[R]['parameters']
-			: RequestParameters,
+		parameters?: RouteParameters<R>,
 	): Stream.Stream<T, OctokitError>;
-}
-export interface Paginate {
-	<R extends keyof PaginatingEndpoints, M extends unknown[]>(
+	function items(route: Route, parameters?: Options): Stream.Stream<unknown, OctokitError> {
+		return itemStream(transport, route, parameters);
+	}
+	function paginate<R extends keyof PaginatingEndpoints, M extends unknown[]>(
 		route: R,
 		mapper: MapperOf<PaginatingEndpoints[R]['response'], M>,
 	): Effect.Effect<M, OctokitError>;
-	<R extends keyof PaginatingEndpoints, M extends unknown[]>(
+	function paginate<R extends keyof PaginatingEndpoints, M extends unknown[]>(
 		route: R,
 		parameters: PaginatingEndpoints[R]['parameters'],
 		mapper: MapperOf<PaginatingEndpoints[R]['response'], M>,
 	): Effect.Effect<M, OctokitError>;
-	<R extends keyof PaginatingEndpoints>(
+	function paginate<R extends keyof PaginatingEndpoints>(
 		route: R,
 		parameters?: PaginatingEndpoints[R]['parameters'],
 	): Effect.Effect<Data<PaginatingEndpoints[R]['response']>, OctokitError>;
-	<T, M>(
+	function paginate<T, M>(
 		options: EndpointOptions,
 		mapper: MapperOf<OctokitResponse<T[]>, M[]>,
 	): Effect.Effect<M[], OctokitError>;
-	<T>(options: EndpointOptions): Effect.Effect<T[], OctokitError>;
-	<M extends MethodInput, A extends unknown[]>(
+	function paginate<T>(options: EndpointOptions): Effect.Effect<T[], OctokitError>;
+	function paginate<M extends MethodInput, A extends unknown[]>(
 		method: M,
 		mapper: MapperOf<MethodResponse<M>, A>,
 	): Effect.Effect<A, OctokitError>;
-	<M extends MethodInput, A extends unknown[]>(
+	function paginate<M extends MethodInput, A extends unknown[]>(
 		method: M,
 		parameters: MethodParams<M>,
 		mapper: MapperOf<MethodResponse<M>, A>,
 	): Effect.Effect<A, OctokitError>;
-	<M extends MethodInput>(
+	function paginate<M extends MethodInput>(
 		method: M,
 		parameters?: MethodParams<M>,
 	): Effect.Effect<Data<MethodResponse<M>>, OctokitError>;
-	<T, R extends OctokitRoute = OctokitRoute>(
+	function paginate<T, R extends OctokitRoute = OctokitRoute>(
 		route: R,
-		parameters?: R extends keyof PaginatingEndpoints
-			? PaginatingEndpoints[R]['parameters']
-			: RequestParameters,
+		parameters?: RouteParameters<R>,
 	): Effect.Effect<T[], OctokitError>;
-	iterator: PageStreams;
+	function paginate(
+		route: Route,
+		parametersOrMapper?: Options | Mapper,
+		mapper?: Mapper,
+	): Effect.Effect<unknown, OctokitError> {
+		return collectPages(transport, route, parametersOrMapper, mapper);
+	}
+	return { paginate: Object.assign(paginate, { iterator: pages }), pages, items };
 }
 
-export function bindPagination(client: Client) {
-	const pages = (route: Route, parameters?: Options) =>
-		fromIterator<Page>(
-			(signal) => {
-				const [method, options] = prepare(client, route, parameters, signal);
-				return client.paginate.iterator(method as never, options as never) as AsyncIterable<Page>;
-			},
-			restSignal(client, route, parameters),
-		);
-	const items = (route: Route, parameters?: Options) =>
-		pages(route, parameters).pipe(Stream.flatMap((page) => Stream.fromIterable(page.data)));
-	const paginate = (route: Route, parametersOrMapper?: Options | Mapper, mapper?: Mapper) => {
-		const parameters = typeof parametersOrMapper === 'function' ? undefined : parametersOrMapper;
-		const map = typeof parametersOrMapper === 'function' ? parametersOrMapper : mapper;
-		return operation(
-			(signal) => {
-				const [method, options] = prepare(client, route, parameters, signal);
-				return client.paginate(method as never, options as never, map as never) as Promise<unknown[]>;
-			},
-			restSignal(client, route, parameters),
-		);
-	};
-	return {
-		paginate: Object.assign(paginate, { iterator: pages }) as unknown as Paginate,
-		pages: pages as PageStreams,
-		items: items as ItemStreams,
-	};
-}
+type Pagination = ReturnType<typeof bindPagination>;
+export type PageStreams = Pagination['pages'];
+export type ItemStreams = Pagination['items'];
+export type Paginate = Pagination['paginate'];
 
-type GraphqlPaginator = Octokit['graphql']['paginate'];
+export type GraphqlPaginator = Octokit['graphql']['paginate'];
 const graphqlPaginationError = (error: OctokitError): OctokitError => {
 	if (
 		error._tag === 'UnknownError' &&

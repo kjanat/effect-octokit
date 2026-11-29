@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { Effect, Fiber, Stream } from 'effect';
 import { Octokit } from 'octokit';
 import { bindPagination } from '../../src/octokit/pagination/index.ts';
+import { requestUrl } from '../../tools/fixtures/request.ts';
 
 describe('pagination', () => {
 	test('starts fresh, stops early and forwards the signal to both pages', async () => {
@@ -9,7 +10,7 @@ describe('pagination', () => {
 		const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
 			if (!init?.signal) throw new Error('Missing page signal');
 			signals.push(init.signal);
-			const url = new URL(String(input));
+			const url = requestUrl(input);
 			const page = url.searchParams.get('page') ?? '1';
 			return new Response(JSON.stringify([{ id: Number(page) }]), {
 				headers: {
@@ -43,13 +44,10 @@ describe('pagination', () => {
 });
 
 test('interrupting a second page aborts its fetch', async () => {
-	let secondStarted!: () => void;
 	let aborted = false;
-	const started = new Promise<void>((resolve) => {
-		secondStarted = resolve;
-	});
+	const { promise: started, resolve: secondStarted } = Promise.withResolvers<void>();
 	const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
-		if (new URL(String(input)).searchParams.get('page') === '2') {
+		if (requestUrl(input).searchParams.get('page') === '2') {
 			if (!init?.signal) throw new Error('Missing page signal');
 			const signal = init.signal;
 			secondStarted();
@@ -161,11 +159,8 @@ test('retains normalized search metadata and follows an empty page', async () =>
 
 test('awaits asynchronous iterator cleanup and reports factory errors', async () => {
 	const { fromIterator } = await import('../../src/effect/streams/index.ts');
-	let finish!: () => void;
 	let started = false;
-	const cleanup = new Promise<void>((resolve) => {
-		finish = resolve;
-	});
+	const { promise: cleanup, resolve: finish } = Promise.withResolvers<void>();
 	const stream = fromIterator(() => ({
 		[Symbol.asyncIterator]() {
 			return {
@@ -227,14 +222,8 @@ test('classifies GraphQL pagination protocol errors and preserves partial GraphQ
 
 test('interrupts a blocked opaque iterator without waiting for its return', async () => {
 	const { fromIterator } = await import('../../src/effect/streams/index.ts');
-	let release!: () => void;
-	let entered!: () => void;
-	const gate = new Promise<void>((resolve) => {
-		release = resolve;
-	});
-	const started = new Promise<void>((resolve) => {
-		entered = resolve;
-	});
+	const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+	const { promise: started, resolve: entered } = Promise.withResolvers<void>();
 	let cleaned = false;
 	async function* source() {
 		try {

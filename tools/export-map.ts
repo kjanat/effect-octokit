@@ -32,7 +32,7 @@ export function exportMapping(inventory: Inventory): string {
 	const lines = [
 		'# Upstream export mapping',
 		'',
-		'Each row records one runtime export from the locked research inventory. A binding adapts an operation or configured object; a passthrough retains the upstream value. A gap identifies an export with no corresponding package-level adapter. Import upstream where a gap applies. Client capabilities are available only when installed on the supplied client.',
+		'Each row records one runtime export from the locked research inventory. A binding adapts an operation or configured object; a passthrough retains the upstream value. A gap identifies an export with no corresponding package-level adapter. Paths in the table refer to exports of @kjanat/effect-octokit.',
 		'',
 		'This table is generated from [export-map.json](../../tools/export-map.json). Run `bun run research:update` after reviewing changes. The check compares every runtime name against the installed, version-pinned research inventory; it does not prove behavioral parity.',
 		'',
@@ -46,7 +46,7 @@ export function exportMapping(inventory: Inventory): string {
 	}
 	lines.push(
 		'',
-		'The type-only packages `@octokit/types`, `@octokit/openapi-types`, and `@octokit/openapi-webhooks-types` expose declarations rather than runtime values. The root adapter exports `Endpoints`, `PageInfoForward`, and `PageInfoBackward`; other upstream types remain available from their own packages.',
+		'The type-only packages `@octokit/types`, `@octokit/openapi-types`, and `@octokit/openapi-webhooks-types` expose declarations rather than runtime values. The root adapter exports `Endpoints`, `PageInfoForward`, and `PageInfoBackward`; the /types entry exports named GitHub types and a type namespace for each SDK package.',
 		'',
 	);
 	return lines.join('\n');

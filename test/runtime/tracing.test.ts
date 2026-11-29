@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import assert from 'node:assert/strict';
 import { Effect, Exit, Option, Tracer } from 'effect';
 import { Octokit } from 'octokit';
 import { traceRequest } from '../../src/effect/tracing/index.ts';
@@ -30,7 +31,7 @@ test('records a logical span and one child per actual retry using the configured
 		},
 	});
 	const github = fromOctokit(raw);
-	const effect = traceRequest(raw, 'rest', (request) =>
+	const effect = traceRequest(github, 'rest', (request) =>
 		github.rest.repos.get({ owner: 'secret-owner', repo: 'secret-repo', request }),
 	);
 	expect(calls).toBe(0);
@@ -164,10 +165,7 @@ test('attempt spans inherit the parent sampling decision', async () => {
 
 test('interruption records the logical outcome and aborted transport attempt', async () => {
 	const spans: Tracer.NativeSpan[] = [];
-	let attemptEnded!: () => void;
-	const attemptFinished = new Promise<void>((resolve) => {
-		attemptEnded = resolve;
-	});
+	const { promise: attemptFinished, resolve: attemptEnded } = Promise.withResolvers<void>();
 	const tracer = Tracer.make({
 		span(options) {
 			const span = new Tracer.NativeSpan(options);
@@ -182,10 +180,7 @@ test('interruption records the logical outcome and aborted transport attempt', a
 			return span;
 		},
 	});
-	let started!: () => void;
-	const startedRequest = new Promise<void>((resolve) => {
-		started = resolve;
-	});
+	const { promise: startedRequest, resolve: started } = Promise.withResolvers<void>();
 	const raw = new Octokit({
 		retry: { enabled: false },
 		request: {
@@ -207,7 +202,7 @@ test('interruption records the logical outcome and aborted transport attempt', a
 	});
 	await startedRequest;
 	controller.abort();
-	await expect(pending).rejects.toBeDefined();
+	await assert.rejects(pending);
 	await attemptFinished;
 	const [outer, attempt] = spans;
 	expect(outer?.attributes.get('outcome')).toBe('interrupted');

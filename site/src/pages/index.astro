@@ -1,29 +1,23 @@
 ---
-import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/inter';
 import '../styles/home.css';
 import { Code } from '@astrojs/starlight/components';
 import Analytics from '@vercel/analytics/astro';
 import SpeedInsights from '@vercel/speed-insights/astro';
 import start from '../../../docs/start.md?raw';
-import catalogue from '../../../docs/upstream/rest/README.md?raw';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const href = (path: string) => base + path;
-const stats = [
-	...catalogue.matchAll(
-		/\*\*([\d,]+) (named methods|namespaces|known routes)\*\*/g,
-	),
-];
 const example = start.split('```ts\n')[1].split('\n```')[0];
 ---
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width">
 		<link rel="apple-touch-icon" href={href('brand/touch-icon.png')}>
 		<meta name="theme-color" content="#080f1a">
-		<title>effect-octokit — Octokit, in Effect.</title>
+		<title>effect-octokit · GitHub API for Effect</title>
 		<meta
 			name="description"
 			content="Run Octokit requests with Effect and look up GitHub endpoints."
@@ -60,11 +54,9 @@ const example = start.split('```ts\n')[1].split('\n```')[0];
 					fetchpriority="high"
 				>
 				<div class="frame front">
-					<p class="category"><i></i> OCTOKIT + EFFECT</p>
-					<h1>Octokit,<br><em>in Effect.</em></h1>
+					<h1>GitHub API<br>for <em>Effect</em></h1>
 					<p class="lead">
-						Run GitHub requests with Octokit and Effect. The adapter wraps your
-						existing client and preserves its configuration.
+						Read repositories, stream issues and handle GitHub API errors with Effect.
 					</p>
 					<div class="actions">
 						<a class="primary" href={href('guide/start/')}
@@ -77,25 +69,11 @@ const example = start.split('```ts\n')[1].split('\n```')[0];
 					</div>
 				</div>
 			</section>
-			<div class="stats">
-				<div class="frame stats-inner">
-					{stats.map(([, value, name]) => (
-						<a href={href('guide/upstream/rest/')}><strong>{value}</strong><span
-							>{name === 'known routes'
-								? 'paginating routes'
-								: name === 'named methods'
-								? 'Octokit methods'
-								: 'namespaces'}</span></a>
-					))}
-				</div>
-			</div>
 			<section class="frame contract" aria-labelledby="contract-title">
 				<div>
-					<p class="category"><i></i> TYPESCRIPT</p>
-					<h2 id="contract-title">One request.<br>One <em>Effect.</em></h2>
+					<h2 id="contract-title">Read a repository</h2>
 					<p class="bodycopy">
-						Wrap your Octokit client and run a request as an Effect.
-						Interrupting the fiber cancels the active fetch.
+						Provide a GitHub client with a layer. This example fetches a repository and prints its full name.
 					</p><a class="textlink" href={href('guide/pagination/')}>Read multiple
 						pages <span aria-hidden="true">↗</span></a>
 				</div>

@@ -37,3 +37,16 @@ A published package's internal table is acceptable as a version-pinned research 
 The [Renovate configuration](../renovate.json) reads npm versions from both root catalog fields. Renovate 44.263.5 skips Bun's catalog references during native extraction. Run `renovate --platform=local --dry-run=extract` with `LOG_LEVEL=debug` to see the versions under the JSONata manager.
 
 On same-repository Renovate PRs, the [catalog workflow](../.github/workflows/renovate-catalogs.yml) installs the updated dependencies, regenerates the tables and commits any resulting lockfile or documentation changes to the PR branch. CI runs against the resulting commit. Renovate ignores that workflow’s commit author when deciding whether someone has edited its branch.
+
+### Consumer bundles and REST code generation
+
+`bun run build && bun tools/measure-bundles.ts` prints byte counts for minified browser ESM consumer entries, with Effect bundled and external. The final experiment rebuilds one diagnostic export from disposable copies of the manifest and distribution to measure the effect of a package-side-effect declaration. The repository manifest stays intact.
+
+To reproduce the GitHub REST experiment, download the bundled OpenAPI document and pass its path to the probe. It runs both full-client generator modes, generates one endpoint with its reachable components, and feeds GitHub's published success examples to that client using an in-memory HTTP transport.
+
+```sh
+curl -fL https://raw.githubusercontent.com/github/rest-api-description/24ad2324873619c2865a0b7e4533b63ef3484832/descriptions/api.github.com/api.github.com.json -o /tmp/github-openapi.json
+bun tools/probe-openapi.ts /tmp/github-openapi.json
+```
+
+The probe runs `openapigen` in an isolated tool installation matching the installed Effect version. Pass an existing generator executable as a second argument for offline runs. The generated client and the input spec stay outside the published package.

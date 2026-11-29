@@ -7,10 +7,7 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('upstream retry invokes a custom fetch again with an aborted signal', async () => {
 	let calls = 0;
-	let entered!: () => void;
-	const first = new Promise<void>((resolve) => {
-		entered = resolve;
-	});
+	const { promise: first, resolve: entered } = Promise.withResolvers<void>();
 	const client = new Octokit({
 		retry: { retries: 1, retryAfterBaseValue: 150 },
 		request: {
@@ -35,10 +32,7 @@ test('upstream retry invokes a custom fetch again with an aborted signal', async
 
 test('aborting during real retry backoff prevents another transport call', async () => {
 	let calls = 0;
-	let entered!: () => void;
-	const first = new Promise<void>((resolve) => {
-		entered = resolve;
-	});
+	const { promise: first, resolve: entered } = Promise.withResolvers<void>();
 	const client = new Octokit({
 		retry: { retries: 1, retryAfterBaseValue: 150 },
 		request: {

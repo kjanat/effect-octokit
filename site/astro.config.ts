@@ -20,6 +20,7 @@ export default defineConfig({
 			},
 			sidebar: [
 				{ label: 'Make a request', slug: 'guide/start' },
+				{ label: 'Apps, authentication and PR checks', slug: 'guide/native-workflows' },
 				{ label: 'Read multiple pages', slug: 'guide/pagination' },
 				{ label: 'Handle a failed request', slug: 'guide/failures' },
 				{ label: 'Find an endpoint', slug: 'guide/upstream/rest' },

@@ -102,9 +102,14 @@ describe('Node middleware', () => {
 		const { createOAuthNodeMiddleware } = await import('../../src/octokit/middleware/node.ts');
 		const handler = createOAuthNodeMiddleware(app, { pathPrefix: '/custom' });
 		let nextCalls = 0;
-		const response = {
+		const response: {
+			status: number;
+			headers: Record<string, string>;
+			writeHead(status: number, headers: Record<string, string>): void;
+			end(): void;
+		} = {
 			status: 0,
-			headers: {} as Record<string, string>,
+			headers: {},
 			writeHead(status: number, headers: Record<string, string>) {
 				this.status = status;
 				this.headers = headers;

@@ -9,7 +9,7 @@ import { enterpriseCloud } from '@octokit/plugin-enterprise-cloud';
 import * as enterpriseServer from '@octokit/plugin-enterprise-server';
 import { enterpriseServer313, enterpriseServer316 } from '@octokit/plugin-enterprise-server';
 import { Octokit as RestOctokit } from '@octokit/rest';
-import { Effect } from 'effect';
+import { Effect, Struct } from 'effect';
 import { Octokit as FullOctokit, RequestError } from 'octokit';
 import {
 	bindEnterprise,
@@ -18,6 +18,7 @@ import {
 	extend,
 	fromOctokit,
 } from '../../src/index.ts';
+import { requestUrl } from '../../tools/fixtures/request.ts';
 
 test('extensions retain the concrete client and execute lazily', async () => {
 	const calls: string[] = [];
@@ -129,7 +130,7 @@ test('enterprise bundles only appear on clients that install them', () => {
 
 test('every official Enterprise profile passes metadata validation', () => {
 	const plugins = { enterpriseCloud, ...enterpriseServer };
-	for (const profile of Object.keys(plugins) as Array<keyof typeof plugins>) {
+	for (const profile of Struct.keys(plugins)) {
 		const client = new (Octokit.plugin(plugins[profile]))();
 		expect(Object.keys(bindEnterprise(client, profile)).length).toBeGreaterThan(0);
 	}
@@ -138,7 +139,7 @@ test('every official Enterprise profile passes metadata validation', () => {
 test('legacy and enterprise bindings call the installed methods', async () => {
 	const urls: string[] = [];
 	const fetch = async (url: string | URL | Request) => {
-		urls.push(String(url));
+		urls.push(requestUrl(url).href);
 		return new Response('{}', { headers: { 'content-type': 'application/json' } });
 	};
 	const legacy = new RestOctokit({ request: { fetch } });
@@ -160,7 +161,8 @@ test('legacy and enterprise bindings call the installed methods', async () => {
 	]);
 	expect(() => bindEnterprise(new Octokit(), 'enterpriseServer315')).toThrow();
 	expect(() => bindEnterprise(new (Octokit.plugin(enterpriseServer313))(), 'enterpriseServer314')).toThrow();
-	expect(() => bindEnterprise(new Octokit(), ['repos' as never])).toThrow();
+	const clientWithoutRepos: { repos?: object; request: unknown } = new Octokit();
+	expect(() => bindEnterprise(clientWithoutRepos, ['repos'])).toThrow();
 });
 
 test('retry helper annotates the original error without sending a request', () => {
@@ -179,7 +181,7 @@ test('Actions client retains legacy REST and a supplied transport', async () => 
 		baseUrl: 'https://actions.example/api/v3',
 		request: {
 			fetch: async (url: string | URL | Request) => {
-				urls.push(String(url));
+				urls.push(requestUrl(url).href);
 				return new Response('{}', { headers: { 'content-type': 'application/json' } });
 			},
 		},

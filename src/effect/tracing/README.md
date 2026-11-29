@@ -3,7 +3,7 @@
 `traceRequest` creates a logical operation span and a child span for each fetch invoked by Octokit, including retries. It is opt-in for each operation. Pass the provided request options to the operation:
 
 ```ts
-const result = traceRequest(raw, 'rest', (request) => github.rest.repos.get({ owner, repo, request }));
+const result = traceRequest(github, 'rest', (request) => github.rest.repos.get({ owner, repo, request }));
 ```
 
 The family is one of `request`, `rest`, or `graphql`. An optional fourth argument supplies per-call request options, including a custom fetch and caller signal. A per-call fetch takes precedence over the client's configured fetch, followed by the global fetch. Existing request hooks and retry settings remain in control. Only operations that receive the provided request options are observed; SDK work that ignores those options cannot expose its attempts here.

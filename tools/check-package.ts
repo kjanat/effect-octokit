@@ -1,6 +1,6 @@
 import { dirname, join, resolve } from 'node:path';
 import { Console, Effect, FileSystem, Schema } from 'effect';
-import { runCommand, runMain } from './runtime.ts';
+import { runCommand, runMain, ToolValidationError } from './runtime.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const decodeManifest = Schema.decodeUnknownEffect(
@@ -23,7 +23,7 @@ runMain(
 		const temporary = yield* fs.makeTempDirectoryScoped({ prefix: 'effect-octokit-consumer-' });
 		const args = process.argv.slice(2);
 		if (args.length > 1) {
-			return yield* Effect.fail(new Error('Usage: bun tools/check-package.ts [artifact.tgz]'));
+			return yield* new ToolValidationError({ message: 'Usage: bun tools/check-package.ts [artifact.tgz]' });
 		}
 		let tarball = args[0] === undefined ? undefined : resolve(args[0]);
 		if (tarball === undefined) {
@@ -50,34 +50,24 @@ runMain(
 		] as const) {
 			for (const [name, range] of Object.entries(packed[section] ?? {})) {
 				if (/^(catalog|workspace):/.test(range.trim())) {
-					return yield* Effect.fail(new Error(`Unresolved ${section} range for ${name}: ${range}`));
+					return yield* new ToolValidationError({
+						message: `Unresolved ${section} range for ${name}: ${range}`,
+					});
 				}
 			}
 		}
 		const packageDirectory = join(temporary, 'node_modules', packed.name);
 		yield* fs.makeDirectory(dirname(packageDirectory), { recursive: true });
 		yield* fs.rename(unpacked, packageDirectory);
-		const link = Effect.fnUntraced(function* (name: string) {
-			const target = join(temporary, 'node_modules', name);
+		const link = Effect.fnUntraced(function* (name: string, directory = temporary) {
+			const target = join(directory, 'node_modules', name);
 			yield* fs.makeDirectory(dirname(target), { recursive: true });
 			yield* fs.symlink(join(root, 'node_modules', name), target);
 		});
 		for (const name of Object.keys(packed.peerDependencies)) yield* link(name);
 		yield* fs.writeFileString(join(temporary, 'package.json'), '{"private":true,"type":"module"}');
-		yield* fs.writeFileString(
-			join(temporary, 'root.mjs'),
-			`
-import { Effect } from 'effect';
-import { Octokit } from 'octokit';
-import { fromOctokit } from '${packed.name}';
-const raw = new Octokit({ request: { fetch: async () => new Response('{"number":42}', { headers: { 'content-type': 'application/json' } }) } });
-const result = await Effect.runPromise(fromOctokit(raw).rest.pulls.get({ owner: 'a', repo: 'b', pull_number: 42 }));
-if (result.status !== 200 || result.data.number !== 42) throw new Error('Unexpected response');
-`,
-		);
-		yield* runCommand('node', ['root.mjs'], { cwd: temporary });
 		for (const name of Object.keys(packed.dependencies)) {
-			if (!(name in packed.peerDependencies)) yield* link(name);
+			if (!(name in packed.peerDependencies)) yield* link(name, packageDirectory);
 		}
 		yield* link('@types/node');
 		const imports = Object.keys(packed.exports).map((entry, index) => {
@@ -85,16 +75,15 @@ if (result.status !== 200 || result.data.number !== 42) throw new Error('Unexpec
 			const attributes = entry.endsWith('.json') ? " with { type: 'json' }" : '';
 			return `import * as entry${index} from '${name}'${attributes};`;
 		});
-		yield* fs.writeFileString(
-			join(temporary, 'consumer.ts'),
-			`${imports.join('\n')}
-import { Effect } from 'effect';
-import { Octokit } from 'octokit';
-import { fromOctokit } from '${packed.name}';
-const result: Effect.Effect<number, unknown> = Effect.map(fromOctokit(new Octokit()).rest.pulls.get({ owner: 'a', repo: 'b', pull_number: 1 }), (response) => response.data.number);
-void [result, ${imports.map((_, index) => `entry${index}`).join(', ')}];
-`,
-		);
+		yield* fs.copyFile(join(root, 'test/consumer/native.ts'), join(temporary, 'consumer.ts'));
+		yield* fs.writeFileString(join(temporary, 'imports.ts'), imports.join('\n'));
+		const guide = yield* fs.readFileString(join(root, 'docs/native-workflows.md'));
+		let exampleCount = 0;
+		for (const block of guide.matchAll(/^```ts\n([\s\S]*?)\n```$/gm)) {
+			yield* fs.writeFileString(join(temporary, `example-${++exampleCount}.ts`), block[1]);
+		}
+		if (!exampleCount)
+			return yield* new ToolValidationError({ message: 'Expected TypeScript workflow examples' });
 		yield* fs.writeFileString(
 			join(temporary, 'tsconfig.json'),
 			JSON.stringify({
@@ -107,14 +96,14 @@ void [result, ${imports.map((_, index) => `entry${index}`).join(', ')}];
 					skipLibCheck: false,
 					types: ['node'],
 				},
-				include: ['consumer.ts'],
+				include: ['consumer.ts', 'imports.ts', 'example-*.ts'],
 			}),
 		);
-		yield* runCommand('node', [join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json'], {
-			cwd: temporary,
+		yield* runCommand(process.execPath, ['run', 'tsrs', '-p', join(temporary, 'tsconfig.json')], {
+			cwd: root,
 		});
-		yield* fs.writeFileString(join(temporary, 'imports.mjs'), imports.join('\n'));
-		yield* runCommand('node', ['imports.mjs'], { cwd: temporary });
-		yield* Console.log(`Packed consumer verified ${imports.length} exports and root request`);
+		yield* runCommand('node', ['consumer.ts'], { cwd: temporary });
+		yield* runCommand('node', ['imports.ts'], { cwd: temporary });
+		yield* Console.log(`Packed consumer verified ${imports.length} exports and native workflows`);
 	}),
 );

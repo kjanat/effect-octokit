@@ -2,11 +2,35 @@ import { describe, expect, test } from 'bun:test';
 import { generateKeyPairSync } from 'node:crypto';
 import { App as StandaloneApp } from '@octokit/app';
 import { OAuthApp as StandaloneOAuthApp } from '@octokit/oauth-app';
+import { request as standaloneRequest } from '@octokit/request';
+import type { Endpoints } from '@octokit/types';
 import { Context, Effect, Fiber, Stream } from 'effect';
 import { App, OAuthApp, Octokit } from 'octokit';
 import { fromApp } from '../../src/octokit/apps/index.ts';
 import { fromOAuthApp } from '../../src/octokit/oauth/index.ts';
 import { createDeviceCode } from '../../src/octokit/oauth/standalone.ts';
+
+type Installation = Endpoints['GET /app/installations']['response']['data'][number];
+
+const installationFixture = (id: number): Installation => ({
+	id,
+	account: null,
+	repository_selection: 'all',
+	access_tokens_url: `https://api.github.com/app/installations/${id}/access_tokens`,
+	repositories_url: 'https://api.github.com/installation/repositories',
+	html_url: `https://github.com/settings/installations/${id}`,
+	app_id: 1,
+	target_id: id,
+	target_type: 'Organization',
+	permissions: {},
+	events: [],
+	created_at: '2026-01-01T00:00:00Z',
+	updated_at: '2026-01-01T00:00:00Z',
+	single_file_name: null,
+	app_slug: 'fixture',
+	suspended_by: null,
+	suspended_at: null,
+});
 
 describe('App and OAuthApp adapters', () => {
 	test('accepts standalone SDK instances with their core clients', async () => {
@@ -36,9 +60,9 @@ describe('App and OAuthApp adapters', () => {
 		app.eachInstallation.iterator = () => ({
 			async *[Symbol.asyncIterator]() {
 				pulls++;
-				yield { octokit: first, installation: { id: 1 } as never };
+				yield { octokit: first, installation: installationFixture(1) };
 				pulls++;
-				yield { octokit: second, installation: { id: 2 } as never };
+				yield { octokit: second, installation: installationFixture(2) };
 			},
 		});
 		const rows = fromApp(app).eachInstallation.iterator();
@@ -87,17 +111,18 @@ describe('App and OAuthApp adapters', () => {
 
 	test('standalone OAuth requests run lazily with the supplied request', async () => {
 		let calls = 0;
-		const request = Object.assign(
-			async () => {
-				calls++;
-				throw new Error('offline');
+		const request = standaloneRequest.defaults({
+			request: {
+				fetch: async () => {
+					calls++;
+					throw new Error('offline');
+				},
 			},
-			{ endpoint: new Octokit().request.endpoint },
-		) as unknown as Octokit['request'];
+		});
 		const action = createDeviceCode({ clientType: 'oauth-app', clientId: 'id', request });
 		expect(calls).toBe(0);
 		const error = await Effect.runPromise(Effect.flip(action));
-		expect(error._tag).toBe('UnknownError');
+		expect(error._tag).toBe('TransportError');
 		expect(calls).toBe(1);
 	});
 
@@ -197,18 +222,42 @@ describe('App and OAuthApp adapters', () => {
 		expect(failure.originalCause).toEqual(new Error('listener failed'));
 	});
 
+	test('scoped listeners start independently and report every failure', async () => {
+		const oauth = fromOAuthApp(new OAuthApp({ clientId: 'id', clientSecret: 'secret' }));
+		const gate = Promise.withResolvers<void>();
+		const calls: string[] = [];
+		const failure = await Effect.runPromise(
+			Effect.gen(function* () {
+				yield* oauth.onScoped('token.created', () =>
+					Effect.gen(function* () {
+						yield* Effect.promise(() => gate.promise);
+						calls.push('first');
+						return yield* Effect.fail('first failed');
+					}),
+				);
+				yield* oauth.onScoped('token.created', () =>
+					Effect.gen(function* () {
+						calls.push('second');
+						gate.resolve();
+						return yield* Effect.fail('second failed');
+					}),
+				);
+				return yield* Effect.flip(oauth.getUserOctokit({ token: 'test', scopes: [] }));
+			}).pipe(Effect.scoped),
+		);
+		expect(calls).toEqual(['second', 'first']);
+		expect(failure.originalCause).toBeInstanceOf(AggregateError);
+		if (!(failure.originalCause instanceof AggregateError))
+			throw new Error('Expected aggregated listener failures');
+		expect(failure.originalCause.errors).toHaveLength(2);
+	});
+
 	test('OAuth Effect listeners capture services and are awaited by token creation', async () => {
 		class Recorder extends Context.Service<Recorder, { values: string[] }>()('test/Recorder') {}
 		const oauth = fromOAuthApp(new OAuthApp({ clientId: 'id', clientSecret: 'secret' }));
-		const recorder = { values: [] as string[] };
-		let release!: () => void;
-		let entered!: () => void;
-		const gate = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		const started = new Promise<void>((resolve) => {
-			entered = resolve;
-		});
+		const recorder: { values: string[] } = { values: [] };
+		const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+		const { promise: started, resolve: entered } = Promise.withResolvers<void>();
 		const registration = oauth.on('token.created', (event) =>
 			Effect.gen(function* () {
 				const service = yield* Recorder;
@@ -240,14 +289,8 @@ describe('App and OAuthApp adapters', () => {
 
 	test('interrupting an opaque App iterator stops future pulls while the current pull finishes', async () => {
 		const app = new App({ appId: 1, privateKey: 'unused' });
-		let started!: () => void;
-		let release!: () => void;
-		const entered = new Promise<void>((resolve) => {
-			started = resolve;
-		});
-		const gate = new Promise<void>((resolve) => {
-			release = resolve;
-		});
+		const { promise: entered, resolve: started } = Promise.withResolvers<void>();
+		const { promise: gate, resolve: release } = Promise.withResolvers<void>();
 		let pulls = 0;
 		let finished = false;
 		app.eachInstallation.iterator = () => ({
@@ -256,7 +299,7 @@ describe('App and OAuthApp adapters', () => {
 					pulls++;
 					started();
 					await gate;
-					yield { octokit: new Octokit(), installation: { id: 1 } as never };
+					yield { octokit: new Octokit(), installation: installationFixture(1) };
 					pulls++;
 				} finally {
 					finished = true;

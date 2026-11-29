@@ -1,0 +1,14 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"paths": {
+			"@kjanat/effect-octokit": ["../../src/index.ts"],
+			"@kjanat/effect-octokit/app": ["../../src/octokit/apps/index.ts"],
+			"@kjanat/effect-octokit/auth": ["../../src/octokit/auth/index-public.ts"],
+			"@kjanat/effect-octokit/reads": ["../../src/reads/index.ts"],
+			"@kjanat/effect-octokit/*": ["../../src/octokit/*.ts", "../../src/octokit/*/index.ts"]
+		}
+	},
+	"include": ["native.ts"],
+	"exclude": []
+}

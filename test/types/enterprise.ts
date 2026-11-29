@@ -2,6 +2,7 @@ import type { Endpoints } from '@octokit/types';
 import type { Effect } from 'effect';
 import type { OctokitError } from '../../src/effect/errors/index.ts';
 import type { Enterprise } from '../../src/octokit/plugins/profiles.ts';
+import { expectEffect } from './assertions.ts';
 
 declare const server: Enterprise<'enterpriseServer316'>;
 const repository: Effect.Effect<Endpoints['GET /repos/{owner}/{repo}']['response'], OctokitError> =
@@ -9,9 +10,11 @@ const repository: Effect.Effect<Endpoints['GET /repos/{owner}/{repo}']['response
 		owner: 'a',
 		repo: 'b',
 	});
-void repository;
+
+export { repository };
+
 // @ts-expect-error owner is required by the matching upstream route
-server.repos.get({ repo: 'b' });
+expectEffect(server.repos.get({ repo: 'b' }));
 // @ts-expect-error this operation does not exist in this profile
 server.repos.notAnOperation({});
 
@@ -21,4 +24,5 @@ const runner: Effect.Effect<
 	Endpoints['PUT /orgs/{org}/actions/runner-groups/{runner_group_id}/runners/{runner_id}']['response'],
 	OctokitError
 > = cloud.actions.addSelfHostedRunnerToGroupForOrg({ org: 'a', runner_group_id: 1, runner_id: 2 });
-void runner;
+
+export { runner };
