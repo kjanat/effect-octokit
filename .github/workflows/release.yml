@@ -24,18 +24,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          manifest_version=$(node -p 'require("./package.json").version')
+          [[ "${GITHUB_REF_NAME}" == "v${manifest_version}" ]]
           commit=$(git rev-parse HEAD)
-          git merge-base --is-ancestor "$commit" origin/master
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq '.commit.verification.verified')" = true
+          git merge-base --is-ancestor "${commit}" origin/master
+          verified=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${commit}" --jq '.commit.verification.verified')
+          [[ "${verified}" == true ]]
       - run: bun install --frozen-lockfile
       - run: bun run lint && bun run typecheck && bun run build && bun run test && bun run research:check
       - name: Verify the release tarball
         run: |
-          bun tools/pack-release.ts "$RUNNER_TEMP/package.tgz"
-          bun tools/check-package.ts "$RUNNER_TEMP/package.tgz"
-          bun tools/check-publication.ts "$RUNNER_TEMP/package.tgz"
+          bun tools/pack-release.ts "${RUNNER_TEMP}/package.tgz"
+          bun tools/check-package.ts "${RUNNER_TEMP}/package.tgz"
+          bun tools/check-publication.ts "${RUNNER_TEMP}/package.tgz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-package
@@ -67,22 +69,23 @@ jobs:
           status=$(curl --silent --show-error --retry 3 --output metadata.json --write-out '%{http_code}' 'https://registry.npmjs.org/@kjanat%2feffect-octokit')
           version=${GITHUB_REF_NAME#v}
           publish=true
-          if [ "$status" = 200 ] && jq -e --arg v "$version" '.versions | has($v)' metadata.json > /dev/null; then
+          if [[ "${status}" == 200 ]] && jq -e --arg v "${version}" '.versions | has($v)' metadata.json > /dev/null; then
             digest=$(openssl dgst -sha512 -binary package.tgz | openssl base64 -A)
-            test "sha512-$digest" = "$(jq -er --arg v "$version" '.versions[$v].dist.integrity' metadata.json)"
+            integrity=$(jq -er --arg v "${version}" '.versions[$v].dist.integrity' metadata.json)
+            [[ "sha512-${digest}" == "${integrity}" ]]
             publish=false
-          elif [ "$status" != 200 ] && [ "$status" != 404 ]; then
-            echo "npm registry returned HTTP $status" >&2
+          elif [[ "${status}" != 200 && "${status}" != 404 ]]; then
+            echo "npm registry returned HTTP ${status}" >&2
             exit 1
           fi
-          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "publish=${publish}" >> "${GITHUB_OUTPUT}"
       - name: Unpack the verified tarball
         if: steps.registry.outputs.publish == 'true'
         run: |
           tar -xzf package.tgz
           cd package
-          repacked=$(npm pack --workspaces=false --ignore-scripts --silent --pack-destination "$RUNNER_TEMP")
-          cmp ../package.tgz "$RUNNER_TEMP/$repacked"
+          repacked=$(npm pack --workspaces=false --ignore-scripts --silent --pack-destination "${RUNNER_TEMP}")
+          cmp ../package.tgz "${RUNNER_TEMP}/${repacked}"
       - name: Publish with trusted publishing
         id: oidc
         if: steps.registry.outputs.publish == 'true'
@@ -115,14 +118,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           asset="effect-octokit-${GITHUB_REF_NAME#v}.tgz"
-          mv package.tgz "$asset"
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets > assets.json; then
-            if jq -e --arg name "$asset" '.assets[] | select(.name == $name)' assets.json > /dev/null; then
-              gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir existing
-              cmp "$asset" "existing/$asset"
+          mv package.tgz "${asset}"
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json assets > assets.json; then
+            if jq -e --arg name "${asset}" '.assets[] | select(.name == $name)' assets.json > /dev/null; then
+              gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --pattern "${asset}" --dir existing
+              cmp "${asset}" "existing/${asset}"
             else
-              gh release upload "$GITHUB_REF_NAME" "$asset" --repo "$GITHUB_REPOSITORY"
+              gh release upload "${GITHUB_REF_NAME}" "${asset}" --repo "${GITHUB_REPOSITORY}"
             fi
           else
-            gh release create "$GITHUB_REF_NAME" "$asset" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+            gh release create "${GITHUB_REF_NAME}" "${asset}" --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes
           fi
