@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Context, Effect, Redacted } from 'effect';
+import { Context, Effect, Predicate, Redacted } from 'effect';
 import { GitHub } from '../../src/index.ts';
 import { createCallbackAuth } from '../../src/octokit/auth/index-public.ts';
 
@@ -111,4 +111,22 @@ test('preserves the SDK authenticator for existing Promise callbacks', async () 
 	const strategy = createCallbackAuth({ callback: async () => 'legacy' });
 	expect(await strategy()).toMatchObject({ token: 'legacy' });
 	expect(await Effect.runPromise(strategy.authenticate())).toMatchObject({ token: 'legacy' });
+});
+
+test('the SDK authenticator of an Effect callback refuses to run it outside Effect', async () => {
+	const provider = createCallbackAuth({ callback: () => Effect.succeed('effect-token') });
+	const sdkAuthenticator: unknown = provider;
+	if (!Predicate.isFunction(sdkAuthenticator)) throw Error('expected the SDK authenticator to stay callable');
+	let rejection: unknown;
+	try {
+		await sdkAuthenticator();
+	} catch (error) {
+		rejection = error;
+	}
+	expect(rejection).toBeInstanceOf(TypeError);
+	expect(rejection).toHaveProperty(
+		'message',
+		'Authenticate an Effect callback through authentication or layer',
+	);
+	expect(await Effect.runPromise(provider.authentication)).toMatchObject({ token: 'effect-token' });
 });

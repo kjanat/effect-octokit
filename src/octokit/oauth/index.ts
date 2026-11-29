@@ -29,7 +29,7 @@ function subscribeOAuth<T extends OAuthLike, E, R>(
 	app: T,
 	names: Parameters<T['on']>[0],
 	handler: (
-		event: Omit<RawEvent<T>, 'octokit'> & { octokit: GitHubClient<T['octokit']> },
+		event: Omit<RawEvent<T>, 'octokit'> & { octokit: GitHubClient<RawEvent<T>['octokit']> },
 	) => Effect.Effect<unknown, E, R>,
 ) {
 	return subscribe(
@@ -63,7 +63,7 @@ function subscribeOAuth<T extends OAuthLike, E, R>(
 				for (const group of groups) group.delete(listener);
 			};
 		},
-		(event) => handler({ ...event, octokit: fromOctokit(event.octokit as T['octokit']) }),
+		(event) => handler({ ...event, octokit: fromOctokit<RawEvent<T>['octokit']>(event.octokit) }),
 	);
 }
 
@@ -78,7 +78,7 @@ export type OAuthFacade<T extends OAuthLike> = {
 	onScoped<E, R>(
 		names: Parameters<T['on']>[0],
 		handler: (
-			event: Omit<RawEvent<T>, 'octokit'> & { octokit: GitHubClient<T['octokit']> },
+			event: Omit<RawEvent<T>, 'octokit'> & { octokit: GitHubClient<RawEvent<T>['octokit']> },
 		) => Effect.Effect<unknown, E, R>,
 	): Effect.Effect<void, never, R | Scope.Scope>;
 	onRaw: T['on'];

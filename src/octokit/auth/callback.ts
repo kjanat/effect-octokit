@@ -69,7 +69,15 @@ export function createCallbackAuth<E, R>(options: { callback: Callback<E, R> } |
 				};
 			}),
 		);
-	return Object.assign(sdkCallbackAuth(options as LegacyOptions), {
+	const legacyAuth = sdkCallbackAuth({
+		callback: () => {
+			const credential = options.callback();
+			if (Effect.isEffect(credential))
+				throw new TypeError('Authenticate an Effect callback through authentication or layer');
+			return credential;
+		},
+	});
+	return Object.assign(legacyAuth, {
 		authentication,
 		authenticate: () => authentication,
 		layer,
