@@ -14,34 +14,34 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write
     steps:
+      - uses: kjanat/beepboop/actions/begin@v1
+        id: beepboop
+        with:
+          stream: main
+          operation: release
+          version: ${{ github.ref_name }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          ref: ${{ fromJSON(steps.beepboop.outputs.context).sourceSha }}
           persist-credentials: false
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      - name: Verify release version, branch and commit signature
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          manifest_version=$(node -p 'require("./package.json").version')
-          [[ "${GITHUB_REF_NAME}" == "v${manifest_version}" ]]
-          commit=$(git rev-parse HEAD)
-          git merge-base --is-ancestor "${commit}" origin/master
-          verified=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${commit}" --jq '.commit.verification.verified')
-          [[ "${verified}" == true ]]
       - run: bun install --frozen-lockfile
       - run: bun run lint && bun run typecheck && bun run build && bun run test && bun run research:check
-      - name: Verify the release tarball
+      - name: Pack and verify the release tarball
+        env:
+          VERSION: ${{ fromJSON(steps.beepboop.outputs.context).version }}
         run: |
-          bun tools/pack-release.ts "${RUNNER_TEMP}/package.tgz"
-          bun tools/check-package.ts "${RUNNER_TEMP}/package.tgz"
-          bun tools/check-publication.ts "${RUNNER_TEMP}/package.tgz"
+          mkdir -p "${RUNNER_TEMP}/npm"
+          tarball="${RUNNER_TEMP}/npm/effect-octokit-${VERSION}.tgz"
+          bun tools/pack-release.ts "${tarball}"
+          bun tools/check-package.ts "${tarball}"
+          bun tools/check-publication.ts "${tarball}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-package
-          path: ${{ runner.temp }}/package.tgz
+          path: ${{ runner.temp }}/npm
           if-no-files-found: error
   publish:
     needs: package
@@ -67,33 +67,22 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: npm-package
-          path: ${{ runner.temp }}/npm-tarballs
+          path: ${{ runner.temp }}/npm
       - uses: kjanat/beepboop/actions/publish@v1
         with:
           credentials: '{"NODE_AUTH_TOKEN":"npm-token"}'
-          npm-tarballs: ${{ runner.temp }}/npm-tarballs
+          npm-tarballs: ${{ runner.temp }}/npm
   release:
     needs: publish
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+      id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: npm-package
-      - name: Attach verified tarball to the GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          asset="effect-octokit-${GITHUB_REF_NAME#v}.tgz"
-          mv package.tgz "${asset}"
-          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json assets > assets.json; then
-            if jq -e --arg name "${asset}" '.assets[] | select(.name == $name)' assets.json > /dev/null; then
-              gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --pattern "${asset}" --dir existing
-              cmp "${asset}" "existing/${asset}"
-            else
-              gh release upload "${GITHUB_REF_NAME}" "${asset}" --repo "${GITHUB_REPOSITORY}"
-            fi
-          else
-            gh release create "${GITHUB_REF_NAME}" "${asset}" --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes
-          fi
+          path: ${{ runner.temp }}/npm
+      - uses: kjanat/beepboop/actions/publish-tagged-release@v1
+        with:
+          asset-directory: ${{ runner.temp }}/npm
