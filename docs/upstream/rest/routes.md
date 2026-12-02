@@ -1,342 +1,288 @@
 # Route-only entries and version differences
 
-- `@octokit/types@16.0.0` (1,116 literal routes) is used by `octokit`, `octokit → @octokit/plugin-rest-endpoint-methods`, `octokit → @octokit/plugin-paginate-rest`.
-- `@octokit/types@18.0.0` (1,225 literal routes) is used by `@octokit/request`, `@octokit/plugin-paginate-rest`.
-- `@octokit/types@17.0.0` (1,110 literal routes) is used by `@octokit/plugin-rest-endpoint-methods`.
+- `@octokit/types@18.0.0` (1,225 literal routes) is used by `octokit`, `@octokit/request`, `@octokit/plugin-paginate-rest`, `octokit → @octokit/plugin-paginate-rest`.
+- `@octokit/types@17.0.0` (1,110 literal routes) is used by `@octokit/plugin-rest-endpoint-methods`, `octokit → @octokit/plugin-rest-endpoint-methods`.
 
-256 request routes have no named method at this baseline. 30 distinct named route templates are absent from the request map. An absent literal can still be passed via the dynamic overload. Match exact upstream route strings, including template variables.
+234 request routes have no named method at this baseline. 24 distinct named route templates are absent from the request map. An absent literal can still be passed via the dynamic overload. Match exact upstream route strings, including template variables.
 
 This table lists every route without a named method and every named route missing from a type map. Other routes are covered by the namespace tables and appear in every type map. The final column is the pagination plugin’s own classification.
 
-[Named methods](README.md) · [Types 16.0.0](https://unpkg.com/@octokit/types@16.0.0/dist-types/generated/Endpoints.d.ts) · [Types 18.0.0](https://unpkg.com/@octokit/types@18.0.0/dist-types/generated/Endpoints.d.ts) · [Types 17.0.0](https://unpkg.com/@octokit/types@17.0.0/dist-types/generated/Endpoints.d.ts)
+[Named methods](README.md) · [Types 18.0.0](https://unpkg.com/@octokit/types@18.0.0/dist-types/generated/Endpoints.d.ts) · [Types 17.0.0](https://unpkg.com/@octokit/types@17.0.0/dist-types/generated/Endpoints.d.ts)
 
-| Exact route                                                                                                              | Named | Types 16.0.0 | Types 18.0.0 | Types 17.0.0 | Pagination |
-| ------------------------------------------------------------------------------------------------------------------------ | ----- | ------------ | ------------ | ------------ | ---------- |
-| `DELETE /enterprises/{enterprise}/actions/oidc/customization/properties/repo/{custom_property_name}`                     | —     | —            | yes          | —            | —          |
-| `DELETE /enterprises/{enterprise}/copilot/policies/coding_agent/organizations`                                           | —     | —            | yes          | —            | —          |
-| `DELETE /organizations/{org}/settings/billing/budgets/{budget_id}`                                                       | —     | —            | yes          | yes          | —          |
-| `DELETE /orgs/{org}/actions/oidc/customization/properties/repo/{custom_property_name}`                                   | —     | —            | yes          | —            | —          |
-| `DELETE /orgs/{org}/actions/permissions/self-hosted-runners/repositories/{repository_id}`                                | —     | yes          | yes          | yes          | —          |
-| `DELETE /orgs/{org}/actions/runner-groups/{runner_group_id}`                                                             | —     | yes          | yes          | yes          | —          |
-| `DELETE /orgs/{org}/actions/runner-groups/{runner_group_id}/repositories/{repository_id}`                                | —     | yes          | yes          | yes          | —          |
-| `DELETE /orgs/{org}/actions/runner-groups/{runner_group_id}/runners/{runner_id}`                                         | —     | yes          | yes          | yes          | —          |
-| `DELETE /orgs/{org}/agents/secrets/{secret_name}`                                                                        | —     | —            | yes          | —            | —          |
-| `DELETE /orgs/{org}/agents/secrets/{secret_name}/repositories/{repository_id}`                                           | —     | —            | yes          | —            | —          |
-| `DELETE /orgs/{org}/agents/variables/{name}`                                                                             | —     | —            | yes          | —            | —          |
-| `DELETE /orgs/{org}/agents/variables/{name}/repositories/{repository_id}`                                                | —     | —            | yes          | —            | —          |
-| `DELETE /orgs/{org}/codespaces/access/selected_users`                                                                    | —     | yes          | yes          | yes          | —          |
-| `DELETE /orgs/{org}/copilot-spaces/{space_number}`                                                                       | —     | —            | yes          | —            | —          |
-| `DELETE /orgs/{org}/copilot-spaces/{space_number}/collaborators/{actor_type}/{actor_identifier}`                         | —     | —            | yes          | —            | —          |
-| `DELETE /orgs/{org}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                         | —     | —            | yes          | —            | —          |
-| `DELETE /orgs/{org}/copilot/coding-agent/permissions/repositories/{repository_id}`                                       | —     | —            | yes          | —            | —          |
-| `DELETE /orgs/{org}/issue-fields/{issue_field_id}`                                                                       | —     | —            | yes          | —            | —          |
-| `DELETE /orgs/{org}/secret-scanning/custom-patterns`                                                                     | —     | —            | yes          | —            | —          |
-| `DELETE /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}`                                                   | yes   | yes          | —            | yes          | —          |
-| `DELETE /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}`                         | yes   | yes          | —            | yes          | —          |
-| `DELETE /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}/reactions/{reaction_id}` | yes   | yes          | —            | yes          | —          |
-| `DELETE /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/reactions/{reaction_id}`                           | yes   | yes          | —            | yes          | —          |
-| `DELETE /orgs/{org}/teams/{team_slug}/projects/{project_id}`                                                             | —     | yes          | —            | —            | —          |
-| `DELETE /projects/columns/{column_id}`                                                                                   | —     | yes          | —            | —            | —          |
-| `DELETE /projects/{project_id}`                                                                                          | —     | yes          | —            | —            | —          |
-| `DELETE /projects/{project_id}/collaborators/{username}`                                                                 | —     | yes          | —            | —            | —          |
-| `DELETE /repos/{owner}/{repo}/agents/secrets/{secret_name}`                                                              | —     | —            | yes          | —            | —          |
-| `DELETE /repos/{owner}/{repo}/agents/variables/{name}`                                                                   | —     | —            | yes          | —            | —          |
-| `DELETE /repos/{owner}/{repo}/import`                                                                                    | —     | yes          | yes          | yes          | —          |
-| `DELETE /repos/{owner}/{repo}/interaction-limits/pulls/bypass-list`                                                      | —     | —            | yes          | —            | —          |
-| `DELETE /repos/{owner}/{repo}/issues/comments/{comment_id}/pin`                                                          | —     | —            | yes          | —            | —          |
-| `DELETE /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values/{issue_field_id}`                                 | —     | —            | yes          | —            | —          |
-| `DELETE /repos/{owner}/{repo}/secret-scanning/custom-patterns`                                                           | —     | —            | yes          | —            | —          |
-| `DELETE /repos/{owner}/{repo}/tags/protection/{tag_protection_id}`                                                       | —     | yes          | —            | yes          | —          |
-| `DELETE /teams/{team_id}`                                                                                                | —     | yes          | yes          | yes          | —          |
-| `DELETE /teams/{team_id}/discussions/{discussion_number}`                                                                | —     | yes          | —            | yes          | —          |
-| `DELETE /teams/{team_id}/discussions/{discussion_number}/comments/{comment_number}`                                      | —     | yes          | —            | yes          | —          |
-| `DELETE /teams/{team_id}/members/{username}`                                                                             | —     | yes          | yes          | yes          | —          |
-| `DELETE /teams/{team_id}/memberships/{username}`                                                                         | —     | yes          | yes          | yes          | —          |
-| `DELETE /teams/{team_id}/projects/{project_id}`                                                                          | —     | yes          | —            | —            | —          |
-| `DELETE /teams/{team_id}/repos/{owner}/{repo}`                                                                           | —     | yes          | yes          | yes          | —          |
-| `DELETE /users/{username}/copilot-spaces/{space_number}`                                                                 | —     | —            | yes          | —            | —          |
-| `DELETE /users/{username}/copilot-spaces/{space_number}/collaborators/{actor_type}/{actor_identifier}`                   | —     | —            | yes          | —            | —          |
-| `DELETE /users/{username}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                   | —     | —            | yes          | —            | —          |
-| `GET /agents/repos/{owner}/{repo}/tasks`                                                                                 | —     | —            | yes          | —            | —          |
-| `GET /agents/repos/{owner}/{repo}/tasks/{task_id}`                                                                       | —     | —            | yes          | —            | —          |
-| `GET /agents/tasks`                                                                                                      | —     | —            | yes          | —            | —          |
-| `GET /agents/tasks/{task_id}`                                                                                            | —     | —            | yes          | —            | —          |
-| `GET /assignments/{assignment_id}`                                                                                       | —     | yes          | yes          | yes          | —          |
-| `GET /assignments/{assignment_id}/accepted_assignments`                                                                  | —     | yes          | yes          | yes          | yes        |
-| `GET /assignments/{assignment_id}/grades`                                                                                | —     | yes          | yes          | yes          | —          |
-| `GET /classrooms`                                                                                                        | —     | yes          | yes          | yes          | yes        |
-| `GET /classrooms/{classroom_id}`                                                                                         | —     | yes          | yes          | yes          | —          |
-| `GET /classrooms/{classroom_id}/assignments`                                                                             | —     | yes          | yes          | yes          | yes        |
-| `GET /enterprises/{enterprise}/actions/cache/retention-limit`                                                            | —     | —            | yes          | yes          | —          |
-| `GET /enterprises/{enterprise}/actions/cache/storage-limit`                                                              | —     | —            | yes          | yes          | —          |
-| `GET /enterprises/{enterprise}/actions/oidc/customization/properties/repo`                                               | —     | —            | yes          | —            | —          |
-| `GET /enterprises/{enterprise}/copilot/metrics/reports/enterprise-1-day`                                                 | —     | —            | yes          | —            | —          |
-| `GET /enterprises/{enterprise}/copilot/metrics/reports/enterprise-28-day/latest`                                         | —     | —            | yes          | —            | —          |
-| `GET /enterprises/{enterprise}/copilot/metrics/reports/repos-1-day`                                                      | —     | —            | yes          | —            | —          |
-| `GET /enterprises/{enterprise}/copilot/metrics/reports/user-teams-1-day`                                                 | —     | —            | yes          | —            | —          |
-| `GET /enterprises/{enterprise}/copilot/metrics/reports/users-1-day`                                                      | —     | —            | yes          | —            | —          |
-| `GET /enterprises/{enterprise}/copilot/metrics/reports/users-28-day/latest`                                              | —     | —            | yes          | —            | —          |
-| `GET /enterprises/{enterprise}/dependabot/repository-access`                                                             | —     | —            | yes          | —            | —          |
-| `GET /organizations/{org}/actions/cache/retention-limit`                                                                 | —     | —            | yes          | yes          | —          |
-| `GET /organizations/{org}/actions/cache/storage-limit`                                                                   | —     | —            | yes          | yes          | —          |
-| `GET /organizations/{org}/dependabot/repository-access`                                                                  | yes   | yes          | —            | yes          | yes        |
-| `GET /organizations/{org}/org-properties/values`                                                                         | yes   | yes          | —            | yes          | —          |
-| `GET /organizations/{org}/settings/billing/ai_credit/usage`                                                              | —     | —            | yes          | —            | —          |
-| `GET /organizations/{org}/settings/billing/budgets`                                                                      | —     | —            | yes          | yes          | —          |
-| `GET /organizations/{org}/settings/billing/budgets/{budget_id}`                                                          | —     | —            | yes          | yes          | —          |
-| `GET /organizations/{org}/settings/billing/usage/summary`                                                                | —     | —            | yes          | yes          | —          |
-| `GET /orgs/{org_id}/codespaces`                                                                                          | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/actions/oidc/customization/properties/repo`                                                             | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/actions/permissions/artifact-and-log-retention`                                                         | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/actions/permissions/fork-pr-contributor-approval`                                                       | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/actions/permissions/fork-pr-workflows-private-repos`                                                    | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/actions/permissions/self-hosted-runners`                                                                | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/actions/permissions/self-hosted-runners/repositories`                                                   | —     | yes          | yes          | yes          | yes        |
-| `GET /orgs/{org}/actions/runner-groups`                                                                                  | —     | yes          | yes          | yes          | yes        |
-| `GET /orgs/{org}/actions/runner-groups/{runner_group_id}`                                                                | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/actions/runner-groups/{runner_group_id}/repositories`                                                   | —     | yes          | yes          | yes          | yes        |
-| `GET /orgs/{org}/actions/runner-groups/{runner_group_id}/runners`                                                        | —     | yes          | yes          | yes          | yes        |
-| `GET /orgs/{org}/agents/secrets`                                                                                         | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/agents/secrets/public-key`                                                                              | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/agents/secrets/{secret_name}`                                                                           | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/agents/secrets/{secret_name}/repositories`                                                              | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/agents/variables`                                                                                       | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/agents/variables/{name}`                                                                                | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/agents/variables/{name}/repositories`                                                                   | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/artifacts/metadata/deployment-record/cluster/{cluster}/jobs/{job_id}`                                   | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/artifacts/{subject_digest}/metadata/deployment-records`                                                 | —     | —            | yes          | yes          | —          |
-| `GET /orgs/{org}/copilot-spaces`                                                                                         | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot-spaces/{space_number}`                                                                          | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot-spaces/{space_number}/collaborators`                                                            | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot-spaces/{space_number}/resources`                                                                | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                            | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot/coding-agent/permissions`                                                                       | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot/coding-agent/permissions/repositories`                                                          | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot/content_exclusion`                                                                              | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot/metrics`                                                                                        | yes   | yes          | —            | yes          | yes        |
-| `GET /orgs/{org}/copilot/metrics/reports/organization-1-day`                                                             | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot/metrics/reports/organization-28-day/latest`                                                     | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot/metrics/reports/repos-1-day`                                                                    | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot/metrics/reports/user-teams-1-day`                                                               | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot/metrics/reports/users-1-day`                                                                    | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/copilot/metrics/reports/users-28-day/latest`                                                            | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/dependabot/repository-access`                                                                           | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/insights/api/route-stats/{actor_type}/{actor_id}`                                                       | —     | yes          | yes          | yes          | yes        |
-| `GET /orgs/{org}/insights/api/subject-stats`                                                                             | —     | yes          | yes          | yes          | yes        |
-| `GET /orgs/{org}/insights/api/summary-stats`                                                                             | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/insights/api/summary-stats/users/{user_id}`                                                             | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/insights/api/summary-stats/{actor_type}/{actor_id}`                                                     | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/insights/api/time-stats`                                                                                | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/insights/api/time-stats/users/{user_id}`                                                                | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/insights/api/time-stats/{actor_type}/{actor_id}`                                                        | —     | yes          | yes          | yes          | —          |
-| `GET /orgs/{org}/insights/api/user-stats/{user_id}`                                                                      | —     | yes          | yes          | yes          | yes        |
-| `GET /orgs/{org}/interaction-limits/pulls/creation-cap`                                                                  | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/issue-fields`                                                                                           | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/projects`                                                                                               | —     | yes          | —            | —            | yes        |
-| `GET /orgs/{org}/projectsV2/{project_number}/views/{view_number}/items`                                                  | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/secret-scanning/custom-patterns`                                                                        | —     | —            | yes          | —            | —          |
-| `GET /orgs/{org}/settings/billing/actions`                                                                               | yes   | yes          | —            | —            | —          |
-| `GET /orgs/{org}/settings/billing/packages`                                                                              | yes   | yes          | —            | —            | —          |
-| `GET /orgs/{org}/settings/billing/shared-storage`                                                                        | yes   | yes          | —            | —            | —          |
-| `GET /orgs/{org}/team/{team_slug}/copilot/metrics`                                                                       | yes   | yes          | —            | yes          | yes        |
-| `GET /orgs/{org}/teams/{team_slug}/discussions`                                                                          | yes   | yes          | —            | yes          | yes        |
-| `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}`                                                      | yes   | yes          | —            | yes          | —          |
-| `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments`                                             | yes   | yes          | —            | yes          | yes        |
-| `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}`                            | yes   | yes          | —            | yes          | —          |
-| `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}/reactions`                  | yes   | yes          | —            | yes          | yes        |
-| `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/reactions`                                            | yes   | yes          | —            | yes          | yes        |
-| `GET /orgs/{org}/teams/{team_slug}/projects`                                                                             | —     | yes          | —            | —            | yes        |
-| `GET /orgs/{org}/teams/{team_slug}/projects/{project_id}`                                                                | —     | yes          | —            | —            | —          |
-| `GET /projects/columns/{column_id}`                                                                                      | —     | yes          | —            | —            | —          |
-| `GET /projects/{project_id}`                                                                                             | —     | yes          | —            | —            | —          |
-| `GET /projects/{project_id}/collaborators`                                                                               | —     | yes          | —            | —            | yes        |
-| `GET /projects/{project_id}/collaborators/{username}/permission`                                                         | —     | yes          | —            | —            | —          |
-| `GET /repos/{owner}/{repo}/actions/cache/retention-limit`                                                                | —     | —            | yes          | yes          | —          |
-| `GET /repos/{owner}/{repo}/actions/cache/storage-limit`                                                                  | —     | —            | yes          | yes          | —          |
-| `GET /repos/{owner}/{repo}/actions/concurrency_groups`                                                                   | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}`                                          | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/actions/permissions/artifact-and-log-retention`                                               | —     | yes          | yes          | yes          | —          |
-| `GET /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval`                                             | —     | yes          | yes          | yes          | —          |
-| `GET /repos/{owner}/{repo}/actions/permissions/fork-pr-workflows-private-repos`                                          | —     | yes          | yes          | yes          | —          |
-| `GET /repos/{owner}/{repo}/actions/runs/{run_id}/concurrency_groups`                                                     | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/agents/organization-secrets`                                                                  | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/agents/organization-variables`                                                                | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/agents/secrets`                                                                               | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/agents/secrets/public-key`                                                                    | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/agents/secrets/{secret_name}`                                                                 | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/agents/variables`                                                                             | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/agents/variables/{name}`                                                                      | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/code-quality/findings`                                                                        | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/code-quality/findings/{finding_number}`                                                       | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/code-quality/setup`                                                                           | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/code-scanning/alerts/{alert_id}`                                                              | —     | yes          | yes          | yes          | —          |
-| `GET /repos/{owner}/{repo}/copilot/cloud-agent/configuration`                                                            | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/dependency-graph/sbom/fetch-report/{sbom_uuid}`                                               | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/dependency-graph/sbom/generate-report`                                                        | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/hash-algorithm`                                                                               | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/import`                                                                                       | —     | yes          | yes          | yes          | —          |
-| `GET /repos/{owner}/{repo}/import/authors`                                                                               | —     | yes          | yes          | yes          | —          |
-| `GET /repos/{owner}/{repo}/import/large_files`                                                                           | —     | yes          | yes          | yes          | —          |
-| `GET /repos/{owner}/{repo}/interaction-limits/pulls/bypass-list`                                                         | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/interaction-limits/pulls/creation-cap`                                                        | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/issue-types`                                                                                  | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values`                                                     | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/issues/{issue_number}/suggestions`                                                            | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/projects`                                                                                     | —     | yes          | —            | —            | yes        |
-| `GET /repos/{owner}/{repo}/pulls/{pull_number}/merge-async/{uuid}`                                                       | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/secret-scanning/custom-patterns`                                                              | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/stacks`                                                                                       | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/stacks/{stack_number}`                                                                        | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/stargazers/count`                                                                             | —     | —            | yes          | —            | —          |
-| `GET /repos/{owner}/{repo}/tags/protection`                                                                              | —     | yes          | —            | yes          | —          |
-| `GET /teams/{team_id}`                                                                                                   | —     | yes          | yes          | yes          | —          |
-| `GET /teams/{team_id}/discussions`                                                                                       | —     | yes          | —            | yes          | yes        |
-| `GET /teams/{team_id}/discussions/{discussion_number}`                                                                   | —     | yes          | —            | yes          | —          |
-| `GET /teams/{team_id}/discussions/{discussion_number}/comments`                                                          | —     | yes          | —            | yes          | yes        |
-| `GET /teams/{team_id}/discussions/{discussion_number}/comments/{comment_number}`                                         | —     | yes          | —            | yes          | —          |
-| `GET /teams/{team_id}/discussions/{discussion_number}/comments/{comment_number}/reactions`                               | —     | yes          | —            | yes          | yes        |
-| `GET /teams/{team_id}/discussions/{discussion_number}/reactions`                                                         | —     | yes          | —            | yes          | yes        |
-| `GET /teams/{team_id}/invitations`                                                                                       | —     | yes          | yes          | yes          | yes        |
-| `GET /teams/{team_id}/members`                                                                                           | —     | yes          | yes          | yes          | yes        |
-| `GET /teams/{team_id}/members/{username}`                                                                                | —     | yes          | yes          | yes          | —          |
-| `GET /teams/{team_id}/memberships/{username}`                                                                            | —     | yes          | yes          | yes          | —          |
-| `GET /teams/{team_id}/projects`                                                                                          | —     | yes          | —            | —            | yes        |
-| `GET /teams/{team_id}/projects/{project_id}`                                                                             | —     | yes          | —            | —            | —          |
-| `GET /teams/{team_id}/repos`                                                                                             | —     | yes          | yes          | yes          | yes        |
-| `GET /teams/{team_id}/repos/{owner}/{repo}`                                                                              | —     | yes          | yes          | yes          | —          |
-| `GET /teams/{team_id}/teams`                                                                                             | —     | yes          | yes          | yes          | yes        |
-| `GET /users/{username}/copilot-spaces`                                                                                   | —     | —            | yes          | —            | —          |
-| `GET /users/{username}/copilot-spaces/{space_number}`                                                                    | —     | —            | yes          | —            | —          |
-| `GET /users/{username}/copilot-spaces/{space_number}/collaborators`                                                      | —     | —            | yes          | —            | —          |
-| `GET /users/{username}/copilot-spaces/{space_number}/resources`                                                          | —     | —            | yes          | —            | —          |
-| `GET /users/{username}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                      | —     | —            | yes          | —            | —          |
-| `GET /users/{username}/projects`                                                                                         | —     | yes          | —            | —            | yes        |
-| `GET /users/{username}/projectsV2/{project_number}/views/{view_number}/items`                                            | —     | —            | yes          | —            | —          |
-| `GET /users/{username}/settings/billing/actions`                                                                         | yes   | yes          | —            | —            | —          |
-| `GET /users/{username}/settings/billing/ai_credit/usage`                                                                 | —     | —            | yes          | —            | —          |
-| `GET /users/{username}/settings/billing/packages`                                                                        | yes   | yes          | —            | —            | —          |
-| `GET /users/{username}/settings/billing/shared-storage`                                                                  | yes   | yes          | —            | —            | —          |
-| `GET /users/{username}/settings/billing/usage/summary`                                                                   | —     | —            | yes          | yes          | —          |
-| `PATCH /enterprises/{enterprise}/dependabot/repository-access`                                                           | —     | —            | yes          | —            | —          |
-| `PATCH /organizations/{org}/dependabot/repository-access`                                                                | yes   | yes          | —            | yes          | —          |
-| `PATCH /organizations/{org}/org-properties/values`                                                                       | yes   | yes          | —            | yes          | —          |
-| `PATCH /organizations/{org}/settings/billing/budgets/{budget_id}`                                                        | —     | —            | yes          | yes          | —          |
-| `PATCH /orgs/{org}/actions/runner-groups/{runner_group_id}`                                                              | —     | yes          | yes          | yes          | —          |
-| `PATCH /orgs/{org}/agents/variables/{name}`                                                                              | —     | —            | yes          | —            | —          |
-| `PATCH /orgs/{org}/dependabot/repository-access`                                                                         | —     | —            | yes          | —            | —          |
-| `PATCH /orgs/{org}/interaction-limits/pulls/creation-cap`                                                                | —     | —            | yes          | —            | —          |
-| `PATCH /orgs/{org}/issue-fields/{issue_field_id}`                                                                        | —     | —            | yes          | —            | —          |
-| `PATCH /orgs/{org}/secret-scanning/custom-patterns/{pattern_id}`                                                         | —     | —            | yes          | —            | —          |
-| `PATCH /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}`                                                    | yes   | yes          | —            | yes          | —          |
-| `PATCH /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}`                          | yes   | yes          | —            | yes          | —          |
-| `PATCH /projects/columns/{column_id}`                                                                                    | —     | yes          | —            | —            | —          |
-| `PATCH /projects/{project_id}`                                                                                           | —     | yes          | —            | —            | —          |
-| `PATCH /repos/{owner}/{repo}/agents/variables/{name}`                                                                    | —     | —            | yes          | —            | —          |
-| `PATCH /repos/{owner}/{repo}/code-quality/setup`                                                                         | —     | —            | yes          | —            | —          |
-| `PATCH /repos/{owner}/{repo}/import`                                                                                     | —     | yes          | yes          | yes          | —          |
-| `PATCH /repos/{owner}/{repo}/import/authors/{author_id}`                                                                 | —     | yes          | yes          | yes          | —          |
-| `PATCH /repos/{owner}/{repo}/import/lfs`                                                                                 | —     | yes          | yes          | yes          | —          |
-| `PATCH /repos/{owner}/{repo}/interaction-limits/pulls/creation-cap`                                                      | —     | —            | yes          | —            | —          |
-| `PATCH /repos/{owner}/{repo}/secret-scanning/custom-patterns/{pattern_id}`                                               | —     | —            | yes          | —            | —          |
-| `PATCH /teams/{team_id}`                                                                                                 | —     | yes          | yes          | yes          | —          |
-| `PATCH /teams/{team_id}/discussions/{discussion_number}`                                                                 | —     | yes          | —            | yes          | —          |
-| `PATCH /teams/{team_id}/discussions/{discussion_number}/comments/{comment_number}`                                       | —     | yes          | —            | yes          | —          |
-| `POST /agents/repos/{owner}/{repo}/tasks`                                                                                | —     | —            | yes          | —            | —          |
-| `POST /enterprises/{enterprise}/actions/oidc/customization/properties/repo`                                              | —     | —            | yes          | —            | —          |
-| `POST /enterprises/{enterprise}/copilot/policies/coding_agent/organizations`                                             | —     | —            | yes          | —            | —          |
-| `POST /organizations/{org}/settings/billing/budgets`                                                                     | —     | —            | yes          | —            | —          |
-| `POST /orgs/{org}/actions/oidc/customization/properties/repo`                                                            | —     | —            | yes          | —            | —          |
-| `POST /orgs/{org}/actions/runner-groups`                                                                                 | —     | yes          | yes          | yes          | —          |
-| `POST /orgs/{org}/agents/variables`                                                                                      | —     | —            | yes          | —            | —          |
-| `POST /orgs/{org}/artifacts/metadata/deployment-record`                                                                  | —     | —            | yes          | yes          | —          |
-| `POST /orgs/{org}/artifacts/metadata/deployment-record/cluster/{cluster}`                                                | —     | —            | yes          | yes          | —          |
-| `POST /orgs/{org}/artifacts/metadata/deployment-record/cluster/{cluster}/jobs`                                           | —     | —            | yes          | —            | —          |
-| `POST /orgs/{org}/codespaces/access/selected_users`                                                                      | —     | yes          | yes          | yes          | —          |
-| `POST /orgs/{org}/copilot-spaces`                                                                                        | —     | —            | yes          | —            | —          |
-| `POST /orgs/{org}/copilot-spaces/{space_number}/collaborators`                                                           | —     | —            | yes          | —            | —          |
-| `POST /orgs/{org}/copilot-spaces/{space_number}/resources`                                                               | —     | —            | yes          | —            | —          |
-| `POST /orgs/{org}/issue-fields`                                                                                          | —     | —            | yes          | —            | —          |
-| `POST /orgs/{org}/projects`                                                                                              | —     | yes          | —            | —            | —          |
-| `POST /orgs/{org}/projectsV2/{project_number}/drafts`                                                                    | —     | —            | yes          | yes          | —          |
-| `POST /orgs/{org}/projectsV2/{project_number}/fields`                                                                    | —     | —            | yes          | yes          | —          |
-| `POST /orgs/{org}/projectsV2/{project_number}/views`                                                                     | —     | —            | yes          | —            | —          |
-| `POST /orgs/{org}/secret-scanning/custom-patterns`                                                                       | —     | —            | yes          | —            | —          |
-| `POST /orgs/{org}/teams/{team_slug}/discussions`                                                                         | yes   | yes          | —            | yes          | —          |
-| `POST /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments`                                            | yes   | yes          | —            | yes          | —          |
-| `POST /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}/reactions`                 | yes   | yes          | —            | yes          | —          |
-| `POST /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/reactions`                                           | yes   | yes          | —            | yes          | —          |
-| `POST /orgs/{org}/{security_product}/{enablement}`                                                                       | —     | yes          | yes          | yes          | —          |
-| `POST /projects/columns/{column_id}/moves`                                                                               | —     | yes          | —            | —            | —          |
-| `POST /repos/{owner}/{repo}/agents/variables`                                                                            | —     | —            | yes          | —            | —          |
-| `POST /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values`                                                    | —     | —            | yes          | —            | —          |
-| `POST /repos/{owner}/{repo}/issues/{issue_number}/suggestions/{suggestion_id}/approve`                                   | —     | —            | yes          | —            | —          |
-| `POST /repos/{owner}/{repo}/issues/{issue_number}/suggestions/{suggestion_id}/dismiss`                                   | —     | —            | yes          | —            | —          |
-| `POST /repos/{owner}/{repo}/projects`                                                                                    | —     | yes          | —            | —            | —          |
-| `POST /repos/{owner}/{repo}/releases/{release_id}/assets{?name,label}`                                                   | yes   | —            | —            | —            | —          |
-| `POST /repos/{owner}/{repo}/secret-scanning/custom-patterns`                                                             | —     | —            | yes          | —            | —          |
-| `POST /repos/{owner}/{repo}/stacks`                                                                                      | —     | —            | yes          | —            | —          |
-| `POST /repos/{owner}/{repo}/stacks/{stack_number}/add`                                                                   | —     | —            | yes          | —            | —          |
-| `POST /repos/{owner}/{repo}/stacks/{stack_number}/unstack`                                                               | —     | —            | yes          | —            | —          |
-| `POST /repos/{owner}/{repo}/tags/protection`                                                                             | —     | yes          | —            | yes          | —          |
-| `POST /teams/{team_id}/discussions`                                                                                      | —     | yes          | —            | yes          | —          |
-| `POST /teams/{team_id}/discussions/{discussion_number}/comments`                                                         | —     | yes          | —            | yes          | —          |
-| `POST /teams/{team_id}/discussions/{discussion_number}/comments/{comment_number}/reactions`                              | —     | yes          | —            | yes          | —          |
-| `POST /teams/{team_id}/discussions/{discussion_number}/reactions`                                                        | —     | yes          | —            | yes          | —          |
-| `POST /user/projects`                                                                                                    | —     | yes          | —            | —            | —          |
-| `POST /user/{user_id}/projectsV2/{project_number}/drafts`                                                                | —     | —            | yes          | yes          | —          |
-| `POST /users/{user_id}/projectsV2/{project_number}/views`                                                                | —     | —            | yes          | —            | —          |
-| `POST /users/{username}/copilot-spaces`                                                                                  | —     | —            | yes          | —            | —          |
-| `POST /users/{username}/copilot-spaces/{space_number}/collaborators`                                                     | —     | —            | yes          | —            | —          |
-| `POST /users/{username}/copilot-spaces/{space_number}/resources`                                                         | —     | —            | yes          | —            | —          |
-| `POST /users/{username}/projectsV2/{project_number}/fields`                                                              | —     | —            | yes          | yes          | —          |
-| `POST {origin}/repos/{owner}/{repo}/releases/{release_id}/assets{?name,label}`                                           | —     | yes          | yes          | yes          | —          |
-| `PUT /enterprises/{enterprise}/actions/cache/retention-limit`                                                            | —     | —            | yes          | yes          | —          |
-| `PUT /enterprises/{enterprise}/actions/cache/storage-limit`                                                              | —     | —            | yes          | yes          | —          |
-| `PUT /enterprises/{enterprise}/copilot/policies/coding_agent`                                                            | —     | —            | yes          | —            | —          |
-| `PUT /enterprises/{enterprise}/dependabot/repository-access/default-level`                                               | —     | —            | yes          | —            | —          |
-| `PUT /organizations/{org}/actions/cache/retention-limit`                                                                 | —     | —            | yes          | yes          | —          |
-| `PUT /organizations/{org}/actions/cache/storage-limit`                                                                   | —     | —            | yes          | yes          | —          |
-| `PUT /organizations/{org}/dependabot/repository-access/default-level`                                                    | yes   | yes          | —            | yes          | —          |
-| `PUT /orgs/{org}/actions/permissions/artifact-and-log-retention`                                                         | —     | yes          | yes          | yes          | —          |
-| `PUT /orgs/{org}/actions/permissions/fork-pr-contributor-approval`                                                       | —     | yes          | yes          | yes          | —          |
-| `PUT /orgs/{org}/actions/permissions/fork-pr-workflows-private-repos`                                                    | —     | yes          | yes          | yes          | —          |
-| `PUT /orgs/{org}/actions/permissions/self-hosted-runners`                                                                | —     | yes          | yes          | yes          | —          |
-| `PUT /orgs/{org}/actions/permissions/self-hosted-runners/repositories`                                                   | —     | yes          | yes          | yes          | —          |
-| `PUT /orgs/{org}/actions/permissions/self-hosted-runners/repositories/{repository_id}`                                   | —     | yes          | yes          | yes          | —          |
-| `PUT /orgs/{org}/actions/runner-groups/{runner_group_id}/repositories`                                                   | —     | yes          | yes          | yes          | —          |
-| `PUT /orgs/{org}/actions/runner-groups/{runner_group_id}/runners`                                                        | —     | yes          | yes          | yes          | —          |
-| `PUT /orgs/{org}/actions/runner-groups/{runner_group_id}/runners/{runner_id}`                                            | —     | yes          | yes          | yes          | —          |
-| `PUT /orgs/{org}/agents/secrets/{secret_name}`                                                                           | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/agents/secrets/{secret_name}/repositories`                                                              | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/agents/secrets/{secret_name}/repositories/{repository_id}`                                              | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/agents/variables/{name}/repositories`                                                                   | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/agents/variables/{name}/repositories/{repository_id}`                                                   | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/codespaces/access`                                                                                      | —     | yes          | yes          | yes          | —          |
-| `PUT /orgs/{org}/copilot-spaces/{space_number}`                                                                          | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/copilot-spaces/{space_number}/collaborators/{actor_type}/{actor_identifier}`                            | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                            | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/copilot/coding-agent/permissions`                                                                       | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/copilot/coding-agent/permissions/repositories`                                                          | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/copilot/coding-agent/permissions/repositories/{repository_id}`                                          | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/copilot/content_exclusion`                                                                              | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/dependabot/repository-access/default-level`                                                             | —     | —            | yes          | —            | —          |
-| `PUT /orgs/{org}/teams/{team_slug}/projects/{project_id}`                                                                | —     | yes          | —            | —            | —          |
-| `PUT /projects/{project_id}/collaborators/{username}`                                                                    | —     | yes          | —            | —            | —          |
-| `PUT /repos/{owner}/{repo}/actions/cache/retention-limit`                                                                | —     | —            | yes          | yes          | —          |
-| `PUT /repos/{owner}/{repo}/actions/cache/storage-limit`                                                                  | —     | —            | yes          | yes          | —          |
-| `PUT /repos/{owner}/{repo}/actions/permissions/artifact-and-log-retention`                                               | —     | yes          | yes          | yes          | —          |
-| `PUT /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval`                                             | —     | yes          | yes          | yes          | —          |
-| `PUT /repos/{owner}/{repo}/actions/permissions/fork-pr-workflows-private-repos`                                          | —     | yes          | yes          | yes          | —          |
-| `PUT /repos/{owner}/{repo}/agents/secrets/{secret_name}`                                                                 | —     | —            | yes          | —            | —          |
-| `PUT /repos/{owner}/{repo}/import`                                                                                       | —     | yes          | yes          | yes          | —          |
-| `PUT /repos/{owner}/{repo}/interaction-limits/pulls/bypass-list`                                                         | —     | —            | yes          | —            | —          |
-| `PUT /repos/{owner}/{repo}/issues/comments/{comment_id}/pin`                                                             | —     | —            | yes          | —            | —          |
-| `PUT /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values`                                                     | —     | —            | yes          | —            | —          |
-| `PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge-async`                                                              | —     | —            | yes          | —            | —          |
-| `PUT /teams/{team_id}/members/{username}`                                                                                | —     | yes          | yes          | yes          | —          |
-| `PUT /teams/{team_id}/memberships/{username}`                                                                            | —     | yes          | yes          | yes          | —          |
-| `PUT /teams/{team_id}/projects/{project_id}`                                                                             | —     | yes          | —            | —            | —          |
-| `PUT /teams/{team_id}/repos/{owner}/{repo}`                                                                              | —     | yes          | yes          | yes          | —          |
-| `PUT /users/{username}/copilot-spaces/{space_number}`                                                                    | —     | —            | yes          | —            | —          |
-| `PUT /users/{username}/copilot-spaces/{space_number}/collaborators/{actor_type}/{actor_identifier}`                      | —     | —            | yes          | —            | —          |
-| `PUT /users/{username}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                      | —     | —            | yes          | —            | —          |
+| Exact route                                                                                                              | Named | Types 18.0.0 | Types 17.0.0 | Pagination |
+| ------------------------------------------------------------------------------------------------------------------------ | ----- | ------------ | ------------ | ---------- |
+| `DELETE /enterprises/{enterprise}/actions/oidc/customization/properties/repo/{custom_property_name}`                     | —     | yes          | —            | —          |
+| `DELETE /enterprises/{enterprise}/copilot/policies/coding_agent/organizations`                                           | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/actions/oidc/customization/properties/repo/{custom_property_name}`                                   | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/actions/permissions/self-hosted-runners/repositories/{repository_id}`                                | —     | yes          | yes          | —          |
+| `DELETE /orgs/{org}/actions/runner-groups/{runner_group_id}`                                                             | —     | yes          | yes          | —          |
+| `DELETE /orgs/{org}/actions/runner-groups/{runner_group_id}/repositories/{repository_id}`                                | —     | yes          | yes          | —          |
+| `DELETE /orgs/{org}/actions/runner-groups/{runner_group_id}/runners/{runner_id}`                                         | —     | yes          | yes          | —          |
+| `DELETE /orgs/{org}/agents/secrets/{secret_name}`                                                                        | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/agents/secrets/{secret_name}/repositories/{repository_id}`                                           | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/agents/variables/{name}`                                                                             | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/agents/variables/{name}/repositories/{repository_id}`                                                | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/codespaces/access/selected_users`                                                                    | —     | yes          | yes          | —          |
+| `DELETE /orgs/{org}/copilot-spaces/{space_number}`                                                                       | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/copilot-spaces/{space_number}/collaborators/{actor_type}/{actor_identifier}`                         | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                         | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/copilot/coding-agent/permissions/repositories/{repository_id}`                                       | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/issue-fields/{issue_field_id}`                                                                       | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/secret-scanning/custom-patterns`                                                                     | —     | yes          | —            | —          |
+| `DELETE /orgs/{org}/security-managers/teams/{team_slug}`                                                                 | —     | yes          | yes          | —          |
+| `DELETE /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}`                                                   | yes   | —            | yes          | —          |
+| `DELETE /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}`                         | yes   | —            | yes          | —          |
+| `DELETE /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}/reactions/{reaction_id}` | yes   | —            | yes          | —          |
+| `DELETE /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/reactions/{reaction_id}`                           | yes   | —            | yes          | —          |
+| `DELETE /repos/{owner}/{repo}/agents/secrets/{secret_name}`                                                              | —     | yes          | —            | —          |
+| `DELETE /repos/{owner}/{repo}/agents/variables/{name}`                                                                   | —     | yes          | —            | —          |
+| `DELETE /repos/{owner}/{repo}/import`                                                                                    | —     | yes          | yes          | —          |
+| `DELETE /repos/{owner}/{repo}/interaction-limits/pulls/bypass-list`                                                      | —     | yes          | —            | —          |
+| `DELETE /repos/{owner}/{repo}/issues/comments/{comment_id}/pin`                                                          | —     | yes          | —            | —          |
+| `DELETE /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values/{issue_field_id}`                                 | —     | yes          | —            | —          |
+| `DELETE /repos/{owner}/{repo}/secret-scanning/custom-patterns`                                                           | —     | yes          | —            | —          |
+| `DELETE /repos/{owner}/{repo}/tags/protection/{tag_protection_id}`                                                       | —     | —            | yes          | —          |
+| `DELETE /teams/{team_id}`                                                                                                | —     | yes          | yes          | —          |
+| `DELETE /teams/{team_id}/discussions/{discussion_number}`                                                                | —     | —            | yes          | —          |
+| `DELETE /teams/{team_id}/discussions/{discussion_number}/comments/{comment_number}`                                      | —     | —            | yes          | —          |
+| `DELETE /teams/{team_id}/members/{username}`                                                                             | —     | yes          | yes          | —          |
+| `DELETE /teams/{team_id}/memberships/{username}`                                                                         | —     | yes          | yes          | —          |
+| `DELETE /teams/{team_id}/repos/{owner}/{repo}`                                                                           | —     | yes          | yes          | —          |
+| `DELETE /users/{username}/copilot-spaces/{space_number}`                                                                 | —     | yes          | —            | —          |
+| `DELETE /users/{username}/copilot-spaces/{space_number}/collaborators/{actor_type}/{actor_identifier}`                   | —     | yes          | —            | —          |
+| `DELETE /users/{username}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                   | —     | yes          | —            | —          |
+| `GET /agents/repos/{owner}/{repo}/tasks`                                                                                 | —     | yes          | —            | yes        |
+| `GET /agents/repos/{owner}/{repo}/tasks/{task_id}`                                                                       | —     | yes          | —            | —          |
+| `GET /agents/tasks`                                                                                                      | —     | yes          | —            | yes        |
+| `GET /agents/tasks/{task_id}`                                                                                            | —     | yes          | —            | —          |
+| `GET /assignments/{assignment_id}`                                                                                       | —     | yes          | yes          | —          |
+| `GET /assignments/{assignment_id}/accepted_assignments`                                                                  | —     | yes          | yes          | yes        |
+| `GET /assignments/{assignment_id}/grades`                                                                                | —     | yes          | yes          | —          |
+| `GET /classrooms`                                                                                                        | —     | yes          | yes          | yes        |
+| `GET /classrooms/{classroom_id}`                                                                                         | —     | yes          | yes          | —          |
+| `GET /classrooms/{classroom_id}/assignments`                                                                             | —     | yes          | yes          | yes        |
+| `GET /enterprises/{enterprise}/actions/oidc/customization/properties/repo`                                               | —     | yes          | —            | —          |
+| `GET /enterprises/{enterprise}/copilot/metrics/reports/enterprise-1-day`                                                 | —     | yes          | —            | —          |
+| `GET /enterprises/{enterprise}/copilot/metrics/reports/enterprise-28-day/latest`                                         | —     | yes          | —            | —          |
+| `GET /enterprises/{enterprise}/copilot/metrics/reports/repos-1-day`                                                      | —     | yes          | —            | —          |
+| `GET /enterprises/{enterprise}/copilot/metrics/reports/user-teams-1-day`                                                 | —     | yes          | —            | —          |
+| `GET /enterprises/{enterprise}/copilot/metrics/reports/users-1-day`                                                      | —     | yes          | —            | —          |
+| `GET /enterprises/{enterprise}/copilot/metrics/reports/users-28-day/latest`                                              | —     | yes          | —            | —          |
+| `GET /enterprises/{enterprise}/dependabot/repository-access`                                                             | —     | yes          | —            | yes        |
+| `GET /organizations/{org}/dependabot/repository-access`                                                                  | yes   | —            | yes          | —          |
+| `GET /organizations/{org}/org-properties/values`                                                                         | yes   | —            | yes          | —          |
+| `GET /organizations/{org}/settings/billing/ai_credit/usage`                                                              | —     | yes          | —            | —          |
+| `GET /orgs/{org_id}/codespaces`                                                                                          | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/actions/oidc/customization/properties/repo`                                                             | —     | yes          | —            | —          |
+| `GET /orgs/{org}/actions/permissions/artifact-and-log-retention`                                                         | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/actions/permissions/fork-pr-contributor-approval`                                                       | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/actions/permissions/fork-pr-workflows-private-repos`                                                    | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/actions/permissions/self-hosted-runners`                                                                | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/actions/permissions/self-hosted-runners/repositories`                                                   | —     | yes          | yes          | yes        |
+| `GET /orgs/{org}/actions/runner-groups`                                                                                  | —     | yes          | yes          | yes        |
+| `GET /orgs/{org}/actions/runner-groups/{runner_group_id}`                                                                | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/actions/runner-groups/{runner_group_id}/repositories`                                                   | —     | yes          | yes          | yes        |
+| `GET /orgs/{org}/actions/runner-groups/{runner_group_id}/runners`                                                        | —     | yes          | yes          | yes        |
+| `GET /orgs/{org}/agents/secrets`                                                                                         | —     | yes          | —            | yes        |
+| `GET /orgs/{org}/agents/secrets/public-key`                                                                              | —     | yes          | —            | —          |
+| `GET /orgs/{org}/agents/secrets/{secret_name}`                                                                           | —     | yes          | —            | —          |
+| `GET /orgs/{org}/agents/secrets/{secret_name}/repositories`                                                              | —     | yes          | —            | yes        |
+| `GET /orgs/{org}/agents/variables`                                                                                       | —     | yes          | —            | yes        |
+| `GET /orgs/{org}/agents/variables/{name}`                                                                                | —     | yes          | —            | —          |
+| `GET /orgs/{org}/agents/variables/{name}/repositories`                                                                   | —     | yes          | —            | yes        |
+| `GET /orgs/{org}/artifacts/metadata/deployment-record/cluster/{cluster}/jobs/{job_id}`                                   | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot-spaces`                                                                                         | —     | yes          | —            | yes        |
+| `GET /orgs/{org}/copilot-spaces/{space_number}`                                                                          | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot-spaces/{space_number}/collaborators`                                                            | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot-spaces/{space_number}/resources`                                                                | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                            | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot/coding-agent/permissions`                                                                       | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot/coding-agent/permissions/repositories`                                                          | —     | yes          | —            | yes        |
+| `GET /orgs/{org}/copilot/content_exclusion`                                                                              | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot/metrics`                                                                                        | yes   | —            | yes          | —          |
+| `GET /orgs/{org}/copilot/metrics/reports/organization-1-day`                                                             | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot/metrics/reports/organization-28-day/latest`                                                     | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot/metrics/reports/repos-1-day`                                                                    | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot/metrics/reports/user-teams-1-day`                                                               | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot/metrics/reports/users-1-day`                                                                    | —     | yes          | —            | —          |
+| `GET /orgs/{org}/copilot/metrics/reports/users-28-day/latest`                                                            | —     | yes          | —            | —          |
+| `GET /orgs/{org}/dependabot/repository-access`                                                                           | —     | yes          | —            | yes        |
+| `GET /orgs/{org}/insights/api/route-stats/{actor_type}/{actor_id}`                                                       | —     | yes          | yes          | yes        |
+| `GET /orgs/{org}/insights/api/subject-stats`                                                                             | —     | yes          | yes          | yes        |
+| `GET /orgs/{org}/insights/api/summary-stats`                                                                             | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/insights/api/summary-stats/users/{user_id}`                                                             | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/insights/api/summary-stats/{actor_type}/{actor_id}`                                                     | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/insights/api/time-stats`                                                                                | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/insights/api/time-stats/users/{user_id}`                                                                | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/insights/api/time-stats/{actor_type}/{actor_id}`                                                        | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/insights/api/user-stats/{user_id}`                                                                      | —     | yes          | yes          | yes        |
+| `GET /orgs/{org}/interaction-limits/pulls/creation-cap`                                                                  | —     | yes          | —            | —          |
+| `GET /orgs/{org}/issue-fields`                                                                                           | —     | yes          | —            | —          |
+| `GET /orgs/{org}/projectsV2/{project_number}/views/{view_number}/items`                                                  | —     | yes          | —            | yes        |
+| `GET /orgs/{org}/secret-scanning/custom-patterns`                                                                        | —     | yes          | —            | yes        |
+| `GET /orgs/{org}/security-managers`                                                                                      | —     | yes          | yes          | —          |
+| `GET /orgs/{org}/team/{team_slug}/copilot/metrics`                                                                       | yes   | —            | yes          | —          |
+| `GET /orgs/{org}/teams/{team_slug}/discussions`                                                                          | yes   | —            | yes          | —          |
+| `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}`                                                      | yes   | —            | yes          | —          |
+| `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments`                                             | yes   | —            | yes          | —          |
+| `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}`                            | yes   | —            | yes          | —          |
+| `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}/reactions`                  | yes   | —            | yes          | —          |
+| `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/reactions`                                            | yes   | —            | yes          | —          |
+| `GET /repos/{owner}/{repo}/actions/concurrency_groups`                                                                   | —     | yes          | —            | yes        |
+| `GET /repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}`                                          | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/actions/permissions/artifact-and-log-retention`                                               | —     | yes          | yes          | —          |
+| `GET /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval`                                             | —     | yes          | yes          | —          |
+| `GET /repos/{owner}/{repo}/actions/permissions/fork-pr-workflows-private-repos`                                          | —     | yes          | yes          | —          |
+| `GET /repos/{owner}/{repo}/actions/runs/{run_id}/concurrency_groups`                                                     | —     | yes          | —            | yes        |
+| `GET /repos/{owner}/{repo}/agents/organization-secrets`                                                                  | —     | yes          | —            | yes        |
+| `GET /repos/{owner}/{repo}/agents/organization-variables`                                                                | —     | yes          | —            | yes        |
+| `GET /repos/{owner}/{repo}/agents/secrets`                                                                               | —     | yes          | —            | yes        |
+| `GET /repos/{owner}/{repo}/agents/secrets/public-key`                                                                    | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/agents/secrets/{secret_name}`                                                                 | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/agents/variables`                                                                             | —     | yes          | —            | yes        |
+| `GET /repos/{owner}/{repo}/agents/variables/{name}`                                                                      | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/code-quality/findings`                                                                        | —     | yes          | —            | yes        |
+| `GET /repos/{owner}/{repo}/code-quality/findings/{finding_number}`                                                       | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/code-quality/setup`                                                                           | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/code-scanning/alerts/{alert_id}`                                                              | —     | yes          | yes          | —          |
+| `GET /repos/{owner}/{repo}/copilot/cloud-agent/configuration`                                                            | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/dependency-graph/sbom/fetch-report/{sbom_uuid}`                                               | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/dependency-graph/sbom/generate-report`                                                        | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/hash-algorithm`                                                                               | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/import`                                                                                       | —     | yes          | yes          | —          |
+| `GET /repos/{owner}/{repo}/import/authors`                                                                               | —     | yes          | yes          | —          |
+| `GET /repos/{owner}/{repo}/import/large_files`                                                                           | —     | yes          | yes          | —          |
+| `GET /repos/{owner}/{repo}/interaction-limits/pulls/bypass-list`                                                         | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/interaction-limits/pulls/creation-cap`                                                        | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/issue-types`                                                                                  | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values`                                                     | —     | yes          | —            | yes        |
+| `GET /repos/{owner}/{repo}/issues/{issue_number}/suggestions`                                                            | —     | yes          | —            | yes        |
+| `GET /repos/{owner}/{repo}/pulls/{pull_number}/merge-async/{uuid}`                                                       | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/secret-scanning/custom-patterns`                                                              | —     | yes          | —            | yes        |
+| `GET /repos/{owner}/{repo}/stacks`                                                                                       | —     | yes          | —            | yes        |
+| `GET /repos/{owner}/{repo}/stacks/{stack_number}`                                                                        | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/stargazers/count`                                                                             | —     | yes          | —            | —          |
+| `GET /repos/{owner}/{repo}/tags/protection`                                                                              | —     | —            | yes          | —          |
+| `GET /teams/{team_id}`                                                                                                   | —     | yes          | yes          | —          |
+| `GET /teams/{team_id}/discussions`                                                                                       | —     | —            | yes          | —          |
+| `GET /teams/{team_id}/discussions/{discussion_number}`                                                                   | —     | —            | yes          | —          |
+| `GET /teams/{team_id}/discussions/{discussion_number}/comments`                                                          | —     | —            | yes          | —          |
+| `GET /teams/{team_id}/discussions/{discussion_number}/comments/{comment_number}`                                         | —     | —            | yes          | —          |
+| `GET /teams/{team_id}/discussions/{discussion_number}/comments/{comment_number}/reactions`                               | —     | —            | yes          | —          |
+| `GET /teams/{team_id}/discussions/{discussion_number}/reactions`                                                         | —     | —            | yes          | —          |
+| `GET /teams/{team_id}/invitations`                                                                                       | —     | yes          | yes          | yes        |
+| `GET /teams/{team_id}/members`                                                                                           | —     | yes          | yes          | yes        |
+| `GET /teams/{team_id}/members/{username}`                                                                                | —     | yes          | yes          | —          |
+| `GET /teams/{team_id}/memberships/{username}`                                                                            | —     | yes          | yes          | —          |
+| `GET /teams/{team_id}/repos`                                                                                             | —     | yes          | yes          | yes        |
+| `GET /teams/{team_id}/repos/{owner}/{repo}`                                                                              | —     | yes          | yes          | —          |
+| `GET /teams/{team_id}/teams`                                                                                             | —     | yes          | yes          | yes        |
+| `GET /users/{username}/copilot-spaces`                                                                                   | —     | yes          | —            | yes        |
+| `GET /users/{username}/copilot-spaces/{space_number}`                                                                    | —     | yes          | —            | —          |
+| `GET /users/{username}/copilot-spaces/{space_number}/collaborators`                                                      | —     | yes          | —            | —          |
+| `GET /users/{username}/copilot-spaces/{space_number}/resources`                                                          | —     | yes          | —            | —          |
+| `GET /users/{username}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                      | —     | yes          | —            | —          |
+| `GET /users/{username}/projectsV2/{project_number}/views/{view_number}/items`                                            | —     | yes          | —            | yes        |
+| `GET /users/{username}/settings/billing/ai_credit/usage`                                                                 | —     | yes          | —            | —          |
+| `PATCH /enterprises/{enterprise}/dependabot/repository-access`                                                           | —     | yes          | —            | —          |
+| `PATCH /organizations/{org}/dependabot/repository-access`                                                                | yes   | —            | yes          | —          |
+| `PATCH /organizations/{org}/org-properties/values`                                                                       | yes   | —            | yes          | —          |
+| `PATCH /orgs/{org}/actions/runner-groups/{runner_group_id}`                                                              | —     | yes          | yes          | —          |
+| `PATCH /orgs/{org}/agents/variables/{name}`                                                                              | —     | yes          | —            | —          |
+| `PATCH /orgs/{org}/dependabot/repository-access`                                                                         | —     | yes          | —            | —          |
+| `PATCH /orgs/{org}/interaction-limits/pulls/creation-cap`                                                                | —     | yes          | —            | —          |
+| `PATCH /orgs/{org}/issue-fields/{issue_field_id}`                                                                        | —     | yes          | —            | —          |
+| `PATCH /orgs/{org}/secret-scanning/custom-patterns/{pattern_id}`                                                         | —     | yes          | —            | —          |
+| `PATCH /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}`                                                    | yes   | —            | yes          | —          |
+| `PATCH /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}`                          | yes   | —            | yes          | —          |
+| `PATCH /repos/{owner}/{repo}/agents/variables/{name}`                                                                    | —     | yes          | —            | —          |
+| `PATCH /repos/{owner}/{repo}/code-quality/setup`                                                                         | —     | yes          | —            | —          |
+| `PATCH /repos/{owner}/{repo}/import`                                                                                     | —     | yes          | yes          | —          |
+| `PATCH /repos/{owner}/{repo}/import/authors/{author_id}`                                                                 | —     | yes          | yes          | —          |
+| `PATCH /repos/{owner}/{repo}/import/lfs`                                                                                 | —     | yes          | yes          | —          |
+| `PATCH /repos/{owner}/{repo}/interaction-limits/pulls/creation-cap`                                                      | —     | yes          | —            | —          |
+| `PATCH /repos/{owner}/{repo}/secret-scanning/custom-patterns/{pattern_id}`                                               | —     | yes          | —            | —          |
+| `PATCH /teams/{team_id}`                                                                                                 | —     | yes          | yes          | —          |
+| `PATCH /teams/{team_id}/discussions/{discussion_number}`                                                                 | —     | —            | yes          | —          |
+| `PATCH /teams/{team_id}/discussions/{discussion_number}/comments/{comment_number}`                                       | —     | —            | yes          | —          |
+| `POST /agents/repos/{owner}/{repo}/tasks`                                                                                | —     | yes          | —            | —          |
+| `POST /enterprises/{enterprise}/actions/oidc/customization/properties/repo`                                              | —     | yes          | —            | —          |
+| `POST /enterprises/{enterprise}/copilot/policies/coding_agent/organizations`                                             | —     | yes          | —            | —          |
+| `POST /organizations/{org}/settings/billing/budgets`                                                                     | —     | yes          | —            | —          |
+| `POST /orgs/{org}/actions/oidc/customization/properties/repo`                                                            | —     | yes          | —            | —          |
+| `POST /orgs/{org}/actions/runner-groups`                                                                                 | —     | yes          | yes          | —          |
+| `POST /orgs/{org}/agents/variables`                                                                                      | —     | yes          | —            | —          |
+| `POST /orgs/{org}/artifacts/metadata/deployment-record/cluster/{cluster}/jobs`                                           | —     | yes          | —            | —          |
+| `POST /orgs/{org}/codespaces/access/selected_users`                                                                      | —     | yes          | yes          | —          |
+| `POST /orgs/{org}/copilot-spaces`                                                                                        | —     | yes          | —            | —          |
+| `POST /orgs/{org}/copilot-spaces/{space_number}/collaborators`                                                           | —     | yes          | —            | —          |
+| `POST /orgs/{org}/copilot-spaces/{space_number}/resources`                                                               | —     | yes          | —            | —          |
+| `POST /orgs/{org}/issue-fields`                                                                                          | —     | yes          | —            | —          |
+| `POST /orgs/{org}/projectsV2/{project_number}/views`                                                                     | —     | yes          | —            | —          |
+| `POST /orgs/{org}/secret-scanning/custom-patterns`                                                                       | —     | yes          | —            | —          |
+| `POST /orgs/{org}/teams/{team_slug}/discussions`                                                                         | yes   | —            | yes          | —          |
+| `POST /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments`                                            | yes   | —            | yes          | —          |
+| `POST /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}/reactions`                 | yes   | —            | yes          | —          |
+| `POST /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/reactions`                                           | yes   | —            | yes          | —          |
+| `POST /orgs/{org}/{security_product}/{enablement}`                                                                       | —     | yes          | yes          | —          |
+| `POST /repos/{owner}/{repo}/agents/variables`                                                                            | —     | yes          | —            | —          |
+| `POST /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values`                                                    | —     | yes          | —            | —          |
+| `POST /repos/{owner}/{repo}/issues/{issue_number}/suggestions/{suggestion_id}/approve`                                   | —     | yes          | —            | —          |
+| `POST /repos/{owner}/{repo}/issues/{issue_number}/suggestions/{suggestion_id}/dismiss`                                   | —     | yes          | —            | —          |
+| `POST /repos/{owner}/{repo}/releases/{release_id}/assets{?name,label}`                                                   | yes   | —            | —            | —          |
+| `POST /repos/{owner}/{repo}/secret-scanning/custom-patterns`                                                             | —     | yes          | —            | —          |
+| `POST /repos/{owner}/{repo}/stacks`                                                                                      | —     | yes          | —            | —          |
+| `POST /repos/{owner}/{repo}/stacks/{stack_number}/add`                                                                   | —     | yes          | —            | —          |
+| `POST /repos/{owner}/{repo}/stacks/{stack_number}/unstack`                                                               | —     | yes          | —            | —          |
+| `POST /repos/{owner}/{repo}/tags/protection`                                                                             | —     | —            | yes          | —          |
+| `POST /teams/{team_id}/discussions`                                                                                      | —     | —            | yes          | —          |
+| `POST /teams/{team_id}/discussions/{discussion_number}/comments`                                                         | —     | —            | yes          | —          |
+| `POST /teams/{team_id}/discussions/{discussion_number}/comments/{comment_number}/reactions`                              | —     | —            | yes          | —          |
+| `POST /teams/{team_id}/discussions/{discussion_number}/reactions`                                                        | —     | —            | yes          | —          |
+| `POST /users/{user_id}/projectsV2/{project_number}/views`                                                                | —     | yes          | —            | —          |
+| `POST /users/{username}/copilot-spaces`                                                                                  | —     | yes          | —            | —          |
+| `POST /users/{username}/copilot-spaces/{space_number}/collaborators`                                                     | —     | yes          | —            | —          |
+| `POST /users/{username}/copilot-spaces/{space_number}/resources`                                                         | —     | yes          | —            | —          |
+| `POST {origin}/repos/{owner}/{repo}/releases/{release_id}/assets{?name,label}`                                           | —     | yes          | yes          | —          |
+| `PUT /enterprises/{enterprise}/copilot/policies/coding_agent`                                                            | —     | yes          | —            | —          |
+| `PUT /enterprises/{enterprise}/dependabot/repository-access/default-level`                                               | —     | yes          | —            | —          |
+| `PUT /organizations/{org}/dependabot/repository-access/default-level`                                                    | yes   | —            | yes          | —          |
+| `PUT /orgs/{org}/actions/permissions/artifact-and-log-retention`                                                         | —     | yes          | yes          | —          |
+| `PUT /orgs/{org}/actions/permissions/fork-pr-contributor-approval`                                                       | —     | yes          | yes          | —          |
+| `PUT /orgs/{org}/actions/permissions/fork-pr-workflows-private-repos`                                                    | —     | yes          | yes          | —          |
+| `PUT /orgs/{org}/actions/permissions/self-hosted-runners`                                                                | —     | yes          | yes          | —          |
+| `PUT /orgs/{org}/actions/permissions/self-hosted-runners/repositories`                                                   | —     | yes          | yes          | —          |
+| `PUT /orgs/{org}/actions/permissions/self-hosted-runners/repositories/{repository_id}`                                   | —     | yes          | yes          | —          |
+| `PUT /orgs/{org}/actions/runner-groups/{runner_group_id}/repositories`                                                   | —     | yes          | yes          | —          |
+| `PUT /orgs/{org}/actions/runner-groups/{runner_group_id}/runners`                                                        | —     | yes          | yes          | —          |
+| `PUT /orgs/{org}/actions/runner-groups/{runner_group_id}/runners/{runner_id}`                                            | —     | yes          | yes          | —          |
+| `PUT /orgs/{org}/agents/secrets/{secret_name}`                                                                           | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/agents/secrets/{secret_name}/repositories`                                                              | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/agents/secrets/{secret_name}/repositories/{repository_id}`                                              | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/agents/variables/{name}/repositories`                                                                   | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/agents/variables/{name}/repositories/{repository_id}`                                                   | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/codespaces/access`                                                                                      | —     | yes          | yes          | —          |
+| `PUT /orgs/{org}/copilot-spaces/{space_number}`                                                                          | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/copilot-spaces/{space_number}/collaborators/{actor_type}/{actor_identifier}`                            | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                            | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/copilot/coding-agent/permissions`                                                                       | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/copilot/coding-agent/permissions/repositories`                                                          | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/copilot/coding-agent/permissions/repositories/{repository_id}`                                          | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/copilot/content_exclusion`                                                                              | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/dependabot/repository-access/default-level`                                                             | —     | yes          | —            | —          |
+| `PUT /orgs/{org}/security-managers/teams/{team_slug}`                                                                    | —     | yes          | yes          | —          |
+| `PUT /repos/{owner}/{repo}/actions/permissions/artifact-and-log-retention`                                               | —     | yes          | yes          | —          |
+| `PUT /repos/{owner}/{repo}/actions/permissions/fork-pr-contributor-approval`                                             | —     | yes          | yes          | —          |
+| `PUT /repos/{owner}/{repo}/actions/permissions/fork-pr-workflows-private-repos`                                          | —     | yes          | yes          | —          |
+| `PUT /repos/{owner}/{repo}/agents/secrets/{secret_name}`                                                                 | —     | yes          | —            | —          |
+| `PUT /repos/{owner}/{repo}/import`                                                                                       | —     | yes          | yes          | —          |
+| `PUT /repos/{owner}/{repo}/interaction-limits/pulls/bypass-list`                                                         | —     | yes          | —            | —          |
+| `PUT /repos/{owner}/{repo}/issues/comments/{comment_id}/pin`                                                             | —     | yes          | —            | —          |
+| `PUT /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values`                                                     | —     | yes          | —            | —          |
+| `PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge-async`                                                              | —     | yes          | —            | —          |
+| `PUT /teams/{team_id}/members/{username}`                                                                                | —     | yes          | yes          | —          |
+| `PUT /teams/{team_id}/memberships/{username}`                                                                            | —     | yes          | yes          | —          |
+| `PUT /teams/{team_id}/repos/{owner}/{repo}`                                                                              | —     | yes          | yes          | —          |
+| `PUT /users/{username}/copilot-spaces/{space_number}`                                                                    | —     | yes          | —            | —          |
+| `PUT /users/{username}/copilot-spaces/{space_number}/collaborators/{actor_type}/{actor_identifier}`                      | —     | yes          | —            | —          |
+| `PUT /users/{username}/copilot-spaces/{space_number}/resources/{space_resource_id}`                                      | —     | yes          | —            | —          |

@@ -21,8 +21,8 @@ Octokit exposes these methods on `octokit.rest.teams`. The last column lists def
 | `getMembershipForUserInOrg`         | `GET /orgs/{org}/teams/{team_slug}/memberships/{username}`                                       | —          | —            |
 | `list`                              | `GET /orgs/{org}/teams`                                                                          | yes        | —            |
 | `listChildInOrg`                    | `GET /orgs/{org}/teams/{team_slug}/teams`                                                        | yes        | —            |
-| `listDiscussionCommentsInOrg`       | `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments`                     | yes        | —            |
-| `listDiscussionsInOrg`              | `GET /orgs/{org}/teams/{team_slug}/discussions`                                                  | yes        | —            |
+| `listDiscussionCommentsInOrg`       | `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments`                     | —          | —            |
+| `listDiscussionsInOrg`              | `GET /orgs/{org}/teams/{team_slug}/discussions`                                                  | —          | —            |
 | `listForAuthenticatedUser`          | `GET /user/teams`                                                                                | yes        | —            |
 | `listMembersInOrg`                  | `GET /orgs/{org}/teams/{team_slug}/members`                                                      | yes        | —            |
 | `listPendingInvitationsInOrg`       | `GET /orgs/{org}/teams/{team_slug}/invitations`                                                  | yes        | —            |
