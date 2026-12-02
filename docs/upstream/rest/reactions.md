@@ -25,5 +25,5 @@ Octokit exposes these methods on `octokit.rest.reactions`. The last column lists
 | `listForIssueComment`                 | `GET /repos/{owner}/{repo}/issues/comments/{comment_id}/reactions`                                                       | yes        | —            |
 | `listForPullRequestReviewComment`     | `GET /repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions`                                                        | yes        | —            |
 | `listForRelease`                      | `GET /repos/{owner}/{repo}/releases/{release_id}/reactions`                                                              | yes        | —            |
-| `listForTeamDiscussionCommentInOrg`   | `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}/reactions`                  | yes        | —            |
-| `listForTeamDiscussionInOrg`          | `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/reactions`                                            | yes        | —            |
+| `listForTeamDiscussionCommentInOrg`   | `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/comments/{comment_number}/reactions`                  | —          | —            |
+| `listForTeamDiscussionInOrg`          | `GET /orgs/{org}/teams/{team_slug}/discussions/{discussion_number}/reactions`                                            | —          | —            |

@@ -133,7 +133,7 @@
 	"catalogs": {
 		"research": {
 			"@octokit/action": "8.0.4",
-			"@octokit/app": "16.1.4",
+			"@octokit/app": "16.1.5",
 			"@octokit/auth-action": "6.0.3",
 			"@octokit/auth-app": "8.3.1",
 			"@octokit/auth-callback": "6.0.0",
@@ -160,14 +160,14 @@
 			"@octokit/plugin-rest-endpoint-methods": "18.0.0",
 			"@octokit/plugin-retry": "8.1.1",
 			"@octokit/plugin-throttling": "11.0.5",
-			"@octokit/request": "10.0.16",
+			"@octokit/request": "10.0.19",
 			"@octokit/request-error": "7.1.2",
 			"@octokit/rest": "22.0.1",
 			"@octokit/types": "18.0.0",
-			"@octokit/webhooks": "14.2.0",
+			"@octokit/webhooks": "14.3.0",
 			"@octokit/webhooks-methods": "6.0.0",
 			"effect": "4.1.7",
-			"octokit": "5.0.5"
+			"octokit": "5.0.7"
 		}
 	}
 }

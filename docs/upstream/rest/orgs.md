@@ -6,7 +6,6 @@ Octokit exposes these methods on `octokit.rest.orgs`. The last column lists defa
 
 | Method                                                          | Upstream route                                                                 | Pagination | SDK behavior |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------- | ------------ |
-| `addSecurityManagerTeam`                                        | `PUT /orgs/{org}/security-managers/teams/{team_slug}`                          | —          | deprecated   |
 | `assignTeamToOrgRole`                                           | `PUT /orgs/{org}/organization-roles/teams/{team_slug}/{role_id}`               | —          | —            |
 | `assignUserToOrgRole`                                           | `PUT /orgs/{org}/organization-roles/users/{username}/{role_id}`                | —          | —            |
 | `blockUser`                                                     | `PUT /orgs/{org}/blocks/{username}`                                            | —          | —            |
@@ -15,6 +14,7 @@ Octokit exposes these methods on `octokit.rest.orgs`. The last column lists defa
 | `checkMembershipForUser`                                        | `GET /orgs/{org}/members/{username}`                                           | —          | —            |
 | `checkPublicMembershipForUser`                                  | `GET /orgs/{org}/public_members/{username}`                                    | —          | —            |
 | `convertMemberToOutsideCollaborator`                            | `PUT /orgs/{org}/outside_collaborators/{username}`                             | —          | —            |
+| `createArtifactDeploymentRecord`                                | `POST /orgs/{org}/artifacts/metadata/deployment-record`                        | —          | —            |
 | `createArtifactStorageRecord`                                   | `POST /orgs/{org}/artifacts/metadata/storage-record`                           | —          | —            |
 | `createInvitation`                                              | `POST /orgs/{org}/invitations`                                                 | —          | —            |
 | `createIssueType`                                               | `POST /orgs/{org}/issue-types`                                                 | —          | —            |
@@ -49,6 +49,7 @@ Octokit exposes these methods on `octokit.rest.orgs`. The last column lists defa
 | `getWebhookDelivery`                                            | `GET /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}`                     | —          | —            |
 | `list`                                                          | `GET /organizations`                                                           | yes        | —            |
 | `listAppInstallations`                                          | `GET /orgs/{org}/installations`                                                | yes        | —            |
+| `listArtifactDeploymentRecords`                                 | `GET /orgs/{org}/artifacts/{subject_digest}/metadata/deployment-records`       | —          | —            |
 | `listArtifactStorageRecords`                                    | `GET /orgs/{org}/artifacts/{subject_digest}/metadata/storage-records`          | —          | —            |
 | `listAttestationRepositories`                                   | `GET /orgs/{org}/attestations/repositories`                                    | yes        | —            |
 | `listAttestations`                                              | `GET /orgs/{org}/attestations/{subject_digest}`                                | yes        | —            |
@@ -72,7 +73,6 @@ Octokit exposes these methods on `octokit.rest.orgs`. The last column lists defa
 | `listPatGrants`                                                 | `GET /orgs/{org}/personal-access-tokens`                                       | yes        | —            |
 | `listPendingInvitations`                                        | `GET /orgs/{org}/invitations`                                                  | yes        | —            |
 | `listPublicMembers`                                             | `GET /orgs/{org}/public_members`                                               | yes        | —            |
-| `listSecurityManagerTeams`                                      | `GET /orgs/{org}/security-managers`                                            | —          | deprecated   |
 | `listWebhookDeliveries`                                         | `GET /orgs/{org}/hooks/{hook_id}/deliveries`                                   | yes        | —            |
 | `listWebhooks`                                                  | `GET /orgs/{org}/hooks`                                                        | yes        | —            |
 | `pingWebhook`                                                   | `POST /orgs/{org}/hooks/{hook_id}/pings`                                       | —          | —            |
@@ -81,13 +81,13 @@ Octokit exposes these methods on `octokit.rest.orgs`. The last column lists defa
 | `removeMembershipForUser`                                       | `DELETE /orgs/{org}/memberships/{username}`                                    | —          | —            |
 | `removeOutsideCollaborator`                                     | `DELETE /orgs/{org}/outside_collaborators/{username}`                          | —          | —            |
 | `removePublicMembershipForAuthenticatedUser`                    | `DELETE /orgs/{org}/public_members/{username}`                                 | —          | —            |
-| `removeSecurityManagerTeam`                                     | `DELETE /orgs/{org}/security-managers/teams/{team_slug}`                       | —          | deprecated   |
 | `reviewPatGrantRequest`                                         | `POST /orgs/{org}/personal-access-token-requests/{pat_request_id}`             | —          | —            |
 | `reviewPatGrantRequestsInBulk`                                  | `POST /orgs/{org}/personal-access-token-requests`                              | —          | —            |
 | `revokeAllOrgRolesTeam`                                         | `DELETE /orgs/{org}/organization-roles/teams/{team_slug}`                      | —          | —            |
 | `revokeAllOrgRolesUser`                                         | `DELETE /orgs/{org}/organization-roles/users/{username}`                       | —          | —            |
 | `revokeOrgRoleTeam`                                             | `DELETE /orgs/{org}/organization-roles/teams/{team_slug}/{role_id}`            | —          | —            |
 | `revokeOrgRoleUser`                                             | `DELETE /orgs/{org}/organization-roles/users/{username}/{role_id}`             | —          | —            |
+| `setClusterDeploymentRecords`                                   | `POST /orgs/{org}/artifacts/metadata/deployment-record/cluster/{cluster}`      | —          | —            |
 | `setImmutableReleasesSettings`                                  | `PUT /orgs/{org}/settings/immutable-releases`                                  | —          | —            |
 | `setImmutableReleasesSettingsRepositories`                      | `PUT /orgs/{org}/settings/immutable-releases/repositories`                     | —          | —            |
 | `setMembershipForUser`                                          | `PUT /orgs/{org}/memberships/{username}`                                       | —          | —            |
