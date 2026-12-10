@@ -145,7 +145,11 @@ test('typed request routes preserve upstream responses and request defaults supp
 	const actual = await Effect.runPromise(client.request(route, parameters));
 	assert.deepEqual(actual, expected);
 	expect(actual.data.number).toBe(42);
-	const defaulted = client.request.defaults({ url: '/default-pull' });
+	const defaulted = client.request
+		.defaults({ url: undefined })
+		.defaults({ url: '/old-default-pull' } as const)
+		.defaults({ url: '/default-pull' } as const)
+		.defaults({ url: undefined });
 	expect((await Effect.runPromise(defaulted<{ number: number }>({}))).data.number).toBe(42);
 	expect(paths).toEqual([
 		'/repos/example/project/pulls/42',

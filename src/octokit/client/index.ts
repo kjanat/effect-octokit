@@ -15,11 +15,18 @@ import { operation } from '../../effect/execution/index.js';
 
 export const rawRequest = Symbol('effect-octokit.rawRequest');
 
-type UrlRequirementOfDefaults<D extends object> = 'url' extends keyof D ? { url?: string } : { url: string };
+type HasStringDefaultUrl<D> = [D] extends [never] ? false : [D] extends [{ url: string }] ? true : false;
+type UrlRequirement<HasDefaultUrl extends boolean> = [HasDefaultUrl] extends [true]
+	? { url?: string }
+	: { url: string };
+// Octokit drops undefined options, so applying defaults preserves a known URL.
+type HasMergedDefaultUrl<HasDefaultUrl extends boolean, Added> = [HasDefaultUrl] extends [true]
+	? true
+	: HasStringDefaultUrl<Added>;
 
-export interface Request<D extends object = object> {
+export interface Request<D extends object = object, HasDefaultUrl extends boolean = HasStringDefaultUrl<D>> {
 	<T = unknown, O extends RequestParameters = RequestParameters>(
-		options: O & { method?: string } & UrlRequirementOfDefaults<D>,
+		options: O & { method?: string } & UrlRequirement<HasDefaultUrl>,
 	): Effect.Effect<OctokitResponse<T>, OctokitError>;
 	<R extends Route>(
 		route: R,
@@ -28,7 +35,9 @@ export interface Request<D extends object = object> {
 		R extends EndpointKeys ? Endpoints[R]['response'] : OctokitResponse<unknown>,
 		OctokitError
 	>;
-	defaults<O extends RequestParameters = RequestParameters>(defaults: O): Request<D & O>;
+	defaults<O extends RequestParameters = RequestParameters>(
+		defaults: O,
+	): Request<D & O, HasMergedDefaultUrl<HasDefaultUrl, O>>;
 	endpoint: EndpointInterface<D>;
 	readonly [rawRequest]: RequestInterface<D>;
 }
@@ -89,9 +98,12 @@ export function requestUrlOf(
 	return url;
 }
 
-export function wrapRequest<D extends object = object>(raw: RequestInterface<D>): Request<D> {
+export function wrapRequest<
+	D extends object = object,
+	HasDefaultUrl extends boolean = HasStringDefaultUrl<D>,
+>(raw: RequestInterface<D>): Request<D, HasDefaultUrl> {
 	function invokeRequest<T = unknown, O extends RequestParameters = RequestParameters>(
-		options: O & { method?: string } & UrlRequirementOfDefaults<D>,
+		options: O & { method?: string } & UrlRequirement<HasDefaultUrl>,
 	): Effect.Effect<OctokitResponse<T>, OctokitError>;
 	function invokeRequest<R extends Route>(
 		route: R,
@@ -120,7 +132,7 @@ export function wrapRequest<D extends object = object>(raw: RequestInterface<D>)
 		[rawRequest]: raw,
 		endpoint: raw.endpoint,
 		defaults: <O extends RequestParameters = RequestParameters>(defaults: O) =>
-			wrapRequest(raw.defaults(defaults)),
+			wrapRequest<D & O, HasMergedDefaultUrl<HasDefaultUrl, O>>(raw.defaults(defaults)),
 	});
 }
 

@@ -86,6 +86,7 @@ test('an options request without a url in the options or defaults fails before t
 		}),
 	);
 	const requestWithoutUrl = client.request.defaults({ url: undefined });
+	// @ts-expect-error The URL is required even if an untyped caller omits it.
 	const failure = await Effect.runPromise(Effect.flip(requestWithoutUrl({ method: 'GET' })));
 	if (failure._tag !== 'UnknownError') throw new Error(`Expected an unknown error, got ${failure._tag}`);
 	expect(failure.originalCause).toBeInstanceOf(TypeError);
