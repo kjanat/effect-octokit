@@ -124,7 +124,7 @@
 		"astro": "^7.4.13",
 		"effect": "^4.1.5",
 		"octokit": "^5.0.5",
-		"oxlint": "1.95.0",
+		"oxlint": "1.97.0",
 		"parse5": "8.1.1",
 		"tsdown": "^0.23.7",
 		"tsrs": "7.1.0-beta.tsrs6",
