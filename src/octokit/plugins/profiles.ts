@@ -2,15 +2,22 @@ import type { Endpoints, RequestParameters } from '@octokit/types';
 import type { Effect } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.js';
 import type { Request } from '../client/index.js';
+import type { RestNamespace } from '../rest/index.js';
 import { bindRestNamespace } from '../rest/index.js';
 import type { EnterpriseCatalog } from './enterprise-catalog.js';
 import { enterpriseProfiles } from './enterprise-catalog.js';
 import { fingerprint } from './fingerprint.js';
 
 /** Legacy REST namespaces share their identity with the corresponding `rest` namespace. */
-export function bindLegacy(client: object, rawRest: object, rest: object): object {
+export function bindLegacy(
+	client: object,
+	rawRest: object,
+	rest: object,
+	reservedKeys: ReadonlySet<PropertyKey>,
+): object {
 	const result = {};
 	for (const key of Reflect.ownKeys(rawRest)) {
+		if (reservedKeys.has(key)) continue;
 		const alias = Object.getOwnPropertyDescriptor(client, key);
 		if (alias && 'value' in alias && alias.value === Reflect.get(rawRest, key)) {
 			Reflect.set(result, key, Reflect.get(rest, key));
@@ -38,11 +45,6 @@ export type EnterpriseMethod<
 			) => Effect.Effect<Endpoints[Canonical]['response'], OctokitError>
 	: (parameters?: RequestParameters) => Effect.Effect<unknown, OctokitError>;
 export type EnterpriseNamespace = Record<string, EnterpriseMethod>;
-type ExplicitNamespace<N> = {
-	[M in keyof N]: N[M] extends (...args: infer A) => PromiseLike<infer R>
-		? ((...args: A) => Effect.Effect<R, OctokitError>) & EndpointHelpers
-		: EnterpriseMethod;
-};
 export type EnterpriseProfile = keyof EnterpriseCatalog;
 export type Enterprise<P extends EnterpriseProfile> = {
 	[N in keyof EnterpriseCatalog[P]]: {
@@ -59,7 +61,7 @@ export function bindEnterprise<Client extends object, P extends EnterpriseProfil
 export function bindEnterprise<Client extends object, Key extends keyof Client>(
 	client: Client,
 	namespaces: readonly Key[],
-): { [K in Key]: ExplicitNamespace<Client[K]> };
+): { [K in Key]: RestNamespace<Client[K]> };
 export function bindEnterprise(client: object, profile: EnterpriseProfile | readonly PropertyKey[]): object {
 	let namespaces: readonly PropertyKey[];
 	if (typeof profile === 'string') {

@@ -10,6 +10,7 @@ import type {
 import type { Effect, Stream } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.ts';
 import type {
+	CollectedItems,
 	Data,
 	Mapper,
 	MapperOf,
@@ -19,6 +20,7 @@ import type {
 	Options,
 	PaginationTransport,
 	Route,
+	RouteResponse,
 } from './index.ts';
 import { collectPages, pageStream } from './index.ts';
 
@@ -42,7 +44,7 @@ function composedPages<R extends keyof PaginatingEndpoints>(
 	client: ComposeClient,
 	route: R,
 	parameters?: PaginatingEndpoints[R]['parameters'],
-): Stream.Stream<OctokitResponse<Data<PaginatingEndpoints[R]['response']>>, OctokitError>;
+): Stream.Stream<OctokitResponse<Data<RouteResponse<R>>>, OctokitError>;
 function composedPages<T>(
 	client: ComposeClient,
 	options: EndpointOptions,
@@ -68,19 +70,19 @@ function composedPages(
 function composedPaginate<R extends keyof PaginatingEndpoints, M extends unknown[]>(
 	client: ComposeClient,
 	route: R,
-	mapper: MapperOf<PaginatingEndpoints[R]['response'], M>,
-): Effect.Effect<M, OctokitError>;
+	mapper: MapperOf<RouteResponse<R>, M>,
+): Effect.Effect<M[number][], OctokitError>;
 function composedPaginate<R extends keyof PaginatingEndpoints, M extends unknown[]>(
 	client: ComposeClient,
 	route: R,
 	parameters: PaginatingEndpoints[R]['parameters'],
-	mapper: MapperOf<PaginatingEndpoints[R]['response'], M>,
-): Effect.Effect<M, OctokitError>;
+	mapper: MapperOf<RouteResponse<R>, M>,
+): Effect.Effect<M[number][], OctokitError>;
 function composedPaginate<R extends keyof PaginatingEndpoints>(
 	client: ComposeClient,
 	route: R,
 	parameters?: PaginatingEndpoints[R]['parameters'],
-): Effect.Effect<Data<PaginatingEndpoints[R]['response']>, OctokitError>;
+): Effect.Effect<CollectedItems<RouteResponse<R>>, OctokitError>;
 function composedPaginate<T, M>(
 	client: ComposeClient,
 	options: EndpointOptions,
@@ -94,18 +96,18 @@ function composedPaginate<M extends MethodInput, A extends unknown[]>(
 	client: ComposeClient,
 	method: M,
 	mapper: MapperOf<MethodResponse<M>, A>,
-): Effect.Effect<A, OctokitError>;
+): Effect.Effect<A[number][], OctokitError>;
 function composedPaginate<M extends MethodInput, A extends unknown[]>(
 	client: ComposeClient,
 	method: M,
 	parameters: MethodParams<M>,
 	mapper: MapperOf<MethodResponse<M>, A>,
-): Effect.Effect<A, OctokitError>;
+): Effect.Effect<A[number][], OctokitError>;
 function composedPaginate<M extends MethodInput>(
 	client: ComposeClient,
 	method: M,
 	parameters?: MethodParams<M>,
-): Effect.Effect<Data<MethodResponse<M>>, OctokitError>;
+): Effect.Effect<CollectedItems<MethodResponse<M>>, OctokitError>;
 function composedPaginate<T, R extends OctokitRoute = OctokitRoute>(
 	client: ComposeClient,
 	route: R,
@@ -116,7 +118,7 @@ function composedPaginate(
 	route: Route,
 	parametersOrMapper?: Options | Mapper,
 	mapper?: Mapper,
-): Effect.Effect<unknown, OctokitError> {
+): Effect.Effect<unknown[], OctokitError> {
 	return collectPages(paginationTransportOfComposeClient(client), route, parametersOrMapper, mapper);
 }
 

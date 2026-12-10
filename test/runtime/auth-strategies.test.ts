@@ -4,6 +4,7 @@ import { createCallbackAuth } from '@octokit/auth-callback';
 import { createTokenAuth } from '@octokit/auth-token';
 import { Octokit } from '@octokit/core';
 import { Effect } from 'effect';
+import { fromOctokit } from '../../src/index.ts';
 import { bindAppStrategy, bindStrategy, createStrategy } from '../../src/octokit/auth/strategies.ts';
 import { requestUrl } from '../../tools/fixtures/request.ts';
 
@@ -106,4 +107,44 @@ test('OAuth app factory results are retained', async () => {
 		}),
 	);
 	expect(result).toEqual({ client: 7 });
+});
+
+test('binding an overloaded custom strategy and hook preserves each call shape', async () => {
+	function authenticate(options: { type: 'token' }): Promise<string>;
+	function authenticate(options: { type: 'numeric'; value: number }): Promise<number>;
+	async function authenticate(
+		options: { type: 'token' } | { type: 'numeric'; value: number },
+	): Promise<string | number> {
+		return options.type === 'token' ? 'token' : options.value;
+	}
+	function hook(this: { label: string }, value: string): Promise<string>;
+	function hook(this: { label: string }, value: number, multiplier: number): Promise<number>;
+	async function hook(
+		this: { label: string },
+		value: string | number,
+		multiplier = 1,
+	): Promise<string | number> {
+		return typeof value === 'string' ? `${this.label}:${value}` : value * multiplier;
+	}
+	const auth = bindStrategy(Object.assign(authenticate, { hook, label: 'hook' }));
+
+	expect(await Effect.runPromise(auth({ type: 'token' }))).toBe('token');
+	expect(await Effect.runPromise(auth({ type: 'numeric', value: 17 }))).toBe(17);
+	expect(await Effect.runPromise(auth.hook('payload'))).toBe('hook:payload');
+	expect(await Effect.runPromise(auth.hook(21, 2))).toBe(42);
+});
+
+test('the client facade lifts a synchronous authenticator lazily', async () => {
+	let calls = 0;
+	const client = fromOctokit({
+		auth(token: string) {
+			calls++;
+			return { token };
+		},
+	});
+	const authentication = client.auth('value');
+	expect(calls).toBe(0);
+	const result: { token: string } = await Effect.runPromise(authentication);
+	expect(result).toEqual({ token: 'value' });
+	expect(calls).toBe(1);
 });

@@ -15,20 +15,29 @@ import { operation } from '../../effect/execution/index.js';
 
 export const rawRequest = Symbol('effect-octokit.rawRequest');
 
-type UrlRequirementOfDefaults<D extends object> = 'url' extends keyof D ? { url?: string } : { url: string };
+type HasStringDefaultUrl<D> = [D] extends [never] ? false : [D] extends [{ url: string }] ? true : false;
+type UrlRequirement<HasDefaultUrl extends boolean> = [HasDefaultUrl] extends [true]
+	? { url?: string }
+	: { url: string };
+// Octokit drops undefined options, so applying defaults preserves a known URL.
+type HasMergedDefaultUrl<HasDefaultUrl extends boolean, Added> = [HasDefaultUrl] extends [true]
+	? true
+	: HasStringDefaultUrl<Added>;
 
-export interface Request<D extends object = object> {
+export interface Request<D extends object = object, HasDefaultUrl extends boolean = HasStringDefaultUrl<D>> {
 	<T = unknown, O extends RequestParameters = RequestParameters>(
-		options: O & { method?: string } & UrlRequirementOfDefaults<D>,
+		options: O & { method?: string } & UrlRequirement<HasDefaultUrl>,
 	): Effect.Effect<OctokitResponse<T>, OctokitError>;
 	<R extends Route>(
-		route: EndpointKeys | R,
+		route: R,
 		options?: R extends EndpointKeys ? Endpoints[R]['parameters'] & RequestParameters : RequestParameters,
 	): Effect.Effect<
 		R extends EndpointKeys ? Endpoints[R]['response'] : OctokitResponse<unknown>,
 		OctokitError
 	>;
-	defaults<O extends RequestParameters = RequestParameters>(defaults: O): Request<D & O>;
+	defaults<O extends RequestParameters = RequestParameters>(
+		defaults: O,
+	): Request<D & O, HasMergedDefaultUrl<HasDefaultUrl, O>>;
 	endpoint: EndpointInterface<D>;
 	readonly [rawRequest]: RequestInterface<D>;
 }
@@ -69,6 +78,12 @@ export function isRequestInterface(value: unknown): value is RequestInterface {
 		Predicate.isFunction(value.defaults) &&
 		Predicate.hasProperty(value, 'endpoint') &&
 		Predicate.isFunction(value.endpoint) &&
+		Predicate.hasProperty(value.endpoint, 'defaults') &&
+		Predicate.isFunction(value.endpoint.defaults) &&
+		Predicate.hasProperty(value.endpoint, 'merge') &&
+		Predicate.isFunction(value.endpoint.merge) &&
+		Predicate.hasProperty(value.endpoint, 'parse') &&
+		Predicate.isFunction(value.endpoint.parse) &&
 		Predicate.hasProperty(value.endpoint, 'DEFAULTS') &&
 		Predicate.isObject(value.endpoint.DEFAULTS)
 	);
@@ -83,12 +98,15 @@ export function requestUrlOf(
 	return url;
 }
 
-export function wrapRequest<D extends object = object>(raw: RequestInterface<D>): Request<D> {
+export function wrapRequest<
+	D extends object = object,
+	HasDefaultUrl extends boolean = HasStringDefaultUrl<D>,
+>(raw: RequestInterface<D>): Request<D, HasDefaultUrl> {
 	function invokeRequest<T = unknown, O extends RequestParameters = RequestParameters>(
-		options: O & { method?: string } & UrlRequirementOfDefaults<D>,
+		options: O & { method?: string } & UrlRequirement<HasDefaultUrl>,
 	): Effect.Effect<OctokitResponse<T>, OctokitError>;
 	function invokeRequest<R extends Route>(
-		route: EndpointKeys | R,
+		route: R,
 		options?: R extends EndpointKeys ? Endpoints[R]['parameters'] & RequestParameters : RequestParameters,
 	): Effect.Effect<
 		R extends EndpointKeys ? Endpoints[R]['response'] : OctokitResponse<unknown>,
@@ -103,7 +121,7 @@ export function wrapRequest<D extends object = object>(raw: RequestInterface<D>)
 			(signal) =>
 				Predicate.isString(routeOrOptions)
 					? raw(routeOrOptions, requestOptions(parameters, signal, raw.endpoint.DEFAULTS))
-					: raw({
+					: raw<unknown>({
 							...requestOptions(parameters, signal, raw.endpoint.DEFAULTS),
 							url: requestUrlOf(parameters, raw.endpoint.DEFAULTS),
 						}),
@@ -114,7 +132,7 @@ export function wrapRequest<D extends object = object>(raw: RequestInterface<D>)
 		[rawRequest]: raw,
 		endpoint: raw.endpoint,
 		defaults: <O extends RequestParameters = RequestParameters>(defaults: O) =>
-			wrapRequest(raw.defaults(defaults)),
+			wrapRequest<D & O, HasMergedDefaultUrl<HasDefaultUrl, O>>(raw.defaults(defaults)),
 	});
 }
 

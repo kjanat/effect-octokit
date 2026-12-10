@@ -114,7 +114,17 @@ type RouteParameters<R extends OctokitRoute> = R extends keyof PaginatingEndpoin
 	? PaginatingEndpoints[R]['parameters']
 	: RequestParameters;
 
-export type { Data, MapperOf, MethodParams, MethodResponse };
+type CollectedItems<P> = Item<Data<P>>[];
+// Octokit's known route types intersect the item array with the whole wire payload.
+type KnownRoutePageData<D> = D extends unknown[] ? Item<D>[] & Pick<D, Extract<keyof D, Metadata>> : D;
+type RouteResponse<R extends keyof PaginatingEndpoints, P = PaginatingEndpoints[R]['response']> = Omit<
+	P,
+	'data'
+> & {
+	data: KnownRoutePageData<Data<P>>;
+};
+
+export type { CollectedItems, Data, MapperOf, MethodParams, MethodResponse, RouteResponse };
 
 export function pageStream(transport: PaginationTransport, route: Route, parameters?: Options) {
 	return fromIterator<Page>(
@@ -163,7 +173,7 @@ export function bindPagination(client: Client) {
 	function pages<R extends keyof PaginatingEndpoints>(
 		route: R,
 		parameters?: PaginatingEndpoints[R]['parameters'],
-	): Stream.Stream<OctokitResponse<Data<PaginatingEndpoints[R]['response']>>, OctokitError>;
+	): Stream.Stream<OctokitResponse<Data<RouteResponse<R>>>, OctokitError>;
 	function pages<T>(options: EndpointOptions): Stream.Stream<OctokitResponse<T[]>, OctokitError>;
 	function pages<M extends MethodInput>(
 		method: M,
@@ -179,7 +189,7 @@ export function bindPagination(client: Client) {
 	function items<R extends keyof PaginatingEndpoints>(
 		route: R,
 		parameters?: PaginatingEndpoints[R]['parameters'],
-	): Stream.Stream<Item<Data<PaginatingEndpoints[R]['response']>>, OctokitError>;
+	): Stream.Stream<Item<Data<RouteResponse<R>>>, OctokitError>;
 	function items<T>(options: EndpointOptions): Stream.Stream<T, OctokitError>;
 	function items<M extends MethodInput>(
 		method: M,
@@ -194,17 +204,17 @@ export function bindPagination(client: Client) {
 	}
 	function paginate<R extends keyof PaginatingEndpoints, M extends unknown[]>(
 		route: R,
-		mapper: MapperOf<PaginatingEndpoints[R]['response'], M>,
-	): Effect.Effect<M, OctokitError>;
+		mapper: MapperOf<RouteResponse<R>, M>,
+	): Effect.Effect<M[number][], OctokitError>;
 	function paginate<R extends keyof PaginatingEndpoints, M extends unknown[]>(
 		route: R,
 		parameters: PaginatingEndpoints[R]['parameters'],
-		mapper: MapperOf<PaginatingEndpoints[R]['response'], M>,
-	): Effect.Effect<M, OctokitError>;
+		mapper: MapperOf<RouteResponse<R>, M>,
+	): Effect.Effect<M[number][], OctokitError>;
 	function paginate<R extends keyof PaginatingEndpoints>(
 		route: R,
 		parameters?: PaginatingEndpoints[R]['parameters'],
-	): Effect.Effect<Data<PaginatingEndpoints[R]['response']>, OctokitError>;
+	): Effect.Effect<CollectedItems<RouteResponse<R>>, OctokitError>;
 	function paginate<T, M>(
 		options: EndpointOptions,
 		mapper: MapperOf<OctokitResponse<T[]>, M[]>,
@@ -213,16 +223,16 @@ export function bindPagination(client: Client) {
 	function paginate<M extends MethodInput, A extends unknown[]>(
 		method: M,
 		mapper: MapperOf<MethodResponse<M>, A>,
-	): Effect.Effect<A, OctokitError>;
+	): Effect.Effect<A[number][], OctokitError>;
 	function paginate<M extends MethodInput, A extends unknown[]>(
 		method: M,
 		parameters: MethodParams<M>,
 		mapper: MapperOf<MethodResponse<M>, A>,
-	): Effect.Effect<A, OctokitError>;
+	): Effect.Effect<A[number][], OctokitError>;
 	function paginate<M extends MethodInput>(
 		method: M,
 		parameters?: MethodParams<M>,
-	): Effect.Effect<Data<MethodResponse<M>>, OctokitError>;
+	): Effect.Effect<CollectedItems<MethodResponse<M>>, OctokitError>;
 	function paginate<T, R extends OctokitRoute = OctokitRoute>(
 		route: R,
 		parameters?: RouteParameters<R>,
@@ -231,7 +241,7 @@ export function bindPagination(client: Client) {
 		route: Route,
 		parametersOrMapper?: Options | Mapper,
 		mapper?: Mapper,
-	): Effect.Effect<unknown, OctokitError> {
+	): Effect.Effect<unknown[], OctokitError> {
 		return collectPages(transport, route, parametersOrMapper, mapper);
 	}
 	return { paginate: Object.assign(paginate, { iterator: pages }), pages, items };

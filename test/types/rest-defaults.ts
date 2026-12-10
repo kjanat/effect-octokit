@@ -19,4 +19,22 @@ expectEffect(defaulted());
 // @ts-expect-error A URL is required without a default.
 expectEffect(adapted.rest.pulls.get.defaults({})({}));
 
+const preservedRestUrl = adapted.rest.meta.get.defaults({ url: undefined });
+expectEffect(preservedRestUrl({}));
+preservedRestUrl.endpoint.DEFAULTS.url.toUpperCase();
+
+const withoutDefaultUrl = adapted.request.defaults({ url: undefined });
+// @ts-expect-error An undefined default cannot supply a URL.
+expectEffect(withoutDefaultUrl({ method: 'GET' }));
+expectEffect(withoutDefaultUrl({ url: '/status' }));
+const withDefaultUrl = withoutDefaultUrl
+	.defaults({ url: '/old' as const })
+	.defaults({ url: '/new' as const });
+expectEffect(withDefaultUrl({}));
+expectEffect(withDefaultUrl.defaults({ url: undefined })({}));
+
+declare const optionalDefault: { url?: string };
+// @ts-expect-error An optional URL may be absent from the defaults.
+expectEffect(adapted.request.defaults(optionalDefault)({}));
+
 export { adaptedUrl, rawUrl };

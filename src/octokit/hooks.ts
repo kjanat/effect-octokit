@@ -55,8 +55,9 @@ const isRequestOptions = (value: unknown): value is HookOptions<'request'> =>
 	Predicate.isObject(value) && 'url' in value;
 
 /** Bind scoped Effect handlers to an Octokit hook collection. */
-export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
+export const bindHook = (client: Pick<Octokit, 'hook'>, receiver: object = client): Hooks => {
 	const hook = client.hook;
+	const invokeUpstreamHook = hook.bind(receiver);
 	function invokeHook<N extends string, E, R>(
 		name: N | N[],
 		method: (options: HookOptions<N>, signal: AbortSignal) => Effect.Effect<HookResult<N>, E, R>,
@@ -81,7 +82,7 @@ export const bindHook = (client: Pick<Octokit, 'hook'>): Hooks => {
 		return Effect.flatMap(Effect.context<R>(), (context) =>
 			operation(
 				(signal) =>
-					client.hook(
+					invokeUpstreamHook(
 						Array.isArray(name) ? [...name] : name,
 						async (value) => {
 							const result = method(value, signal);

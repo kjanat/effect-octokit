@@ -35,11 +35,14 @@ export const oauthAuthorizationUrl = authorizationUrl;
 export const getWebFlowAuthorizationUrlEffect = defer(methods.getWebFlowAuthorizationUrl);
 export const oauthAuthorizationUrlEffect = defer(authorizationUrl);
 export const exchangeWebFlowCode = liftMethod(methods.exchangeWebFlowCode);
-export const createDeviceCode = liftMethod(methods.createDeviceCode);
+export const createDeviceCode = (options: Parameters<typeof methods.createDeviceCode>[0]) =>
+	operation(() => methods.createDeviceCode(options));
 export const exchangeDeviceCode = liftMethod(methods.exchangeDeviceCode);
 export const checkToken = liftMethod(methods.checkToken);
-export const refreshToken = liftMethod(methods.refreshToken);
-export const scopeToken = liftMethod(methods.scopeToken);
+export const refreshToken = (options: Parameters<typeof methods.refreshToken>[0]) =>
+	operation(() => methods.refreshToken(options));
+export const scopeToken = (options: Parameters<typeof methods.scopeToken>[0]) =>
+	operation(() => methods.scopeToken(options));
 export const resetToken = liftMethod(methods.resetToken);
 export const deleteToken = liftMethod(methods.deleteToken);
 export const deleteAuthorization = liftMethod(methods.deleteAuthorization);

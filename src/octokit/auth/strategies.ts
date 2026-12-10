@@ -4,32 +4,39 @@ import type { Effect } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 
-type EffectCall<A extends unknown[], R> = (...args: A) => Effect.Effect<Awaited<R>, OctokitError>;
+type EffectCall<A extends unknown[], R, RequireAuthenticationType extends boolean> = (
+	...args: RequireAuthenticationType extends true ? [options: Extract<A[0], { type: string }>] : A
+) => Effect.Effect<Awaited<R>, OctokitError>;
 
-export type EffectAuthenticator<F> = F extends {
-	(...args: infer A): PromiseLike<infer RA>;
-	(...args: infer B): PromiseLike<infer RB>;
-	(...args: infer C): PromiseLike<infer RC>;
-	(...args: infer D): PromiseLike<infer RD>;
-	(...args: infer E): PromiseLike<infer RE>;
-	(...args: infer G): PromiseLike<infer RG>;
-	(...args: infer H): PromiseLike<infer RH>;
-	(...args: infer I): PromiseLike<infer RI>;
+export type EffectAuthenticator<F, RequireAuthenticationType extends boolean = false> = F extends {
+	(...args: infer A): infer RA;
+	(...args: infer B): infer RB;
+	(...args: infer C): infer RC;
+	(...args: infer D): infer RD;
+	(...args: infer E): infer RE;
+	(...args: infer G): infer RG;
+	(...args: infer H): infer RH;
+	(...args: infer I): infer RI;
 }
-	? EffectCall<A, RA> &
-			EffectCall<B, RB> &
-			EffectCall<C, RC> &
-			EffectCall<D, RD> &
-			EffectCall<E, RE> &
-			EffectCall<G, RG> &
-			EffectCall<H, RH> &
-			EffectCall<I, RI>
+	? EffectCall<A, RA, RequireAuthenticationType> &
+			EffectCall<B, RB, RequireAuthenticationType> &
+			EffectCall<C, RC, RequireAuthenticationType> &
+			EffectCall<D, RD, RequireAuthenticationType> &
+			EffectCall<E, RE, RequireAuthenticationType> &
+			EffectCall<G, RG, RequireAuthenticationType> &
+			EffectCall<H, RH, RequireAuthenticationType> &
+			EffectCall<I, RI, RequireAuthenticationType>
 	: never;
 
+type StrategyWithEffectHook<
+	F extends { hook: (...args: never[]) => PromiseLike<unknown> },
+	RequireAuthenticationType extends boolean,
+> = EffectAuthenticator<F, RequireAuthenticationType> & {
+	hook: EffectAuthenticator<F['hook']>;
+};
+
 export type BoundStrategy<F extends { hook: (...args: never[]) => PromiseLike<unknown> }> =
-	EffectAuthenticator<F> & {
-		hook: EffectAuthenticator<F['hook']>;
-	};
+	StrategyWithEffectHook<F, false>;
 
 type AppAuth = ReturnType<typeof createAppAuth>;
 type AppFactoryOptions<F> = F extends {
@@ -48,22 +55,24 @@ type AppFactoryOptions<F> = F extends {
 export type BoundAppStrategy = (<T>(
 	options: AppFactoryOptions<AppAuth> & { factory: (...args: never[]) => T },
 ) => Effect.Effect<Awaited<T>, OctokitError>) &
-	BoundStrategy<AppAuth>;
+	StrategyWithEffectHook<AppAuth, true>;
 
 export function bindAppStrategy(auth: AppAuth): BoundAppStrategy;
-export function bindAppStrategy(auth: AppAuth) {
+export function bindAppStrategy(auth: AppAuth): BoundStrategy<StrategyAuthenticator> {
 	return bindStrategy(auth);
 }
 
 export type BoundOAuthAppStrategy<F extends OAuthAppAuthInterface | GitHubAuthInterface> = (<T>(
 	options: AppFactoryOptions<F> & { factory: (...args: never[]) => T },
 ) => Effect.Effect<Awaited<T>, OctokitError>) &
-	BoundStrategy<F>;
+	StrategyWithEffectHook<F, true>;
 
 export function bindOAuthAppStrategy<F extends OAuthAppAuthInterface | GitHubAuthInterface>(
 	auth: F,
 ): BoundOAuthAppStrategy<F>;
-export function bindOAuthAppStrategy<F extends OAuthAppAuthInterface | GitHubAuthInterface>(auth: F) {
+export function bindOAuthAppStrategy(
+	auth: OAuthAppAuthInterface | GitHubAuthInterface,
+): BoundStrategy<StrategyAuthenticator> {
 	return bindStrategy(auth);
 }
 

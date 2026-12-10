@@ -27,6 +27,8 @@ const routeNumber: Effect.Effect<number, OctokitError> = Effect.map(
 );
 expectEffect(client.request({ method: 'GET', url: '/repos/{owner}/{repo}', owner: 'owner', repo: 'repo' }));
 expectEffect(client.request('GET /some/custom/path'));
+// @ts-expect-error An explicit route type cannot describe a different endpoint.
+expectEffect(client.request<'GET /user'>('GET /repos/{owner}/{repo}'));
 const options = client.request.endpoint.parse(client.request.endpoint.DEFAULTS);
 const url: string = options.url;
 
@@ -38,5 +40,11 @@ const provided = Effect.provide(program, layerFromOctokit(raw));
 const noEnvironment: Effect.Effect<unknown, OctokitError> = provided;
 const rawIdentity = client.use((instance, signal) => Promise.resolve([instance, signal] as const));
 const typedIdentity: Effect.Effect<readonly [Octokit, AbortSignal], OctokitError> = rawIdentity;
+
+const graphqlNamespace = { list: async () => 'REST GraphQL namespace' };
+const collision = fromOctokit({ graphql: graphqlNamespace, rest: { graphql: graphqlNamespace } });
+expectEffect(collision.rest.graphql.list());
+// @ts-expect-error A REST namespace does not provide the GraphQL facade capability.
+expectEffect(collision.graphql.list());
 
 export { noEnvironment, pullNumber, routeNumber, status, typedIdentity, url };

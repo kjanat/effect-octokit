@@ -1,3 +1,4 @@
+import type { WebFlowAuthOptions } from '@octokit/auth-oauth-app';
 import type {
 	AddEventHandler,
 	CheckTokenInterface,
@@ -27,12 +28,9 @@ import { operation } from '../../effect/execution/index.ts';
 import type { GitHubClient, GitHubOptions } from '../../index.ts';
 import { fromOctokit } from '../../index.ts';
 
-type AsyncMethod<F> = F extends {
-	(...args: infer A): PromiseLike<infer R>;
-	(...args: infer B): PromiseLike<infer S>;
-}
-	? { (...args: A): Effect.Effect<R, OctokitError>; (...args: B): Effect.Effect<S, OctokitError> }
-	: never;
+type AsyncMethod<F extends (...args: never[]) => PromiseLike<unknown>> = (
+	...args: Parameters<F>
+) => Effect.Effect<Awaited<ReturnType<F>>, OctokitError>;
 
 type OAuthAppOptions = Options<ClientType>;
 type OAuthEventNames = Parameters<AddEventHandler<OAuthAppOptions>>[0];
@@ -88,10 +86,16 @@ function subscribeOAuth<TOptions extends OAuthAppOptions, E, R>(
 	);
 }
 
-function lift<F extends (...args: never[]) => PromiseLike<unknown>>(method: F): AsyncMethod<F>;
-function lift(method: (...args: never[]) => PromiseLike<unknown>) {
-	return (...args: never[]) => operation(() => method(...args));
-}
+const lift =
+	<A extends unknown[], P extends PromiseLike<unknown>>(method: (...args: A) => P) =>
+	(...args: A): Effect.Effect<Awaited<P>, OctokitError> =>
+		operation(() => Promise.resolve(method(...args)));
+
+type OAuthCreateToken<TOptions extends OAuthAppOptions> = CreateTokenInterface<
+	ClientTypeFromOptions<TOptions>
+>;
+type OAuthCreateTokenOptions<TOptions extends OAuthAppOptions> =
+	Omit<WebFlowAuthOptions, 'type'> | Parameters<OAuthCreateToken<TOptions>>[0];
 
 const defer =
 	<A extends unknown[], R>(method: (...args: A) => R) =>
@@ -133,7 +137,9 @@ export interface OAuthFacadeOf<TOptions extends OAuthAppOptions> {
 	readonly getUserOctokit: (
 		...args: Parameters<UserOctokit<TOptions>>
 	) => Effect.Effect<GitHubClient<OAuthOctokit<TOptions>>, OctokitError>;
-	readonly createToken: AsyncMethod<CreateTokenInterface<OAuthClientType<TOptions>>>;
+	readonly createToken: (
+		options: OAuthCreateTokenOptions<TOptions>,
+	) => Effect.Effect<Awaited<ReturnType<OAuthCreateToken<TOptions>>>, OctokitError>;
 	readonly checkToken: AsyncMethod<CheckTokenInterface<OAuthClientType<TOptions>>>;
 	readonly resetToken: AsyncMethod<ResetTokenInterface<OAuthClientType<TOptions>>>;
 	readonly refreshToken: AsyncMethod<RefreshTokenInterface>;
@@ -167,7 +173,9 @@ export function fromOAuthApp<TOptions extends OAuthAppOptions>(
 		getWebFlowAuthorizationUrl: app.getWebFlowAuthorizationUrl,
 		getWebFlowAuthorizationUrlEffect: defer(app.getWebFlowAuthorizationUrl),
 		getUserOctokit: liftClient(app.getUserOctokit),
-		createToken: lift(app.createToken),
+		createToken: lift((options: OAuthCreateTokenOptions<TOptions>) =>
+			'code' in options ? app.createToken(options) : app.createToken(options),
+		),
 		checkToken: lift(app.checkToken),
 		resetToken: lift(app.resetToken),
 		refreshToken: lift(app.refreshToken),

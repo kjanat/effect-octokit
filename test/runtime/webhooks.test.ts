@@ -230,3 +230,40 @@ test('error listeners share one upstream handler that aggregates their failures'
 		consoleLog.mockRestore();
 	}
 });
+
+test('error listeners share a raw dispatcher and stay isolated from other dispatchers', async () => {
+	const raw = createEventHandler<{ instance: string }>({
+		transform: (event) => ({ ...event, instance: 'standalone' }),
+	});
+	const onError = spyOn(raw, 'onError');
+	const standalone = fromEventHandler(raw);
+	const secondAdapter = fromEventHandler(raw);
+	const hooks = fromWebhooks(
+		new Webhooks<{ instance: number }>({
+			secret: 'secret',
+			transform: (event) => ({ ...event, instance: 42 }),
+		}),
+	);
+	const seen: string[] = [];
+
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			yield* standalone.on('ping', (event) => new HandlerFailure({ message: event.instance }));
+			yield* hooks.on('ping', (event) => new HandlerFailure({ message: String(event.instance) }));
+			yield* standalone.onError(({ event }) => Effect.sync(() => seen.push(`outer:${event.id}`)));
+			yield* hooks.onError(({ event }) => Effect.sync(() => seen.push(`webhooks:${event.id}`)));
+
+			yield* Effect.scoped(
+				Effect.gen(function* () {
+					yield* secondAdapter.onError(({ event }) => Effect.sync(() => seen.push(`inner:${event.id}`)));
+					yield* Effect.flip(standalone.receive({ id: 'one', name: 'ping', payload: {} }));
+					yield* Effect.flip(hooks.receive({ id: 'two', name: 'ping', payload: {} }));
+				}),
+			);
+			yield* Effect.flip(secondAdapter.receive({ id: 'three', name: 'ping', payload: {} }));
+		}).pipe(Effect.scoped),
+	);
+
+	expect(onError).toHaveBeenCalledTimes(1);
+	expect(seen).toEqual(['outer:one', 'inner:one', 'webhooks:two', 'outer:three']);
+});

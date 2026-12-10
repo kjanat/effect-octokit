@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test';
 import { Effect, Struct } from 'effect';
 import { Octokit } from 'octokit';
 import { fromOctokit } from '../../src/index.ts';
-import { bindRest } from '../../src/octokit/rest/index.ts';
+import { rawRequest } from '../../src/octokit/client/index.ts';
+import { bindRest, bindRestNamespace } from '../../src/octokit/rest/index.ts';
+import { requestUrl } from '../../tools/fixtures/request.ts';
 
 test('REST facade preserves the endpoint catalogue and identity', () => {
 	const raw = new Octokit();
@@ -19,15 +21,60 @@ test('REST facade preserves the endpoint catalogue and identity', () => {
 
 test('REST facade lifts a namespace function that is not an endpoint method', async () => {
 	const receivers: unknown[] = [];
+	const marker = Symbol('marker');
 	const namespace = {
+		label: 'configuration',
 		describe(label: string) {
 			receivers.push(this);
 			return `described ${label}`;
 		},
+		async [marker](left: number, right: number) {
+			receivers.push(this);
+			return left + right;
+		},
 	};
 	const rest = bindRest({ rest: { helpers: namespace } });
+	expect(rest.helpers.label).toBe('configuration');
 	expect(await Effect.runPromise(rest.helpers.describe('owner'))).toBe('described owner');
-	expect(receivers).toEqual([namespace]);
+	expect(await Effect.runPromise(rest.helpers[marker](2, 3))).toBe(5);
+	expect(receivers).toEqual([namespace, namespace]);
+});
+
+test('REST namespace bindings preserve endpoint helpers and no-argument methods', async () => {
+	const paths: string[] = [];
+	const raw = new Octokit({
+		throttle: { enabled: false },
+		request: {
+			fetch: async (input: RequestInfo | URL) => {
+				const { pathname } = requestUrl(input);
+				paths.push(pathname);
+				return Response.json({ verifiable_password_authentication: true });
+			},
+		},
+	});
+	const namespace = bindRestNamespace(raw.rest.meta);
+	expect(namespace.get.endpoint).toBe(raw.rest.meta.get.endpoint);
+	expect(namespace.get[rawRequest]).toBe(raw.rest.meta.get);
+	expect((await Effect.runPromise(namespace.get())).data.verifiable_password_authentication).toBe(true);
+	const defaulted = namespace.get.defaults({ url: '/default-meta' });
+	expect(defaulted.endpoint.DEFAULTS.url).toBe('/default-meta');
+	expect((await Effect.runPromise(defaulted({}))).data).toEqual({ verifiable_password_authentication: true });
+	const preserved = namespace.get.defaults({ url: undefined });
+	expect(preserved.endpoint.DEFAULTS.url).toBe('/meta');
+	expect((await Effect.runPromise(preserved({}))).data).toEqual({ verifiable_password_authentication: true });
+	expect(paths).toEqual(['/meta', '/default-meta', '/meta']);
+});
+
+test('REST methods with request-like helpers but no default URL receive their original arguments', async () => {
+	const raw = new Octokit();
+	const helper = Object.assign((left: number, right: number) => left + right, {
+		endpoint: raw.request.endpoint.defaults({ url: undefined }),
+		defaults: raw.request.defaults,
+	});
+	const namespace = bindRestNamespace({ helper });
+	expect(await Effect.runPromise(namespace.helper(3, 5))).toBe(8);
+	expect('defaults' in namespace.helper).toBe(false);
+	expect('endpoint' in namespace.helper).toBe(false);
 });
 
 test('an options request without a url in the options or defaults fails before transport', async () => {
@@ -43,6 +90,7 @@ test('an options request without a url in the options or defaults fails before t
 		}),
 	);
 	const requestWithoutUrl = client.request.defaults({ url: undefined });
+	// @ts-expect-error The URL is required even if an untyped caller omits it.
 	const failure = await Effect.runPromise(Effect.flip(requestWithoutUrl({ method: 'GET' })));
 	if (failure._tag !== 'UnknownError') throw new Error(`Expected an unknown error, got ${failure._tag}`);
 	expect(failure.originalCause).toBeInstanceOf(TypeError);

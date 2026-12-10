@@ -44,9 +44,7 @@ const composeRoute = 'GET /agents/tasks';
 const composed = composePaginateRest(raw, composeRoute);
 const composedPages = composePaginateRest.iterator(raw, composeRoute);
 type Task = Endpoints[typeof composeRoute]['response']['data']['tasks'][number];
-expectTypeOf<Effect.Success<typeof composed>>().toEqualTypeOf<
-	PaginatingEndpoints[typeof composeRoute]['response']['data']
->();
+expectTypeOf<Effect.Success<typeof composed>>().toEqualTypeOf<Task[]>();
 expectTypeOf<Stream.Success<typeof composedPages>['data'][number]>().toEqualTypeOf<Task>();
 const composedMapped = composePaginateRest(
 	raw,
@@ -60,3 +58,62 @@ const composedMapped = composePaginateRest(
 expectTypeOf<Effect.Success<typeof composedMapped>>().toEqualTypeOf<number[]>();
 // @ts-expect-error upstream rejects an invalid state
 expectEffect(composePaginateRest(raw, 'GET /repos/{owner}/{repo}/pulls', { ...parameters, state: 123 }));
+
+const repositoryRoute = 'GET /repositories';
+const repositoryMethod = raw.rest.repos.listPublic;
+const repositoryParameters = { since: 2 };
+const mapRepositoryPage = (): [string, number] => ['first', 1];
+const mappedRoute = paginate(repositoryRoute, mapRepositoryPage);
+const mappedRouteWithParameters = paginate(repositoryRoute, repositoryParameters, mapRepositoryPage);
+const mappedMethod = paginate(repositoryMethod, mapRepositoryPage);
+const mappedMethodWithParameters = paginate(repositoryMethod, repositoryParameters, mapRepositoryPage);
+const composedMappedRoute = composePaginateRest(raw, repositoryRoute, mapRepositoryPage);
+const composedMappedRouteWithParameters = composePaginateRest(
+	raw,
+	repositoryRoute,
+	repositoryParameters,
+	mapRepositoryPage,
+);
+const composedMappedMethod = composePaginateRest(raw, repositoryMethod, mapRepositoryPage);
+const composedMappedMethodWithParameters = composePaginateRest(
+	raw,
+	repositoryMethod,
+	repositoryParameters,
+	mapRepositoryPage,
+);
+
+type MappedRepositories = Array<string | number>;
+expectTypeOf<Effect.Success<typeof mappedRoute>>().toEqualTypeOf<MappedRepositories>();
+expectTypeOf<Effect.Success<typeof mappedRouteWithParameters>>().toEqualTypeOf<MappedRepositories>();
+expectTypeOf<Effect.Success<typeof mappedMethod>>().toEqualTypeOf<MappedRepositories>();
+expectTypeOf<Effect.Success<typeof mappedMethodWithParameters>>().toEqualTypeOf<MappedRepositories>();
+expectTypeOf<Effect.Success<typeof composedMappedRoute>>().toEqualTypeOf<MappedRepositories>();
+expectTypeOf<Effect.Success<typeof composedMappedRouteWithParameters>>().toEqualTypeOf<MappedRepositories>();
+expectTypeOf<Effect.Success<typeof composedMappedMethod>>().toEqualTypeOf<MappedRepositories>();
+expectTypeOf<Effect.Success<typeof composedMappedMethodWithParameters>>().toEqualTypeOf<MappedRepositories>();
+
+const searchRoute = 'GET /search/issues';
+const searchMethod = raw.rest.search.issuesAndPullRequests;
+const query = { q: 'a' };
+type SearchItem = PaginatingEndpoints[typeof searchRoute]['response']['data'][number];
+type SearchMethodItem = Awaited<ReturnType<typeof searchMethod>>['data']['items'][number];
+const searchItemsByRoute = paginate(searchRoute, query);
+const searchItemsByMethod = paginate(searchMethod, query);
+const composedSearchItemsByRoute = composePaginateRest(raw, searchRoute, query);
+const composedSearchItemsByMethod = composePaginateRest(raw, searchMethod, query);
+expectTypeOf<Effect.Success<typeof searchItemsByRoute>>().toEqualTypeOf<SearchItem[]>();
+expectTypeOf<Effect.Success<typeof searchItemsByMethod>>().toEqualTypeOf<SearchMethodItem[]>();
+expectTypeOf<Effect.Success<typeof composedSearchItemsByRoute>>().toEqualTypeOf<SearchItem[]>();
+expectTypeOf<Effect.Success<typeof composedSearchItemsByMethod>>().toEqualTypeOf<SearchMethodItem[]>();
+
+const searchPagesByRoute = pages(searchRoute, query);
+const searchPagesByMethod = pages(searchMethod, query);
+const composedSearchPagesByRoute = composePaginateRest.iterator(raw, searchRoute, query);
+const composedSearchPagesByMethod = composePaginateRest.iterator(raw, searchMethod, query);
+expectTypeOf<Stream.Success<typeof searchPagesByRoute>['data']>().toHaveProperty('total_count');
+expectTypeOf<Stream.Success<typeof searchPagesByMethod>['data']>().toHaveProperty('total_count');
+expectTypeOf<Stream.Success<typeof composedSearchPagesByRoute>['data']>().toHaveProperty('total_count');
+expectTypeOf<Stream.Success<typeof composedSearchPagesByMethod>['data']>().toHaveProperty('total_count');
+
+expectTypeOf<Stream.Success<typeof searchPagesByRoute>['data']>().not.toHaveProperty('items');
+expectTypeOf<Stream.Success<typeof composedSearchPagesByRoute>['data']>().not.toHaveProperty('items');

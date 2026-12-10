@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { Octokit as Core } from '@octokit/core';
-import { Effect } from 'effect';
+import { validate as validateGitHubQuery } from '@octokit/graphql-schema';
+import { Effect, Stream } from 'effect';
 import { Octokit } from 'octokit';
 import { fromOctokit, GitHub } from '../../src/index.ts';
 import { bindGraphql } from '../../src/octokit/graphql/index.ts';
@@ -117,6 +118,64 @@ test('GraphQL call forms, defaults, hooks and core capability match upstream', a
 	expect(bodies[0]).toEqual(bodies[1]);
 	expect(bodies[2]).toEqual(bodies[3]);
 	expect(hooks).toBe(5);
+});
+
+test.each(['binder', 'facade'])('GraphQL pagination works through the %s', async (entryPoint) => {
+	const query = `
+		query PaginateIssues($owner: String!, $repo: String!, $cursor: String) {
+			repository(owner: $owner, name: $repo) {
+				issues(first: 1, after: $cursor) {
+					nodes { id }
+					pageInfo { hasNextPage endCursor }
+				}
+			}
+		}
+	`;
+	expect(validateGitHubQuery(query)).toEqual([]);
+	const parameters = { owner: 'example', repo: 'project' };
+	const cursors: unknown[] = [];
+	const raw = new Octokit({
+		throttle: { enabled: false },
+		request: {
+			fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
+				const body = JSON.parse(bodyText(init?.body));
+				expect(body.query).toBe(query);
+				expect(body.variables).toMatchObject(parameters);
+				const cursor: unknown = body.variables?.cursor;
+				cursors.push(cursor);
+				const first = cursor === undefined;
+				return json({
+					data: {
+						repository: {
+							issues: {
+								nodes: [{ id: first ? 'first' : 'second' }],
+								pageInfo: { hasNextPage: first, endCursor: 'next' },
+							},
+						},
+					},
+				});
+			},
+		},
+	});
+	const graphql = entryPoint === 'binder' ? bindGraphql(raw) : fromOctokit(raw).graphql;
+	type Result = { repository: { issues: { nodes: Array<{ id: string }> } } };
+	const pages = await Effect.runPromise(
+		Stream.runCollect(graphql.paginate.iterator<Result>(query, parameters)),
+	);
+	expect(pages.map((page) => page.repository.issues.nodes)).toEqual([[{ id: 'first' }], [{ id: 'second' }]]);
+	const merged = await Effect.runPromise(graphql.paginate<Result>(query, parameters));
+	expect(merged.repository.issues.nodes).toEqual([{ id: 'first' }, { id: 'second' }]);
+	expect(cursors).toEqual([undefined, 'next', undefined, 'next']);
+});
+
+test('a GraphQL function with a non-callable pagination iterator retains only its core methods', async () => {
+	const raw = new Core({ request: { fetch: async () => json({ data: { viewer: { login: 'core' } } }) } });
+	const graphql = Object.assign(raw.graphql, { paginate: Object.assign(() => ({}), { iterator: 0 }) });
+	const adapted = fromOctokit({ graphql }).graphql;
+	expect('paginate' in adapted).toBe(false);
+	expect(await Effect.runPromise(adapted<{ viewer: { login: string } }>('{ viewer { login } }'))).toEqual({
+		viewer: { login: 'core' },
+	});
 });
 
 test('configured custom authentication is lazy and uses its original request hook', async () => {

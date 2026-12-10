@@ -1,6 +1,8 @@
+import type { createAppAuth } from '@octokit/auth-app';
+import type { GitHubAuthInterface } from '@octokit/auth-oauth-app';
 import type { Effect } from 'effect';
 import type { OctokitError } from '../../src/effect/errors/index.ts';
-import { bindStrategy } from '../../src/octokit/auth/strategies.ts';
+import { bindAppStrategy, bindOAuthAppStrategy, bindStrategy } from '../../src/octokit/auth/strategies.ts';
 
 const custom = Object.assign(async (_options: { factory: () => string }) => 123, {
 	hook: async (_options: { factory: () => string }) => 456,
@@ -14,3 +16,17 @@ const wrong: Effect.Effect<string, OctokitError> = result;
 const wrongHook: Effect.Effect<string, OctokitError> = hookResult;
 
 export { wrong, wrongHook };
+
+declare const rawApp: ReturnType<typeof createAppAuth>;
+declare const rawGitHubOAuth: GitHubAuthInterface;
+declare const createJwt: () => Promise<{ jwt: string; expiresAt: string }>;
+
+const appAuth = bindAppStrategy(rawApp);
+const githubOAuth = bindOAuthAppStrategy(rawGitHubOAuth);
+
+export const appAuthentication = appAuth({ type: 'app', createJwt });
+export const oauthAuthentication = githubOAuth({ type: 'oauth-app' });
+// @ts-expect-error The SDK needs an explicit type to select the JWT strategy.
+export const missingAppType = appAuth({ createJwt });
+// @ts-expect-error The SDK reads the authentication type even for GitHub clients.
+export const missingOAuthType = githubOAuth();
