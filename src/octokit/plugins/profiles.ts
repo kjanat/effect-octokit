@@ -3,7 +3,7 @@ import type { Effect } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.js';
 import type { Request } from '../client/index.js';
 import type { RestNamespace } from '../rest/index.js';
-import { bindRestNamespace } from '../rest/index.js';
+import { bindRestNamespace, isRestEndpointMethod } from '../rest/index.js';
 import type { EnterpriseCatalog } from './enterprise-catalog.js';
 import { enterpriseProfiles } from './enterprise-catalog.js';
 import { fingerprint } from './fingerprint.js';
@@ -74,13 +74,11 @@ export function bindEnterprise(client: object, profile: EnterpriseProfile | read
 			const actual: Array<[string, string]> = [];
 			for (const methodName of Object.keys(namespace).sort()) {
 				const method: unknown = Reflect.get(namespace, methodName);
-				const endpoint: unknown = typeof method === 'function' ? Reflect.get(method, 'endpoint') : undefined;
-				const defaults: unknown =
-					typeof endpoint === 'function' ? Reflect.get(endpoint, 'DEFAULTS') : undefined;
-				if (typeof defaults !== 'object' || defaults === null) {
+				if (!isRestEndpointMethod(method)) {
 					throw new TypeError(`Enterprise profile ${profile} is not installed`);
 				}
-				actual.push([methodName, `${Reflect.get(defaults, 'method')} ${Reflect.get(defaults, 'url')}`]);
+				const defaults = method.endpoint.DEFAULTS;
+				actual.push([methodName, `${defaults.method} ${defaults.url}`]);
 			}
 			if (fingerprint(actual) !== expected) {
 				throw new TypeError(`Enterprise profile ${profile} is not installed`);

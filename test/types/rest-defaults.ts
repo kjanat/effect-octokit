@@ -1,3 +1,4 @@
+import { expectTypeOf } from 'bun:test';
 import { Octokit } from 'octokit';
 import { fromOctokit } from '../../src/index.ts';
 import { expectEffect } from './assertions.ts';
@@ -32,6 +33,8 @@ const withDefaultUrl = withoutDefaultUrl
 	.defaults({ url: '/new' as const });
 expectEffect(withDefaultUrl({}));
 expectEffect(withDefaultUrl.defaults({ url: undefined })({}));
+expectTypeOf(withDefaultUrl.endpoint.DEFAULTS.url).toEqualTypeOf<'/new'>();
+expectTypeOf(withDefaultUrl.defaults({ url: undefined }).endpoint.DEFAULTS.url).toEqualTypeOf<'/new'>();
 
 declare const optionalDefault: { url?: string };
 // @ts-expect-error An optional URL may be absent from the defaults.

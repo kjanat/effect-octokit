@@ -40,6 +40,19 @@ test('REST facade lifts a namespace function that is not an endpoint method', as
 	expect(receivers).toEqual([namespace, namespace]);
 });
 
+test('REST views follow method replacements and wrap frozen namespaces', async () => {
+	const raw = { rest: { demo: { read: () => 'first' } } };
+	const bound = bindRest(raw);
+	const first = bound.demo.read;
+	raw.rest.demo.read = () => 'replacement';
+	expect(bound.demo.read).not.toBe(first);
+	expect(await Effect.runPromise(bound.demo.read())).toBe('replacement');
+	raw.rest.demo = Object.freeze({ read: () => 'frozen' });
+	Object.freeze(raw.rest);
+	expect(Object.keys(bound.demo)).toEqual(['read']);
+	expect(await Effect.runPromise(bound.demo.read())).toBe('frozen');
+});
+
 test('REST namespace bindings preserve endpoint helpers and no-argument methods', async () => {
 	const paths: string[] = [];
 	const raw = new Octokit({
@@ -62,7 +75,10 @@ test('REST namespace bindings preserve endpoint helpers and no-argument methods'
 	const preserved = namespace.get.defaults({ url: undefined });
 	expect(preserved.endpoint.DEFAULTS.url).toBe('/meta');
 	expect((await Effect.runPromise(preserved({}))).data).toEqual({ verifiable_password_authentication: true });
-	expect(paths).toEqual(['/meta', '/default-meta', '/meta']);
+	const chained = fromOctokit(raw).request.defaults({ url: '/old' }).defaults({ url: '/new' });
+	expect(chained.endpoint.DEFAULTS.url).toBe('/new');
+	await Effect.runPromise(chained.defaults({ url: undefined })({}));
+	expect(paths).toEqual(['/meta', '/default-meta', '/meta', '/new']);
 });
 
 test('REST methods with request-like helpers but no default URL receive their original arguments', async () => {

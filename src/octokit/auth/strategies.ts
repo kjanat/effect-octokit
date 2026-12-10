@@ -35,8 +35,11 @@ type StrategyWithEffectHook<
 	hook: EffectAuthenticator<F['hook']>;
 };
 
-export type BoundStrategy<F extends { hook: (...args: never[]) => PromiseLike<unknown> }> =
-	StrategyWithEffectHook<F, false>;
+export type BoundStrategy<F extends { hook: (...args: never[]) => PromiseLike<unknown> }> = F extends AppAuth
+	? BoundAppStrategy
+	: F extends OAuthAppAuthInterface | GitHubAuthInterface
+		? BoundOAuthAppStrategy<F>
+		: StrategyWithEffectHook<F, false>;
 
 type AppAuth = ReturnType<typeof createAppAuth>;
 type AppFactoryOptions<F> = F extends {
@@ -57,8 +60,7 @@ export type BoundAppStrategy = (<T>(
 ) => Effect.Effect<Awaited<T>, OctokitError>) &
 	StrategyWithEffectHook<AppAuth, true>;
 
-export function bindAppStrategy(auth: AppAuth): BoundAppStrategy;
-export function bindAppStrategy(auth: AppAuth): BoundStrategy<StrategyAuthenticator> {
+export function bindAppStrategy(auth: AppAuth): BoundAppStrategy {
 	return bindStrategy(auth);
 }
 
@@ -70,9 +72,7 @@ export type BoundOAuthAppStrategy<F extends OAuthAppAuthInterface | GitHubAuthIn
 export function bindOAuthAppStrategy<F extends OAuthAppAuthInterface | GitHubAuthInterface>(
 	auth: F,
 ): BoundOAuthAppStrategy<F>;
-export function bindOAuthAppStrategy(
-	auth: OAuthAppAuthInterface | GitHubAuthInterface,
-): BoundStrategy<StrategyAuthenticator> {
+export function bindOAuthAppStrategy(auth: OAuthAppAuthInterface | GitHubAuthInterface): object {
 	return bindStrategy(auth);
 }
 

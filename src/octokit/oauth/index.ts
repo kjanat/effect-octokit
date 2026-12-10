@@ -27,6 +27,7 @@ import { classifyError } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 import type { GitHubClient, GitHubOptions } from '../../index.ts';
 import { fromOctokit } from '../../index.ts';
+import { requestSignal } from '../client/index.ts';
 
 type AsyncMethod<F extends (...args: never[]) => PromiseLike<unknown>> = (
 	...args: Parameters<F>
@@ -173,9 +174,30 @@ export function fromOAuthApp<TOptions extends OAuthAppOptions>(
 		getWebFlowAuthorizationUrl: app.getWebFlowAuthorizationUrl,
 		getWebFlowAuthorizationUrlEffect: defer(app.getWebFlowAuthorizationUrl),
 		getUserOctokit: liftClient(app.getUserOctokit),
-		createToken: lift((options: OAuthCreateTokenOptions<TOptions>) =>
-			'code' in options ? app.createToken(options) : app.createToken(options),
-		),
+		createToken: (options) => {
+			const request = app.octokit.request;
+			const defaults = request.endpoint.DEFAULTS;
+			return operation(
+				(signal) => {
+					const fetch = defaults.request?.fetch ?? globalThis.fetch;
+					const transport = request.defaults({
+						request: {
+							signal,
+							fetch: async (...args: Parameters<typeof globalThis.fetch>) => {
+								signal.throwIfAborted();
+								const response = await fetch(...args);
+								signal.throwIfAborted();
+								return response;
+							},
+						},
+					});
+					// OAuthApp forwards a supplied request to the SDK's user authenticator.
+					const settings = { ...options, request: transport };
+					return Promise.resolve('code' in settings ? app.createToken(settings) : app.createToken(settings));
+				},
+				requestSignal(undefined, defaults),
+			);
+		},
 		checkToken: lift(app.checkToken),
 		resetToken: lift(app.resetToken),
 		refreshToken: lift(app.refreshToken),

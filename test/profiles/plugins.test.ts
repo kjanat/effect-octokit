@@ -137,6 +137,12 @@ test('every official Enterprise profile passes metadata validation', () => {
 	}
 });
 
+test('named Enterprise profiles reject missing request helpers', () => {
+	const raw = new (Octokit.plugin(enterpriseServer316))();
+	Object.defineProperty(raw.repos.get, 'defaults', { value: undefined });
+	expect(() => bindEnterprise(raw, 'enterpriseServer316')).toThrow('not installed');
+});
+
 test('legacy and enterprise bindings call the installed methods', async () => {
 	const urls: string[] = [];
 	const fetch = async (url: string | URL | Request) => {

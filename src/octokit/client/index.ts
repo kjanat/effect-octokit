@@ -23,6 +23,17 @@ type UrlRequirement<HasDefaultUrl extends boolean> = [HasDefaultUrl] extends [tr
 type HasMergedDefaultUrl<HasDefaultUrl extends boolean, Added> = [HasDefaultUrl] extends [true]
 	? true
 	: HasStringDefaultUrl<Added>;
+type MergeDefaults<D, O> = {
+	[K in keyof D | keyof O]: K extends keyof O
+		? K extends keyof D
+			? undefined extends O[K]
+				? D[K] | Exclude<O[K], undefined>
+				: O[K]
+			: O[K]
+		: K extends keyof D
+			? D[K]
+			: never;
+};
 
 export interface Request<D extends object = object, HasDefaultUrl extends boolean = HasStringDefaultUrl<D>> {
 	<T = unknown, O extends RequestParameters = RequestParameters>(
@@ -37,7 +48,7 @@ export interface Request<D extends object = object, HasDefaultUrl extends boolea
 	>;
 	defaults<O extends RequestParameters = RequestParameters>(
 		defaults: O,
-	): Request<D & O, HasMergedDefaultUrl<HasDefaultUrl, O>>;
+	): Request<MergeDefaults<D, O>, HasMergedDefaultUrl<HasDefaultUrl, O>>;
 	endpoint: EndpointInterface<D>;
 	readonly [rawRequest]: RequestInterface<D>;
 }
@@ -98,6 +109,15 @@ export function requestUrlOf(
 	return url;
 }
 
+// Octokit's defaults return type intersects the inputs, but its runtime replaces defined values.
+function requestWithDefaults<D extends object, O extends RequestParameters>(
+	raw: RequestInterface<D>,
+	defaults: O,
+): RequestInterface<MergeDefaults<D, O>>;
+function requestWithDefaults(raw: RequestInterface, defaults: RequestParameters): RequestInterface {
+	return raw.defaults(defaults);
+}
+
 export function wrapRequest<
 	D extends object = object,
 	HasDefaultUrl extends boolean = HasStringDefaultUrl<D>,
@@ -132,7 +152,9 @@ export function wrapRequest<
 		[rawRequest]: raw,
 		endpoint: raw.endpoint,
 		defaults: <O extends RequestParameters = RequestParameters>(defaults: O) =>
-			wrapRequest<D & O, HasMergedDefaultUrl<HasDefaultUrl, O>>(raw.defaults(defaults)),
+			wrapRequest<MergeDefaults<D, O>, HasMergedDefaultUrl<HasDefaultUrl, O>>(
+				requestWithDefaults(raw, defaults),
+			),
 	});
 }
 

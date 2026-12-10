@@ -1,8 +1,13 @@
 import type { createAppAuth } from '@octokit/auth-app';
 import type { GitHubAuthInterface } from '@octokit/auth-oauth-app';
-import type { Effect } from 'effect';
+import { Effect } from 'effect';
 import type { OctokitError } from '../../src/effect/errors/index.ts';
-import { bindAppStrategy, bindOAuthAppStrategy, bindStrategy } from '../../src/octokit/auth/strategies.ts';
+import {
+	bindAppStrategy,
+	bindOAuthAppStrategy,
+	bindStrategy,
+	createStrategy,
+} from '../../src/octokit/auth/strategies.ts';
 
 const custom = Object.assign(async (_options: { factory: () => string }) => 123, {
 	hook: async (_options: { factory: () => string }) => 456,
@@ -30,3 +35,18 @@ export const oauthAuthentication = githubOAuth({ type: 'oauth-app' });
 export const missingAppType = appAuth({ createJwt });
 // @ts-expect-error The SDK reads the authentication type even for GitHub clients.
 export const missingOAuthType = githubOAuth();
+
+const genericApp = bindStrategy(rawApp);
+const genericOAuth = bindStrategy(rawGitHubOAuth);
+// @ts-expect-error The generic binder still requires a discriminator for SDK App auth.
+export const missingGenericAppType = genericApp();
+// @ts-expect-error OAuth App auth likewise requires a discriminator.
+export const missingGenericOAuthType = genericOAuth();
+
+export const createdApp = createStrategy(() => rawApp).pipe(
+	Effect.map((auth) => {
+		// @ts-expect-error Creating an SDK App strategy also requires the authentication type when called.
+		void auth();
+		return auth({ type: 'app', createJwt });
+	}),
+);

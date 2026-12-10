@@ -18,8 +18,17 @@ import { rawRequest, requestOptions, requestUrlOf } from '../client/index.ts';
 export type Client = Pick<Octokit, 'request' | 'paginate'>;
 export type Options = RequestParameters;
 export type Route = string | Options | RequestInterface | { readonly [rawRequest]: RequestInterface };
-export type Page = OctokitResponse<unknown[]>;
-export type Mapper = (page: Page, done: () => void) => unknown[];
+type Metadata = 'repository_selection' | 'total_count' | 'total_commits' | 'incomplete_results';
+type EmptyPage = {
+	readonly status: 200;
+	readonly headers: OctokitResponse<unknown>['headers'];
+	readonly data: [] & Partial<Record<Metadata, undefined>>;
+	readonly url?: undefined;
+};
+export type PageOf<T> = T | EmptyPage;
+export type Page = PageOf<OctokitResponse<unknown>>;
+// The transport shares one mapper implementation across overloads that refine Page.
+export type Mapper = { map(page: Page, done: () => void): unknown[] }['map'];
 
 export type PreparedPaginationRequest = RequestInterface &
 	((parameters: RequestParameters) => Promise<OctokitResponse<unknown[]>>);
@@ -88,28 +97,26 @@ function prepare(
 }
 
 type Data<T> = T extends { data: infer D } ? D : never;
-type Metadata = 'repository_selection' | 'total_count' | 'total_commits' | 'incomplete_results';
 type ArrayKeys<T> = { [K in keyof T]-?: T[K] extends unknown[] ? K : never }[keyof T];
-type Normalized<T> = T extends { data: infer D }
-	? Omit<T, 'data'> & {
-			data: D extends unknown[]
-				? D
-				: D extends object
-					? D[ArrayKeys<D>] & Pick<D, Extract<keyof D, Metadata>>
-					: never;
-		}
-	: never;
+type NormalizedData<D> = D extends { url: unknown }
+	? D
+	: D extends { total_count: unknown } | { total_commits: unknown }
+		? [ArrayKeys<D>] extends [never]
+			? D
+			: D[ArrayKeys<D>] & Pick<D, Extract<keyof D, Metadata>>
+		: D;
+type Normalized<T> = T extends { data: infer D } ? Omit<T, 'data'> & { data: NormalizedData<D> } : never;
 type Raw<M> = M extends { readonly [rawRequest]: infer R } ? R : M;
 type MethodResponse<M> = 0 extends 1 & M
 	? Page
 	: Raw<M> extends RequestInterface
-		? Normalized<GetResponseTypeFromEndpointMethod<Raw<M>>>
+		? PageOf<Normalized<GetResponseTypeFromEndpointMethod<Raw<M>>>>
 		: never;
 type MethodParams<M> =
 	Raw<M> extends (...args: infer P) => unknown ? Extract<P[0], Options | undefined> : never;
 export type MethodInput = RequestInterface | { readonly [rawRequest]: RequestInterface };
 type MapperOf<P, M extends unknown[]> = (page: P, done: () => void) => M;
-type Item<D> = D extends readonly (infer I)[] ? I : never;
+type Item<D> = D extends readonly (infer I)[] ? I : D;
 type RouteParameters<R extends OctokitRoute> = R extends keyof PaginatingEndpoints
 	? PaginatingEndpoints[R]['parameters']
 	: RequestParameters;
@@ -117,12 +124,11 @@ type RouteParameters<R extends OctokitRoute> = R extends keyof PaginatingEndpoin
 type CollectedItems<P> = Item<Data<P>>[];
 // Octokit's known route types intersect the item array with the whole wire payload.
 type KnownRoutePageData<D> = D extends unknown[] ? Item<D>[] & Pick<D, Extract<keyof D, Metadata>> : D;
-type RouteResponse<R extends keyof PaginatingEndpoints, P = PaginatingEndpoints[R]['response']> = Omit<
-	P,
-	'data'
-> & {
-	data: KnownRoutePageData<Data<P>>;
-};
+type RouteResponse<R extends keyof PaginatingEndpoints, P = PaginatingEndpoints[R]['response']> = PageOf<
+	Omit<P, 'data'> & {
+		data: KnownRoutePageData<Data<P>>;
+	}
+>;
 
 export type { CollectedItems, Data, MapperOf, MethodParams, MethodResponse, RouteResponse };
 
@@ -138,7 +144,9 @@ export function pageStream(transport: PaginationTransport, route: Route, paramet
 
 export function itemStream(transport: PaginationTransport, route: Route, parameters?: Options) {
 	return pageStream(transport, route, parameters).pipe(
-		Stream.flatMap((page) => Stream.fromIterable(page.data)),
+		Stream.flatMap((page) =>
+			Array.isArray(page.data) ? Stream.fromIterable(page.data) : Stream.succeed(page.data),
+		),
 	);
 }
 
@@ -173,8 +181,8 @@ export function bindPagination(client: Client) {
 	function pages<R extends keyof PaginatingEndpoints>(
 		route: R,
 		parameters?: PaginatingEndpoints[R]['parameters'],
-	): Stream.Stream<OctokitResponse<Data<RouteResponse<R>>>, OctokitError>;
-	function pages<T>(options: EndpointOptions): Stream.Stream<OctokitResponse<T[]>, OctokitError>;
+	): Stream.Stream<RouteResponse<R>, OctokitError>;
+	function pages<T>(options: EndpointOptions): Stream.Stream<PageOf<OctokitResponse<T[]>>, OctokitError>;
 	function pages<M extends MethodInput>(
 		method: M,
 		parameters?: MethodParams<M>,
@@ -182,7 +190,7 @@ export function bindPagination(client: Client) {
 	function pages<T, R extends OctokitRoute = OctokitRoute>(
 		route: R,
 		parameters?: RouteParameters<R>,
-	): Stream.Stream<OctokitResponse<T[]>, OctokitError>;
+	): Stream.Stream<PageOf<OctokitResponse<T[]>>, OctokitError>;
 	function pages(route: Route, parameters?: Options): Stream.Stream<unknown, OctokitError> {
 		return pageStream(transport, route, parameters);
 	}
@@ -217,7 +225,7 @@ export function bindPagination(client: Client) {
 	): Effect.Effect<CollectedItems<RouteResponse<R>>, OctokitError>;
 	function paginate<T, M>(
 		options: EndpointOptions,
-		mapper: MapperOf<OctokitResponse<T[]>, M[]>,
+		mapper: MapperOf<PageOf<OctokitResponse<T[]>>, M[]>,
 	): Effect.Effect<M[], OctokitError>;
 	function paginate<T>(options: EndpointOptions): Effect.Effect<T[], OctokitError>;
 	function paginate<M extends MethodInput, A extends unknown[]>(

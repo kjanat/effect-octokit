@@ -96,8 +96,10 @@ function isGraphqlClient(value: unknown): value is Octokit['graphql'] {
 	return isRequestInterface(value);
 }
 
-function isRestPaginator(value: unknown): value is Octokit['paginate'] {
+function hasRestPagination(client: object): client is Pick<Octokit, 'paginate' | 'request'> {
+	const value: unknown = Reflect.get(client, 'paginate');
 	return (
+		isRequestInterface(Reflect.get(client, 'request')) &&
 		Predicate.isFunction(value) &&
 		Predicate.hasProperty(value, 'iterator') &&
 		Predicate.isFunction(value.iterator)
@@ -116,7 +118,6 @@ export function fromOctokit(client: object): object {
 	const rest: unknown = Reflect.get(client, 'rest');
 	const hook: unknown = Reflect.get(client, 'hook');
 	const graphql: unknown = Reflect.get(client, 'graphql');
-	const paginate: unknown = Reflect.get(client, 'paginate');
 	return {
 		use: <A>(callback: (client: object, signal: AbortSignal) => A | PromiseLike<A>) =>
 			operation(async (signal) => callback(client, signal)),
@@ -125,9 +126,7 @@ export function fromOctokit(client: object): object {
 		...(Predicate.isObjectOrArray(rest) ? bindRestAndLegacyAliases(client, rest) : {}),
 		...(isHookCollection(hook) ? { hook: bindHook({ hook }, client) } : {}),
 		...(isGraphqlClient(graphql) ? { graphql: bindGraphql({ graphql }) } : {}),
-		...(isRequestInterface(request) && isRestPaginator(paginate)
-			? bindPagination({ request, paginate })
-			: {}),
+		...(hasRestPagination(client) ? bindPagination(client) : {}),
 		...(Predicate.hasProperty(client, 'log') ? { log: client.log } : {}),
 		...(Predicate.hasProperty(client, 'retry') ? { retry: client.retry } : {}),
 	};

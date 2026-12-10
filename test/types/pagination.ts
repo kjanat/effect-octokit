@@ -117,3 +117,14 @@ expectTypeOf<Stream.Success<typeof composedSearchPagesByMethod>['data']>().toHav
 
 expectTypeOf<Stream.Success<typeof searchPagesByRoute>['data']>().not.toHaveProperty('items');
 expectTypeOf<Stream.Success<typeof composedSearchPagesByRoute>['data']>().not.toHaveProperty('items');
+
+expectTypeOf<Stream.Success<typeof searchPagesByRoute>['url']>().toEqualTypeOf<string | undefined>();
+expectTypeOf<Stream.Success<typeof composedSearchPagesByMethod>['data']['total_count']>().toEqualTypeOf<
+	number | undefined
+>();
+const meta = raw.rest.meta.get;
+type Meta = Awaited<ReturnType<typeof meta>>['data'];
+const collectedMeta = paginate(meta);
+const composedMeta = composePaginateRest(raw, meta);
+expectTypeOf<Effect.Success<typeof collectedMeta>>().toEqualTypeOf<Meta[]>();
+expectTypeOf<Effect.Success<typeof composedMeta>>().toEqualTypeOf<Meta[]>();
