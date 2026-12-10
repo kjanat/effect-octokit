@@ -151,6 +151,18 @@ export interface OAuthFacadeOf<TOptions extends OAuthAppOptions> {
 	readonly deleteAuthorization: AsyncMethod<DeleteAuthorizationInterface>;
 }
 
+// The request settles after Octokit parses the body and before OAuth emits token.created.
+function guardTokenRequest(request: RequestInterface, signal: AbortSignal): RequestInterface {
+	return new Proxy(request, {
+		async apply(target, receiver, args: unknown[]) {
+			signal.throwIfAborted();
+			const response: unknown = await Reflect.apply(target, receiver, args);
+			signal.throwIfAborted();
+			return response;
+		},
+	});
+}
+
 export function fromOAuthApp<TOptions extends OAuthAppOptions>(
 	app: OAuthLike<TOptions>,
 ): OAuthFacadeOf<TOptions> {
@@ -194,7 +206,7 @@ export function fromOAuthApp<TOptions extends OAuthAppOptions>(
 						},
 					});
 					// OAuthApp forwards a supplied request to the SDK's user authenticator.
-					const settings = { ...options, request: transport };
+					const settings = { ...options, request: guardTokenRequest(transport, signal) };
 					return Promise.resolve('code' in settings ? app.createToken(settings) : app.createToken(settings));
 				},
 				requestSignal(undefined, defaults),

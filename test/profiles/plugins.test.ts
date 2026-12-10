@@ -192,6 +192,34 @@ test('legacy and enterprise bindings call the installed methods', async () => {
 	expect(() => bindEnterprise(clientWithoutRepos, ['repos'])).toThrow();
 });
 
+test('legacy aliases follow replaced REST namespaces while saved wrappers retain their methods', async () => {
+	const urls: string[] = [];
+	const raw = new RestOctokit({
+		request: {
+			fetch: async (url: string | URL | Request) => {
+				urls.push(requestUrl(url).href);
+				return Response.json({ full_name: 'a/b' });
+			},
+		},
+	});
+	const adapted = fromOctokit(raw);
+	const saved = adapted.repos;
+	expect(saved).toBe(adapted.rest.repos);
+	const replacement = new RestOctokit({
+		baseUrl: 'https://replacement.example',
+		request: raw.request.endpoint.DEFAULTS.request,
+	});
+	raw.repos = replacement.repos;
+	raw.rest.repos = replacement.rest.repos;
+	expect(adapted.repos).toBe(adapted.rest.repos);
+	expect(adapted.repos).not.toBe(saved);
+	const parameters = { owner: 'a', repo: 'b' };
+	if (!saved) throw new Error('legacy repos not installed');
+	await Effect.runPromise(saved.get(parameters));
+	await Effect.runPromise(adapted.rest.repos.get(parameters));
+	expect(urls).toEqual(['https://api.github.com/repos/a/b', 'https://replacement.example/repos/a/b']);
+});
+
 test('explicit Enterprise namespaces lift ordinary methods with their own signatures', async () => {
 	const client = {
 		custom: {

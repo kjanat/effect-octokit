@@ -50,3 +50,27 @@ export const createdApp = createStrategy(() => rawApp).pipe(
 		return auth({ type: 'app', createJwt });
 	}),
 );
+
+type AppAuth = typeof rawApp;
+type CustomAppOptions = { type: 'custom'; code: string };
+type ExtendedApp = AppAuth & {
+	(options: CustomAppOptions, context: string): Promise<{ own: true }>;
+	<T>(options: { type: 'installation'; factory: (context: { custom: true }) => T }): Promise<T>;
+	hook: AppAuth['hook'] & ((options: CustomAppOptions) => Promise<'custom-hook'>);
+};
+declare const extendedApp: ExtendedApp;
+const customOptions: CustomAppOptions = { type: 'custom', code: 'code' };
+
+export const extendedResult: Effect.Effect<{ own: true }, OctokitError> = bindStrategy(extendedApp)(
+	customOptions,
+	'context',
+);
+export const extendedHook: Effect.Effect<'custom-hook', OctokitError> =
+	bindAppStrategy(extendedApp).hook(customOptions);
+export const extendedFactory: Effect.Effect<'custom-factory', OctokitError> = bindStrategy(extendedApp)({
+	type: 'installation',
+	factory: (_context: { custom: true }) => 'custom-factory' as const,
+});
+export const createdExtended = createStrategy(() => extendedApp).pipe(
+	Effect.map((auth): Effect.Effect<{ own: true }, OctokitError> => auth(customOptions, 'context')),
+);

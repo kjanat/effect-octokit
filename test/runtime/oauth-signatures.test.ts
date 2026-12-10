@@ -429,6 +429,46 @@ test('interrupting a token exchange aborts the request and ignores a late fetch 
 	}
 });
 
+test('interrupting a token exchange while Octokit reads the body suppresses token.created', async () => {
+	const reading = Promise.withResolvers<void>();
+	const body = Promise.withResolvers<Uint8Array>();
+	const response = new Response(
+		new ReadableStream<Uint8Array>(
+			{
+				async pull(controller) {
+					reading.resolve();
+					controller.enqueue(await body.promise);
+					controller.close();
+				},
+			},
+			{ highWaterMark: 0 },
+		),
+		{ headers: { 'content-type': 'application/json' } },
+	);
+	const transport = oauthTransport();
+	const source = new OAuthApp({ ...credentials, Octokit: transport.Octokit });
+	const sdkCall = spyOn(source, 'createToken');
+	let events = 0;
+	source.on('token.created', () => {
+		events++;
+	});
+	const override = request.defaults({ request: { fetch: async () => response } });
+	const fiber = Effect.runFork(fromOAuthApp(source).createToken({ code: 'code', request: override }));
+	await reading.promise;
+	await Effect.runPromise(Fiber.interrupt(fiber));
+	body.resolve(new TextEncoder().encode('{"access_token":"late","scope":"repo"}'));
+
+	const upstream = sdkCall.mock.results[0]?.value;
+	if (!(upstream instanceof Promise)) throw new Error('Missing SDK exchange');
+	expect(
+		await upstream.then(
+			() => 'completed',
+			() => 'aborted',
+		),
+	).toBe('aborted');
+	expect(events).toBe(0);
+});
+
 test('OAuth token creation preserves the exchange request override and its cancellation signal', async () => {
 	const transport = oauthTransport();
 	const oauth = fromOAuthApp(new OAuthApp({ ...credentials, Octokit: transport.Octokit }));

@@ -23,12 +23,19 @@ type UrlRequirement<HasDefaultUrl extends boolean> = [HasDefaultUrl] extends [tr
 type HasMergedDefaultUrl<HasDefaultUrl extends boolean, Added> = [HasDefaultUrl] extends [true]
 	? true
 	: HasStringDefaultUrl<Added>;
-type MergeDefaults<D, O> = {
+type MergeDefaultValue<Previous, Added, DropUndefined extends boolean, Key extends PropertyKey> =
+	Added extends Record<string, unknown>
+		? MergeDefaults<Previous, Added, Key extends 'headers' ? DropUndefined : false>
+		: Added extends undefined
+			? DropUndefined extends true
+				? Previous
+				: Added
+			: Added;
+
+type MergeDefaults<D, O, DropUndefined extends boolean = true> = {
 	[K in keyof D | keyof O]: K extends keyof O
 		? K extends keyof D
-			? undefined extends O[K]
-				? D[K] | Exclude<O[K], undefined>
-				: O[K]
+			? MergeDefaultValue<D[K], O[K], DropUndefined, K>
 			: O[K]
 		: K extends keyof D
 			? D[K]

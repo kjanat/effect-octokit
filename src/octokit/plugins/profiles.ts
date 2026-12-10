@@ -10,20 +10,23 @@ import { fingerprint } from './fingerprint.js';
 
 /** Legacy REST namespaces share their identity with the corresponding `rest` namespace. */
 export function bindLegacy(
+	facade: object,
 	client: object,
 	rawRest: object,
 	rest: object,
 	reservedKeys: ReadonlySet<PropertyKey>,
-): object {
-	const result = {};
+): void {
 	for (const key of Reflect.ownKeys(rawRest)) {
 		if (reservedKeys.has(key)) continue;
 		const alias = Object.getOwnPropertyDescriptor(client, key);
 		if (alias && 'value' in alias && alias.value === Reflect.get(rawRest, key)) {
-			Reflect.set(result, key, Reflect.get(rest, key));
+			Object.defineProperty(facade, key, {
+				configurable: true,
+				enumerable: true,
+				get: () => Reflect.get(rest, key),
+			});
 		}
 	}
-	return result;
 }
 
 type EndpointHelpers = Pick<Request, 'endpoint' | 'defaults'>;

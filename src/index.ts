@@ -106,30 +106,29 @@ function hasRestPagination(client: object): client is Pick<Octokit, 'paginate' |
 	);
 }
 
-function bindRestAndLegacyAliases(client: object, rawRest: object) {
-	const rest = bindRest({ rest: rawRest });
-	return { ...bindLegacy(client, rawRest, rest, facadeCapabilityKeys), rest };
-}
-
 export function fromOctokit<C extends object>(client: C): GitHubClient<C>;
 export function fromOctokit(client: object): object {
 	const request: unknown = Reflect.get(client, 'request');
 	const auth: unknown = Reflect.get(client, 'auth');
-	const rest: unknown = Reflect.get(client, 'rest');
+	const rawRest: unknown = Reflect.get(client, 'rest');
+	const rest = Predicate.isObjectOrArray(rawRest) ? bindRest({ rest: rawRest }) : undefined;
 	const hook: unknown = Reflect.get(client, 'hook');
 	const graphql: unknown = Reflect.get(client, 'graphql');
-	return {
+	const facade = {
 		use: <A>(callback: (client: object, signal: AbortSignal) => A | PromiseLike<A>) =>
 			operation(async (signal) => callback(client, signal)),
 		...(isRequestInterface(request) ? { request: bindRequest({ request }) } : {}),
 		...(isFunction(auth) ? { auth: bindAuth({ auth: auth.bind(client) }) } : {}),
-		...(Predicate.isObjectOrArray(rest) ? bindRestAndLegacyAliases(client, rest) : {}),
+		...(rest ? { rest } : {}),
 		...(isHookCollection(hook) ? { hook: bindHook({ hook }, client) } : {}),
 		...(isGraphqlClient(graphql) ? { graphql: bindGraphql({ graphql }) } : {}),
 		...(hasRestPagination(client) ? bindPagination(client) : {}),
 		...(Predicate.hasProperty(client, 'log') ? { log: client.log } : {}),
 		...(Predicate.hasProperty(client, 'retry') ? { retry: client.retry } : {}),
 	};
+	if (rest && Predicate.isObjectOrArray(rawRest))
+		bindLegacy(facade, client, rawRest, rest, facadeCapabilityKeys);
+	return facade;
 }
 
 const serviceId = '@kjanat/effect-octokit/GitHub' as const;

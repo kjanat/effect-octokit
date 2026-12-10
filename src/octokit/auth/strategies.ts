@@ -4,8 +4,10 @@ import type { Effect } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 
+type Tail<A extends unknown[]> = A extends [unknown?, ...infer Rest] ? Rest : never;
+
 type EffectCall<A extends unknown[], R, RequireAuthenticationType extends boolean> = (
-	...args: RequireAuthenticationType extends true ? [options: Extract<A[0], { type: string }>] : A
+	...args: RequireAuthenticationType extends true ? [options: Extract<A[0], { type: string }>, ...Tail<A>] : A
 ) => Effect.Effect<Awaited<R>, OctokitError>;
 
 export type EffectAuthenticator<F, RequireAuthenticationType extends boolean = false> = F extends {
@@ -36,7 +38,7 @@ type StrategyWithEffectHook<
 };
 
 export type BoundStrategy<F extends { hook: (...args: never[]) => PromiseLike<unknown> }> = F extends AppAuth
-	? BoundAppStrategy
+	? BoundAppStrategy<F>
 	: F extends OAuthAppAuthInterface | GitHubAuthInterface
 		? BoundOAuthAppStrategy<F>
 		: StrategyWithEffectHook<F, false>;
@@ -55,12 +57,13 @@ type AppFactoryOptions<F> = F extends {
 	? Extract<(A | B | C | D | E | G | H | I)[0], { factory: (...args: never[]) => unknown }>
 	: never;
 
-export type BoundAppStrategy = (<T>(
-	options: AppFactoryOptions<AppAuth> & { factory: (...args: never[]) => T },
+export type BoundAppStrategy<F extends AppAuth = AppAuth> = (<T>(
+	options: AppFactoryOptions<F> & { factory: (...args: never[]) => T },
 ) => Effect.Effect<Awaited<T>, OctokitError>) &
-	StrategyWithEffectHook<AppAuth, true>;
+	StrategyWithEffectHook<F, true>;
 
-export function bindAppStrategy(auth: AppAuth): BoundAppStrategy {
+export function bindAppStrategy<F extends AppAuth>(auth: F): BoundAppStrategy<F>;
+export function bindAppStrategy(auth: AppAuth): object {
 	return bindStrategy(auth);
 }
 
