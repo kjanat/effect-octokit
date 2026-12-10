@@ -90,8 +90,11 @@ function bindWebhookListeners<T>(dispatcher: object, operations: WebhookListener
 	};
 }
 
-/** Wrap the supplied instance without changing its verification or dispatch behavior. */
-export const fromWebhooks = <T>(raw: Webhooks<T>) => ({
+/** The common dispatcher API in Octokit Webhooks 14.3 and newer 14.x releases. */
+export type WebhookDispatcher<T> = Omit<Webhooks<T>, 'verifyAndParse'> &
+	Partial<Pick<Webhooks<T>, 'verifyAndParse'>>;
+
+const bindWebhooks = <T>(raw: WebhookDispatcher<T>) => ({
 	raw,
 	sign: (payload: string) => operation(() => raw.sign(payload)),
 	verify: (payload: string, signature: string) => operation(() => raw.verify(payload, signature)),
@@ -113,6 +116,13 @@ export const fromWebhooks = <T>(raw: Webhooks<T>) => ({
 		addErrorListener: (listener) => raw.onError(listener),
 	}),
 });
+
+/** Wrap the supplied instance without changing its verification or dispatch behavior. */
+export function fromWebhooks<T>(raw: Webhooks<T>): ReturnType<typeof bindWebhooks<T>> & { raw: Webhooks<T> };
+export function fromWebhooks<T>(raw: WebhookDispatcher<T>): ReturnType<typeof bindWebhooks<T>>;
+export function fromWebhooks<T>(raw: WebhookDispatcher<T>) {
+	return bindWebhooks<T>(raw);
+}
 
 type WebhookListeners<T> = ReturnType<typeof bindWebhookListeners<T>>;
 
@@ -151,7 +161,7 @@ export type WebhookOptions<T = unknown> = Omit<ConstructorParameters<typeof Webh
 };
 export function makeWebhooks<T = unknown>(options: WebhookOptions<T>) {
 	return Effect.try({
-		try: () => fromWebhooks(new Webhooks<T>({ ...options, secret: secretValue(options.secret) })),
+		try: () => fromWebhooks<T>(new Webhooks<T>({ ...options, secret: secretValue(options.secret) })),
 		catch: classifyError,
 	});
 }

@@ -13,6 +13,8 @@ The Bun `1.4.5` runtime fixtures use synthetic responses. The [profile tests](..
 
 The [packed consumer check](../tools/check-package.ts) loads the JavaScript entry points and the package manifest under Node 26.13.1. TypeScript 7.0.2 checks their declarations with NodeNext resolution, `skipLibCheck: false` and `@types/node` selected. The consumer declares only Effect and the adapter. It exercises PR checks, token auth, GitHub App and OAuth clients, webhooks, device flow and an Enterprise profile. Octokit is an adapter dependency.
 
+The adapter installs Webhooks 14.4.0 for its standalone factory. Octokit App 16.1.5 allows Webhooks 14.3.0 and may resolve it separately. The App facade uses the common dispatcher API and exposes `raw.verifyAndParse` as optional; check for it before calling. A separate packed-consumer check uses a fresh npm install with both versions and verifies the types and behavior under Node.
+
 CI runs the built browser bundle in a Chromium page and a dedicated Worker, then in Deno and a Deno Worker, using synthetic REST and OAuth responses. The Lambda tests cover API Gateway v2 request bodies and cookies. The [live smoke runner](../test/host/README.md) can check a deployed OAuth login route and an authenticated GHES request when the owner supplies endpoints. Actual AWS Lambda and GitHub Enterprise deployments remain unverified.
 
 An App iterator can keep waiting on an SDK request after its consuming fiber exits. The adapter requests iterator cleanup and lets that pending SDK call finish. Custom plugins can cancel their own I/O through the signal passed to `use`.

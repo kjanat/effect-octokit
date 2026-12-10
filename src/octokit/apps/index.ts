@@ -7,7 +7,6 @@ import type {
 } from '@octokit/app';
 import { App as SDKApp } from '@octokit/app';
 import type { ClientType, Options as OAuthAppOptionsOfClientType } from '@octokit/oauth-app';
-import type { Webhooks } from '@octokit/webhooks';
 import type { EmitterWebhookEvent, EmitterWebhookEventName } from '@octokit/webhooks/types';
 import type { Scope } from 'effect';
 import { Effect, Stream } from 'effect';
@@ -22,6 +21,7 @@ import type { GitHubClient, GitHubOptions } from '../../index.ts';
 import { fromOctokit } from '../../index.ts';
 import type { OAuthFacadeOf, OAuthLike } from '../oauth/index.ts';
 import { fromOAuthApp } from '../oauth/index.ts';
+import type { WebhookDispatcher } from '../webhooks/index.ts';
 import { fromWebhooks } from '../webhooks/index.ts';
 
 type OAuthAppOptions = OAuthAppOptionsOfClientType<ClientType>;
@@ -30,7 +30,7 @@ export interface AppLike<AppOctokit extends object, OAuthOptions extends OAuthAp
 	octokit: AppOctokit;
 	log: App['log'];
 	oauth: OAuthLike<OAuthOptions>;
-	webhooks: Webhooks<{ octokit: AppOctokit }>;
+	webhooks: WebhookDispatcher<{ octokit: AppOctokit }>;
 	getInstallationOctokit: GetInstallationOctokitInterface<AppOctokit>;
 	getInstallationUrl: GetInstallationUrlInterface;
 	eachInstallation: EachInstallationInterface<AppOctokit>;
@@ -71,8 +71,12 @@ export interface EachRepositoryFacade<AppOctokit extends object> {
 	readonly iterator: (query?: EachRepositoryQuery) => Stream.Stream<RepositoryRow<AppOctokit>, OctokitError>;
 }
 
-export interface AppFacadeOf<AppOctokit extends object, OAuthOptions extends OAuthAppOptions> {
-	readonly raw: AppLike<AppOctokit, OAuthOptions>;
+export interface AppFacadeOf<
+	AppOctokit extends object,
+	OAuthOptions extends OAuthAppOptions,
+	Raw extends object = AppLike<AppOctokit, OAuthOptions>,
+> {
+	readonly raw: Raw;
 	readonly octokit: GitHubClient<AppOctokit>;
 	readonly log: App['log'];
 	readonly onWebhook: <N extends EmitterWebhookEventName, E, R>(
@@ -91,9 +95,11 @@ export interface AppFacadeOf<AppOctokit extends object, OAuthOptions extends OAu
 	readonly eachRepository: EachRepositoryFacade<AppOctokit>;
 }
 
-export function fromApp<AppOctokit extends object, OAuthOptions extends OAuthAppOptions>(
-	app: AppLike<AppOctokit, OAuthOptions>,
-): AppFacadeOf<AppOctokit, OAuthOptions> {
+export function fromApp<
+	AppOctokit extends object,
+	OAuthOptions extends OAuthAppOptions,
+	Raw extends AppLike<AppOctokit, OAuthOptions> = AppLike<AppOctokit, OAuthOptions>,
+>(app: AppLike<AppOctokit, OAuthOptions> & Raw): AppFacadeOf<AppOctokit, OAuthOptions, Raw> {
 	const eachInstallationIterator = () =>
 		fromIterator(() => app.eachInstallation.iterator()).pipe(
 			Stream.map(({ octokit, ...row }) => ({ ...row, octokit: fromOctokit(octokit) })),
@@ -140,14 +146,14 @@ export function fromApp<AppOctokit extends object, OAuthOptions extends OAuthApp
 				event: EmitterWebhookEvent<N> & { octokit: GitHubClient<AppOctokit> },
 			) => Effect.Effect<unknown, E, R>,
 		) =>
-			fromWebhooks(app.webhooks).on(names, (event) =>
+			fromWebhooks<{ octokit: AppOctokit }>(app.webhooks).on(names, (event) =>
 				handler({ ...event, octokit: fromOctokit(event.octokit) }),
 			),
 		get oauth() {
 			return fromOAuthApp(app.oauth);
 		},
 		get webhooks() {
-			return fromWebhooks(app.webhooks);
+			return fromWebhooks<{ octokit: AppOctokit }>(app.webhooks);
 		},
 		getInstallationOctokit: (id: number) =>
 			operation(() => app.getInstallationOctokit(id)).pipe(Effect.map(fromOctokit)),
@@ -160,7 +166,7 @@ export function fromApp<AppOctokit extends object, OAuthOptions extends OAuthApp
 
 type AppOctokitOf<T> = T extends { octokit: infer AppOctokit extends object } ? AppOctokit : never;
 type AppOAuthOptionsOf<T> = T extends { oauth: OAuthLike<infer OAuthOptions> } ? OAuthOptions : never;
-export type AppFacade<T extends object> = AppFacadeOf<AppOctokitOf<T>, AppOAuthOptionsOf<T>>;
+export type AppFacade<T extends object> = AppFacadeOf<AppOctokitOf<T>, AppOAuthOptionsOf<T>, T>;
 
 export { App } from 'octokit';
 

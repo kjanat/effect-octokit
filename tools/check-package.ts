@@ -84,20 +84,18 @@ runMain(
 		}
 		if (!exampleCount)
 			return yield* new ToolValidationError({ message: 'Expected TypeScript workflow examples' });
+		const compilerOptions = {
+			target: 'ES2022',
+			module: 'NodeNext',
+			moduleResolution: 'NodeNext',
+			strict: true,
+			noEmit: true,
+			skipLibCheck: false,
+			types: ['node'],
+		};
 		yield* fs.writeFileString(
 			join(temporary, 'tsconfig.json'),
-			JSON.stringify({
-				compilerOptions: {
-					target: 'ES2022',
-					module: 'NodeNext',
-					moduleResolution: 'NodeNext',
-					strict: true,
-					noEmit: true,
-					skipLibCheck: false,
-					types: ['node'],
-				},
-				include: ['consumer.ts', 'imports.ts', 'example-*.ts'],
-			}),
+			JSON.stringify({ compilerOptions, include: ['consumer.ts', 'imports.ts', 'example-*.ts'] }),
 		);
 		yield* runCommand(process.execPath, ['run', 'tsrs', '-p', join(temporary, 'tsconfig.json')], {
 			cwd: root,
@@ -105,5 +103,29 @@ runMain(
 		yield* runCommand('node', ['consumer.ts'], { cwd: temporary });
 		yield* runCommand('node', ['imports.ts'], { cwd: temporary });
 		yield* Console.log(`Packed consumer verified ${imports.length} exports and native workflows`);
+		const mixed = yield* fs.makeTempDirectoryScoped({ prefix: 'effect-octokit-mixed-webhooks-' });
+		const fixture = join(root, 'test/consumer/mixed-webhooks');
+		yield* fs.copyFile(join(fixture, 'package.json'), join(mixed, 'package.json'));
+		yield* runCommand(
+			'npm',
+			[
+				'install',
+				'--ignore-scripts',
+				'--no-audit',
+				'--no-fund',
+				tarball,
+				`effect@${packed.peerDependencies.effect}`,
+				`@types/node@${packed.devDependencies?.['@types/node']}`,
+			],
+			{ cwd: mixed },
+		);
+		yield* fs.copyFile(join(fixture, 'consumer.ts'), join(mixed, 'consumer.ts'));
+		yield* fs.writeFileString(
+			join(mixed, 'tsconfig.json'),
+			JSON.stringify({ compilerOptions, include: ['consumer.ts'] }),
+		);
+		yield* runCommand(process.execPath, ['run', 'tsrs', '-p', join(mixed, 'tsconfig.json')], { cwd: root });
+		yield* runCommand('node', ['consumer.ts'], { cwd: mixed });
+		yield* Console.log('Packed npm consumer verified mixed Octokit Webhooks versions');
 	}),
 );
