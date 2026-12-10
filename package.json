@@ -45,6 +45,8 @@
 		"docs:build": "bun run --cwd site build",
 		"docs:dev": "bun run --cwd site dev",
 		"docs:preview": "bun run --cwd site preview",
+		"prefmt": "biome check --write 2>/dev/null",
+		"fmt": "bun fmt --no-script",
 		"fmt:check": "bun fmt --no-script --check",
 		"lint": "bun run lint:biome && bun run lint:oxc",
 		"lint:biome": "bun tools/lint-biome.ts",
@@ -89,8 +91,8 @@
 		"@octokit/types": "catalog:research",
 		"@octokit/webhooks": "catalog:research",
 		"@octokit/webhooks-methods": "catalog:research",
-		"octokit": "catalog:",
-		"graphql": "catalog:"
+		"graphql": "catalog:",
+		"octokit": "catalog:"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "catalog:",
