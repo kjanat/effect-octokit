@@ -429,6 +429,31 @@ test('interrupting a token exchange aborts the request and ignores a late fetch 
 	}
 });
 
+test('OAuth token creation preserves the exchange request override and its cancellation signal', async () => {
+	const transport = oauthTransport();
+	const oauth = fromOAuthApp(new OAuthApp({ ...credentials, Octokit: transport.Octokit }));
+	const controller = new AbortController();
+	const exchanges: string[] = [];
+	const override = request.defaults({
+		baseUrl: 'https://exchange.example/api/v3',
+		headers: { 'x-exchange': 'custom' },
+		request: {
+			signal: controller.signal,
+			fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+				const outgoing = new Request(input, init);
+				exchanges.push(`${outgoing.url} ${outgoing.headers.get('x-exchange')}`);
+				return Response.json({ access_token: 'custom-token', scope: 'repo' });
+			},
+		},
+	});
+	const exchange = oauth.createToken({ code: 'code', request: override });
+	expect((await Effect.runPromise(exchange)).authentication.token).toBe('custom-token');
+	controller.abort();
+	expect(await Effect.runPromise(Effect.flip(exchange))).toMatchObject({ _tag: 'Cancelled' });
+	expect(exchanges).toEqual(['https://exchange.example/login/oauth/access_token custom']);
+	expect(transport.requests).toEqual([]);
+});
+
 test('closing a scope interrupts an active OAuth listener and permits re-registration', async () => {
 	const source = new OAuthApp({ ...credentials, Octokit: oauthTransport().Octokit });
 	const on = spyOn(source, 'on');

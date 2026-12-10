@@ -16,6 +16,7 @@ import type {
 	ScopeTokenInterface,
 } from '@octokit/oauth-app';
 import { OAuthApp as SDKOAuthApp } from '@octokit/oauth-app';
+import type { RequestInterface } from '@octokit/types';
 import type { Scope } from 'effect';
 import { Effect } from 'effect';
 import { Octokit } from 'octokit';
@@ -95,8 +96,9 @@ const lift =
 type OAuthCreateToken<TOptions extends OAuthAppOptions> = CreateTokenInterface<
 	ClientTypeFromOptions<TOptions>
 >;
-type OAuthCreateTokenOptions<TOptions extends OAuthAppOptions> =
-	Omit<WebFlowAuthOptions, 'type'> | Parameters<OAuthCreateToken<TOptions>>[0];
+type OAuthCreateTokenOptions<TOptions extends OAuthAppOptions> = (
+	Omit<WebFlowAuthOptions, 'type'> | Parameters<OAuthCreateToken<TOptions>>[0]
+) & { request?: RequestInterface };
 
 const defer =
 	<A extends unknown[], R>(method: (...args: A) => R) =>
@@ -175,7 +177,7 @@ export function fromOAuthApp<TOptions extends OAuthAppOptions>(
 		getWebFlowAuthorizationUrlEffect: defer(app.getWebFlowAuthorizationUrl),
 		getUserOctokit: liftClient(app.getUserOctokit),
 		createToken: (options) => {
-			const request = app.octokit.request;
+			const request = options.request ?? app.octokit.request;
 			const defaults = request.endpoint.DEFAULTS;
 			return operation(
 				(signal) => {
