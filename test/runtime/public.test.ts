@@ -105,6 +105,7 @@ test('raw request options match a separately configured Octokit', async () => {
 	const requests: Array<{ url: string; method: string | undefined; body: BodyInit | null | undefined }> = [];
 	const makeClient = () =>
 		new Octokit({
+			throttle: { enabled: false },
 			request: {
 				fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
 					requests.push({ url: requestUrl(input).href, method: init?.method, body: init?.body });

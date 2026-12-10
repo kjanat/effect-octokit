@@ -1,26 +1,26 @@
 # Find a REST endpoint
 
-The standard profile has **1,028 named methods** across **42 namespaces** covering **999 distinct route templates**. Paginate-rest publishes **271 known routes**. The raw request declaration resolves **1,225 literal routes**. These are separately versioned sets.
+The standard profile has **1,044 named methods** across **42 namespaces** covering **1015 distinct route templates**. Paginate-rest publishes **280 known routes**. The raw request declaration resolves **1,225 literal routes**. These are separately versioned sets.
 
 Choose a namespace to look up the Octokit method, HTTP route and any SDK-specific defaults. A “yes” in the pagination column means the exact route appears in the pagination plugin. These counts describe the upstream SDK.
 
-[Standalone plugin differences](plugins.md) · [Route-only entries and version differences](routes.md) · [Adapter design](../../../src/octokit/rest/README.md) · [Named endpoint table](https://unpkg.com/@octokit/plugin-rest-endpoint-methods@17.0.0/dist-src/generated/endpoints.js) · [Pagination table](https://unpkg.com/@octokit/plugin-paginate-rest@14.0.0/dist-src/generated/paginating-endpoints.js)
+[Standalone plugin differences](plugins.md) · [Route-only entries and version differences](routes.md) · [Adapter design](../../../src/octokit/rest/README.md) · [Named endpoint table](https://unpkg.com/@octokit/plugin-rest-endpoint-methods@18.0.0/dist-src/generated/endpoints.js) · [Pagination table](https://unpkg.com/@octokit/plugin-paginate-rest@16.0.0/dist-src/generated/paginating-endpoints.js)
 
 | Namespace                                                     | Named methods | Methods on a listed pagination route |
 | ------------------------------------------------------------- | ------------: | -----------------------------------: |
-| [actions](actions.md)                                         |           143 |                                   24 |
+| [actions](actions.md)                                         |           155 |                                   24 |
 | [activity](activity.md)                                       |            32 |                                   17 |
 | [apps](apps.md)                                               |            39 |                                   12 |
-| [billing](billing.md)                                         |            10 |                                    0 |
+| [billing](billing.md)                                         |            10 |                                    1 |
 | [campaigns](campaigns.md)                                     |             5 |                                    1 |
 | [checks](checks.md)                                           |            12 |                                    4 |
 | [codeScanning](codeScanning.md)                               |            22 |                                    5 |
 | [codeSecurity](codeSecurity.md)                               |            20 |                                    4 |
 | [codesOfConduct](codesOfConduct.md)                           |             2 |                                    0 |
 | [codespaces](codespaces.md)                                   |            45 |                                    9 |
-| [copilot](copilot.md)                                         |             9 |                                    3 |
+| [copilot](copilot.md)                                         |             9 |                                    1 |
 | [credentials](credentials.md)                                 |             1 |                                    0 |
-| [dependabot](dependabot.md)                                   |            22 |                                    7 |
+| [dependabot](dependabot.md)                                   |            22 |                                    6 |
 | [dependencyGraph](dependencyGraph.md)                         |             3 |                                    0 |
 | [emojis](emojis.md)                                           |             1 |                                    0 |
 | [enterpriseTeamMemberships](enterpriseTeamMemberships.md)     |             6 |                                    1 |
@@ -40,13 +40,13 @@ Choose a namespace to look up the Octokit method, HTTP route and any SDK-specifi
 | [orgs](orgs.md)                                               |            94 |                                   25 |
 | [packages](packages.md)                                       |            29 |                                    7 |
 | [privateRegistries](privateRegistries.md)                     |             6 |                                    1 |
-| [projects](projects.md)                                       |            18 |                                    6 |
+| [projects](projects.md)                                       |            22 |                                    6 |
 | [pulls](pulls.md)                                             |            27 |                                    7 |
 | [rateLimit](rateLimit.md)                                     |             1 |                                    0 |
-| [reactions](reactions.md)                                     |            21 |                                    7 |
+| [reactions](reactions.md)                                     |            21 |                                    5 |
 | [repos](repos.md)                                             |           206 |                                   40 |
 | [search](search.md)                                           |             7 |                                    7 |
 | [secretScanning](secretScanning.md)                           |             9 |                                    3 |
 | [securityAdvisories](securityAdvisories.md)                   |            10 |                                    3 |
-| [teams](teams.md)                                             |            26 |                                    8 |
+| [teams](teams.md)                                             |            26 |                                    6 |
 | [users](users.md)                                             |            62 |                                   23 |
