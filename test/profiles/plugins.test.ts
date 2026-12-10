@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, expectTypeOf, test } from 'bun:test';
 import { Octokit as ActionOctokit } from '@octokit/action';
 import { Octokit } from '@octokit/core';
 import {
@@ -140,7 +140,7 @@ test('legacy and enterprise bindings call the installed methods', async () => {
 	const urls: string[] = [];
 	const fetch = async (url: string | URL | Request) => {
 		urls.push(requestUrl(url).href);
-		return new Response('{}', { headers: { 'content-type': 'application/json' } });
+		return Response.json({ full_name: 'a/b' });
 	};
 	const legacy = new RestOctokit({ request: { fetch } });
 	const repos = fromOctokit(legacy).repos;
@@ -150,10 +150,19 @@ test('legacy and enterprise bindings call the installed methods', async () => {
 	const Server = Octokit.plugin(enterpriseServer316);
 	const server = new Server({ baseUrl: 'https://github.example/api/v3', request: { fetch } });
 	const enterprise = bindEnterprise(server, ['repos']);
-	await Effect.runPromise(enterprise.repos.get({ owner: 'a', repo: 'b' }));
 	const typedEnterprise = bindEnterprise(server, 'enterpriseServer316');
-	const response = await Effect.runPromise(typedEnterprise.repos.get({ owner: 'a', repo: 'b' }));
-	expect(response.status).toBe(200);
+	expect(Object.keys(enterprise)).toEqual(['repos']);
+	expect(typedEnterprise).toHaveProperty('issues');
+	for (const {
+		repos: { get },
+	} of [enterprise, typedEnterprise]) {
+		const parameters = { owner: 'a', repo: 'b' };
+		expect(get.endpoint.DEFAULTS.baseUrl).toBe('https://github.example/api/v3');
+		expect(get.defaults(parameters).endpoint.DEFAULTS).toMatchObject(parameters);
+		const response = await Effect.runPromise(get(parameters));
+		expect(response.status).toBe(200);
+		expect(response.data.full_name).toBe('a/b');
+	}
 	expect(urls).toEqual([
 		'https://api.github.com/repos/a/b',
 		'https://github.example/api/v3/repos/a/b',
@@ -163,6 +172,29 @@ test('legacy and enterprise bindings call the installed methods', async () => {
 	expect(() => bindEnterprise(new (Octokit.plugin(enterpriseServer313))(), 'enterpriseServer314')).toThrow();
 	const clientWithoutRepos: { repos?: object; request: unknown } = new Octokit();
 	expect(() => bindEnterprise(clientWithoutRepos, ['repos'])).toThrow();
+});
+
+test('explicit Enterprise namespaces lift ordinary methods with their own signatures', async () => {
+	const client = {
+		custom: {
+			prefix: 'project',
+			async lookup(id: number) {
+				return `${this.prefix}/${String(id)}`;
+			},
+			count(ids: readonly number[]) {
+				return ids.length;
+			},
+		},
+		ignored: {},
+	};
+	const bound = bindEnterprise(client, ['custom']);
+	expect(Object.keys(bound)).toEqual(['custom']);
+	expectTypeOf(bound.custom.lookup).not.toHaveProperty('endpoint');
+	expectTypeOf(bound.custom.lookup).not.toHaveProperty('defaults');
+	expect(bound.custom.lookup).not.toHaveProperty('endpoint');
+	expect(bound.custom.lookup).not.toHaveProperty('defaults');
+	expect(await Effect.runPromise(bound.custom.lookup(42))).toBe('project/42');
+	expect(await Effect.runPromise(bound.custom.count([1, 2]))).toBe(2);
 });
 
 test('retry helper annotates the original error without sending a request', () => {
