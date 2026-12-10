@@ -1,4 +1,4 @@
-import type { RequestInterface, RequestParameters } from '@octokit/types';
+import type { EndpointInterface, RequestInterface, RequestParameters } from '@octokit/types';
 import type { Effect } from 'effect';
 import { Predicate } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.js';
@@ -15,18 +15,23 @@ import {
 
 type Method<M> = M extends (...args: infer A) => infer R
 	? ((...args: A) => Effect.Effect<Awaited<R>, OctokitError>) &
-			(M extends { endpoint: infer E; defaults: (...args: never[]) => unknown }
+			(M extends {
+				endpoint: infer E extends EndpointInterface<{ url: string }>;
+				defaults: RequestInterface['defaults'];
+			}
 				? {
 						readonly [rawRequest]: M;
 						endpoint: E;
 						defaults<O extends RequestParameters = RequestParameters>(defaults: O): Request<O>;
 					}
 				: object)
-	: never;
+	: M;
 export type RestNamespace<N> = { [M in keyof N]: Method<N[M]> };
-export type Rest<R> = { [N in keyof R]: RestNamespace<R[N]> };
+export type Rest<R> = {
+	[N in keyof R]: R[N] extends (...args: never[]) => unknown ? R[N] : RestNamespace<R[N]>;
+};
 
-type RestEndpointMethod = RequestInterface<{ method: string; url: string }>;
+type RestEndpointMethod = RequestInterface<{ url: string }>;
 
 function isRestEndpointMethod(value: unknown): value is RestEndpointMethod {
 	return isRequestInterface(value) && Predicate.isString(value.endpoint.DEFAULTS.url);

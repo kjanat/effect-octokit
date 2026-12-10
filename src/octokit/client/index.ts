@@ -22,7 +22,7 @@ export interface Request<D extends object = object> {
 		options: O & { method?: string } & UrlRequirementOfDefaults<D>,
 	): Effect.Effect<OctokitResponse<T>, OctokitError>;
 	<R extends Route>(
-		route: EndpointKeys | R,
+		route: R,
 		options?: R extends EndpointKeys ? Endpoints[R]['parameters'] & RequestParameters : RequestParameters,
 	): Effect.Effect<
 		R extends EndpointKeys ? Endpoints[R]['response'] : OctokitResponse<unknown>,
@@ -69,6 +69,12 @@ export function isRequestInterface(value: unknown): value is RequestInterface {
 		Predicate.isFunction(value.defaults) &&
 		Predicate.hasProperty(value, 'endpoint') &&
 		Predicate.isFunction(value.endpoint) &&
+		Predicate.hasProperty(value.endpoint, 'defaults') &&
+		Predicate.isFunction(value.endpoint.defaults) &&
+		Predicate.hasProperty(value.endpoint, 'merge') &&
+		Predicate.isFunction(value.endpoint.merge) &&
+		Predicate.hasProperty(value.endpoint, 'parse') &&
+		Predicate.isFunction(value.endpoint.parse) &&
 		Predicate.hasProperty(value.endpoint, 'DEFAULTS') &&
 		Predicate.isObject(value.endpoint.DEFAULTS)
 	);
@@ -88,7 +94,7 @@ export function wrapRequest<D extends object = object>(raw: RequestInterface<D>)
 		options: O & { method?: string } & UrlRequirementOfDefaults<D>,
 	): Effect.Effect<OctokitResponse<T>, OctokitError>;
 	function invokeRequest<R extends Route>(
-		route: EndpointKeys | R,
+		route: R,
 		options?: R extends EndpointKeys ? Endpoints[R]['parameters'] & RequestParameters : RequestParameters,
 	): Effect.Effect<
 		R extends EndpointKeys ? Endpoints[R]['response'] : OctokitResponse<unknown>,
@@ -103,7 +109,7 @@ export function wrapRequest<D extends object = object>(raw: RequestInterface<D>)
 			(signal) =>
 				Predicate.isString(routeOrOptions)
 					? raw(routeOrOptions, requestOptions(parameters, signal, raw.endpoint.DEFAULTS))
-					: raw({
+					: raw<unknown>({
 							...requestOptions(parameters, signal, raw.endpoint.DEFAULTS),
 							url: requestUrlOf(parameters, raw.endpoint.DEFAULTS),
 						}),

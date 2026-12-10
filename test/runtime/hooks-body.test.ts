@@ -3,11 +3,54 @@ import { Context, Data, Effect, Fiber, Stream } from 'effect';
 import { Octokit } from 'octokit';
 import { bodyStream } from '../../src/effect/body.ts';
 import { register } from '../../src/effect/callbacks/index.ts';
-import { makeGitHub } from '../../src/index.ts';
+import { fromOctokit, makeGitHub } from '../../src/index.ts';
 
 class HandlerFailure extends Data.TaggedError('HandlerFailure')<{ message: string }> {}
 
 class Label extends Context.Service<Label, string>()('test/Label') {}
+
+test('facade hook calls forward named request options and responses for plain and Effect methods', async () => {
+	const raw = new Octokit();
+	const { hook } = fromOctokit(raw);
+	const options = {
+		...raw.request.endpoint.DEFAULTS,
+		operationName: '',
+		query: '',
+		url: '/user',
+		request: {},
+	};
+	const makeResponse = (url: string, label: string) => ({
+		url,
+		data: { label },
+		status: 200,
+		headers: {},
+	});
+	const expected = makeResponse(options.url, 'plain');
+	const direct = await Effect.runPromise(
+		hook(
+			'request',
+			(passed, signal) => {
+				expect(signal).toBeInstanceOf(AbortSignal);
+				expect(passed.url).toBe(options.url);
+				return makeResponse(passed.url, 'plain');
+			},
+			options,
+		),
+	);
+	expect(direct).toEqual(expected);
+	const result = await Effect.runPromise(
+		hook(
+			['request'],
+			(passed, signal) =>
+				Effect.map(Label, (label) => {
+					expect(signal.aborted).toBe(false);
+					return makeResponse(passed.url, label);
+				}),
+			options,
+		).pipe(Effect.provideService(Label, 'effect')),
+	);
+	expect(result).toEqual(makeResponse(options.url, 'effect'));
+});
 
 test('scoped hooks capture services, preserve results, and remove only their own callback', async () => {
 	const octokit = new Octokit();
@@ -103,7 +146,6 @@ test('hook facade preserves wrap short circuits and error recovery', async () =>
 });
 
 test('direct hook calls preserve the upstream receiver and caller cancellation', async () => {
-	const { bindHook } = await import('../../src/octokit/hooks.ts');
 	const raw = new Octokit();
 	let receiver: unknown;
 	raw.hook = new Proxy(raw.hook, {
@@ -115,7 +157,7 @@ test('direct hook calls preserve the upstream receiver and caller cancellation',
 	const controller = new AbortController();
 	let signal: AbortSignal | undefined;
 	const running = Effect.runPromiseExit(
-		bindHook(raw)(
+		fromOctokit(raw).hook(
 			'custom',
 			(_options, passedSignal) => {
 				signal = passedSignal;

@@ -27,6 +27,8 @@ const routeNumber: Effect.Effect<number, OctokitError> = Effect.map(
 );
 expectEffect(client.request({ method: 'GET', url: '/repos/{owner}/{repo}', owner: 'owner', repo: 'repo' }));
 expectEffect(client.request('GET /some/custom/path'));
+// @ts-expect-error An explicit route type cannot describe a different endpoint.
+expectEffect(client.request<'GET /user'>('GET /repos/{owner}/{repo}'));
 const options = client.request.endpoint.parse(client.request.endpoint.DEFAULTS);
 const url: string = options.url;
 

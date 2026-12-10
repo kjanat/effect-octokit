@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { Context, Effect } from 'effect';
+import { Context, Effect, Stream } from 'effect';
 import { Octokit } from 'octokit';
 import type { GitHubClient } from '../../src/index.ts';
 import { fromOctokit, GitHub, layerFor, layerFromConstructor, layerFromOctokit } from '../../src/index.ts';
@@ -120,10 +120,127 @@ test('raw request options match a separately configured Octokit', async () => {
 		repo: 'project',
 		title: 'Example',
 	};
-	const expected = await makeClient().request(options);
-	const actual = await Effect.runPromise(fromOctokit(makeClient()).request(options));
+	const expected = await makeClient().request<{ number: number }>(options);
+	const actual = await Effect.runPromise(fromOctokit(makeClient()).request<{ number: number }>(options));
 	expect(requests[1]).toEqual(requests[0]);
 	expect(actual).toEqual(expected);
+	expect(actual.data.number).toBe(42);
+});
+
+test('typed request routes preserve upstream responses and request defaults supply a URL', async () => {
+	const paths: string[] = [];
+	const raw = new Octokit({
+		throttle: { enabled: false },
+		request: {
+			fetch: async (input: RequestInfo | URL) => {
+				paths.push(requestUrl(input).pathname);
+				return response();
+			},
+		},
+	});
+	const client = fromOctokit(raw);
+	const route = 'GET /repos/{owner}/{repo}/pulls/{pull_number}';
+	const parameters = { owner: 'example', repo: 'project', pull_number: 42 };
+	const expected = await raw.request(route, parameters);
+	const actual = await Effect.runPromise(client.request(route, parameters));
+	assert.deepEqual(actual, expected);
+	expect(actual.data.number).toBe(42);
+	const defaulted = client.request.defaults({ url: '/default-pull' });
+	expect((await Effect.runPromise(defaulted<{ number: number }>({}))).data.number).toBe(42);
+	expect(paths).toEqual([
+		'/repos/example/project/pulls/42',
+		'/repos/example/project/pulls/42',
+		'/default-pull',
+	]);
+});
+
+test('the facade delegates REST pagination and preserves logging and retry objects', async () => {
+	const raw = new Octokit({
+		throttle: { enabled: false },
+		request: {
+			fetch: async (input: RequestInfo | URL) => {
+				const url = requestUrl(input);
+				const page = Number(url.searchParams.get('page') ?? 1);
+				return Response.json([{ id: page }], {
+					headers: page === 1 ? { link: '<https://api.github.com/items?page=2>; rel="next"' } : {},
+				});
+			},
+		},
+	});
+	const client = fromOctokit(raw);
+	expect(client.log).toBe(raw.log);
+	expect(client.retry).toBe(raw.retry);
+	const pages = await Effect.runPromise(Stream.runCollect(client.pages<{ id: number }>('GET /items')));
+	expect(pages.map((page) => page.data[0]?.id)).toEqual([1, 2]);
+	const items = await Effect.runPromise(Stream.runCollect(client.items<{ id: number }>('GET /items')));
+	expect(items).toEqual([{ id: 1 }, { id: 2 }]);
+	expect(await Effect.runPromise(client.paginate<{ id: number }>('GET /items'))).toEqual(items);
+});
+
+test('generic client facades preserve falsy passthrough values and bind only actual REST aliases', async () => {
+	const repos = { get: async () => 'repos' };
+	const issues = { list: async () => 'rest issues' };
+	const raw = {
+		rest: { repos, issues },
+		repos,
+		issues: { list: async () => 'unrelated issues' },
+		log: false,
+		retry: undefined,
+	};
+	const client = fromOctokit(raw);
+	expect(client.log).toBe(false);
+	expect(Object.hasOwn(client, 'retry')).toBe(true);
+	expect(client.retry).toBeUndefined();
+	expect(client.repos).toBe(client.rest.repos);
+	if (!client.repos) throw new Error('Expected the repos alias');
+	expect(await Effect.runPromise(client.repos.get())).toBe('repos');
+	expect(client.issues).toBeUndefined();
+	expect(await Effect.runPromise(client.rest.issues.list())).toBe('rest issues');
+});
+
+test('invalid optional callables are omitted even when neighboring capabilities work', async () => {
+	const raw = new Octokit({ request: { fetch: async () => response() } });
+	const invalidPaginator = Object.assign(() => Promise.resolve([]), { iterator: 0 });
+	const adapted = fromOctokit({
+		request: raw.request,
+		auth: false,
+		paginate: invalidPaginator,
+	});
+	expect('auth' in adapted).toBe(false);
+	expect('paginate' in adapted).toBe(false);
+	expect('pages' in adapted).toBe(false);
+	expect('items' in adapted).toBe(false);
+	expect((await Effect.runPromise(adapted.request('GET /user'))).status).toBe(200);
+});
+
+test.each(['before', 'after', 'error', 'wrap', 'remove'])(
+	'the facade rejects a hook collection with a non-callable %s helper',
+	(helper) => {
+		const raw = new Octokit();
+		const malformedHook = Object.assign(raw.hook, { [helper]: 0 });
+		expect('hook' in fromOctokit({ hook: malformedHook })).toBe(false);
+	},
+);
+
+test('facade request and GraphQL bindings both require callable defaults and endpoint metadata', () => {
+	const withEndpointOverride = (override: object) => {
+		const raw = new Octokit();
+		Object.assign(raw.request.endpoint, override);
+		return raw.request;
+	};
+	const malformedCallables = [
+		Object.assign(new Octokit().request, { defaults: 0 }),
+		Object.assign(new Octokit().request, { endpoint: { DEFAULTS: {} } }),
+		withEndpointOverride({ DEFAULTS: null }),
+		withEndpointOverride({ defaults: 0 }),
+		withEndpointOverride({ merge: 0 }),
+		withEndpointOverride({ parse: 0 }),
+	];
+	for (const callable of malformedCallables) {
+		const facade = fromOctokit({ request: callable, graphql: callable });
+		expect('request' in facade).toBe(false);
+		expect('graphql' in facade).toBe(false);
+	}
 });
 
 test('constructor layers acquire a client lazily', async () => {

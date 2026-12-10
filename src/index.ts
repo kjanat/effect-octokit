@@ -8,10 +8,9 @@ import { operation } from './effect/execution/index.ts';
 import { bindAuth } from './octokit/auth/index.ts';
 import type { Request } from './octokit/client/index.ts';
 import { bindRequest, isRequestInterface } from './octokit/client/index.ts';
-import type { Graphql } from './octokit/graphql/index.ts';
+import type { GraphqlOfClient } from './octokit/graphql/index.ts';
 import { bindGraphql } from './octokit/graphql/index.ts';
 import { bindHook } from './octokit/hooks.ts';
-import type { bindGraphqlPagination } from './octokit/pagination/index.ts';
 import { bindPagination } from './octokit/pagination/index.ts';
 import { bindLegacy } from './octokit/plugins/profiles.ts';
 import type { Rest } from './octokit/rest/index.ts';
@@ -44,22 +43,15 @@ export {
 } from './octokit/plugins/extensions.ts';
 export { bindEnterprise } from './octokit/plugins/profiles.ts';
 
-type Auth = (...args: never[]) => Promise<unknown>;
+type Auth = (...args: never[]) => unknown;
 export type GitHubClient<C extends object> = {
 	use<A>(callback: (client: C, signal: AbortSignal) => A | PromiseLike<A>): Effect.Effect<A, OctokitError>;
 } & (C extends { request: Octokit['request'] } ? { request: Request } : object) &
 	(C extends { auth: infer A extends Auth } ? { auth: ReturnType<typeof bindAuth<A>> } : object) &
-	(C extends { rest: infer R } ? { rest: Rest<R> } : object) &
-	(C extends Parameters<typeof bindGraphql>[0]
-		? {
-				graphql: Graphql &
-					(C extends { graphql: { paginate: unknown } }
-						? { paginate: ReturnType<typeof bindGraphqlPagination> }
-						: object);
-			}
-		: object) &
+	(C extends { rest: infer R extends object } ? { rest: Rest<R> } : object) &
+	(C extends Parameters<typeof bindGraphql>[0] ? { graphql: GraphqlOfClient<C> } : object) &
 	(C extends Pick<Octokit, 'paginate' | 'request'> ? ReturnType<typeof bindPagination> : object) &
-	(C extends { rest: infer R } ? Pick<Rest<R>, Extract<keyof C, keyof R>> : object) &
+	(C extends { rest: infer R extends object } ? Partial<Pick<Rest<R>, Extract<keyof C, keyof R>>> : object) &
 	(C extends Pick<Octokit, 'hook'> ? { hook: ReturnType<typeof bindHook> } : object) &
 	Pick<C, Extract<'log' | 'retry', keyof C>>;
 
@@ -108,21 +100,19 @@ export function fromOctokit(client: object): object {
 	const hook: unknown = Reflect.get(client, 'hook');
 	const graphql: unknown = Reflect.get(client, 'graphql');
 	const paginate: unknown = Reflect.get(client, 'paginate');
-	const log: unknown = Reflect.get(client, 'log');
-	const retry: unknown = Reflect.get(client, 'retry');
 	return {
 		use: <A>(callback: (client: object, signal: AbortSignal) => A | PromiseLike<A>) =>
 			operation(async (signal) => callback(client, signal)),
 		...(isRequestInterface(request) ? { request: bindRequest({ request }) } : {}),
-		...(isFunction(auth) ? { auth: bindAuth({ auth }) } : {}),
+		...(isFunction(auth) ? { auth: bindAuth({ auth: auth.bind(client) }) } : {}),
 		...(Predicate.isObjectOrArray(rest) ? bindRestAndLegacyAliases(client, rest) : {}),
-		...(isHookCollection(hook) ? { hook: bindHook({ hook }) } : {}),
+		...(isHookCollection(hook) ? { hook: bindHook({ hook }, client) } : {}),
 		...(isGraphqlClient(graphql) ? { graphql: bindGraphql({ graphql }) } : {}),
 		...(isRequestInterface(request) && isRestPaginator(paginate)
 			? bindPagination({ request, paginate })
 			: {}),
-		...(log ? { log } : {}),
-		...(retry ? { retry } : {}),
+		...(Predicate.hasProperty(client, 'log') ? { log: client.log } : {}),
+		...(Predicate.hasProperty(client, 'retry') ? { retry: client.retry } : {}),
 	};
 }
 
