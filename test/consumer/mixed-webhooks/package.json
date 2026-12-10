@@ -1,0 +1,11 @@
+{
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@octokit/app": "16.1.5",
+		"@octokit/webhooks": "14.3.0"
+	},
+	"overrides": {
+		"@types/aws-lambda": "8.10.164"
+	}
+}

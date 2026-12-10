@@ -104,7 +104,8 @@ runMain(
 		yield* runCommand('node', ['imports.ts'], { cwd: temporary });
 		yield* Console.log(`Packed consumer verified ${imports.length} exports and native workflows`);
 		const mixed = yield* fs.makeTempDirectoryScoped({ prefix: 'effect-octokit-mixed-webhooks-' });
-		yield* fs.writeFileString(join(mixed, 'package.json'), '{"private":true,"type":"module"}');
+		const fixture = join(root, 'test/consumer/mixed-webhooks');
+		yield* fs.copyFile(join(fixture, 'package.json'), join(mixed, 'package.json'));
 		yield* runCommand(
 			'npm',
 			[
@@ -113,14 +114,12 @@ runMain(
 				'--no-audit',
 				'--no-fund',
 				tarball,
-				'@octokit/app@16.1.5',
-				'@octokit/webhooks@14.3.0',
 				`effect@${packed.peerDependencies.effect}`,
 				`@types/node@${packed.devDependencies?.['@types/node']}`,
 			],
 			{ cwd: mixed },
 		);
-		yield* fs.copyFile(join(root, 'test/consumer/mixed-webhooks.ts'), join(mixed, 'consumer.ts'));
+		yield* fs.copyFile(join(fixture, 'consumer.ts'), join(mixed, 'consumer.ts'));
 		yield* fs.writeFileString(
 			join(mixed, 'tsconfig.json'),
 			JSON.stringify({ compilerOptions, include: ['consumer.ts'] }),
