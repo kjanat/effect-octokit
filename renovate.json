@@ -2,7 +2,8 @@
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
 	"extends": [
 		"github>kjanat/kjanat//configs/renovate/nice",
-		"github>kjanat/kjanat//configs/renovate/automerge"
+		"github>kjanat/kjanat//configs/renovate/automerge",
+		"github>kjanat/kjanat//configs/renovate/effect-tsgo"
 	],
 	"gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
 	"packageRules": [
