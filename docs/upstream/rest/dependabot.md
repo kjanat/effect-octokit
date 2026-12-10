@@ -23,7 +23,7 @@ Octokit exposes these methods on `octokit.rest.dependabot`. The last column list
 | `listRepoSecrets`                 | `GET /repos/{owner}/{repo}/dependabot/secrets`                                     | yes        | —            |
 | `listSelectedReposForOrgSecret`   | `GET /orgs/{org}/dependabot/secrets/{secret_name}/repositories`                    | yes        | —            |
 | `removeSelectedRepoFromOrgSecret` | `DELETE /orgs/{org}/dependabot/secrets/{secret_name}/repositories/{repository_id}` | —          | —            |
-| `repositoryAccessForOrg`          | `GET /organizations/{org}/dependabot/repository-access`                            | yes        | —            |
+| `repositoryAccessForOrg`          | `GET /organizations/{org}/dependabot/repository-access`                            | —          | —            |
 | `setRepositoryAccessDefaultLevel` | `PUT /organizations/{org}/dependabot/repository-access/default-level`              | —          | —            |
 | `setSelectedReposForOrgSecret`    | `PUT /orgs/{org}/dependabot/secrets/{secret_name}/repositories`                    | —          | —            |
 | `updateAlert`                     | `PATCH /repos/{owner}/{repo}/dependabot/alerts/{alert_number}`                     | —          | —            |
