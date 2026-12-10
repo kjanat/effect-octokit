@@ -143,3 +143,76 @@ test.each([
 		expect(await Effect.runPromise<unknown, OctokitError>(composedResult)).toEqual(expected);
 	},
 );
+
+test('bound and composed pagination concatenate mapper tuples across pages', async () => {
+	const mapPage = (page: { data: Repository[]; headers: Record<string, unknown> }): [string, number] => [
+		String(page.headers['x-page']),
+		Number(page.data[0].id),
+	];
+	const expected = ['1', 21, '2', 22];
+	for (const collection of [
+		facade.paginate(route, parameters, mapPage),
+		facade.paginate(method, parameters, mapPage),
+		composePaginateRest(raw, route, parameters, mapPage),
+		composePaginateRest(raw, method, parameters, mapPage),
+	]) {
+		expect(await Effect.runPromise(collection)).toEqual(expected);
+	}
+});
+
+test('bound and composed search preserve metadata on pages and collect plain arrays', async () => {
+	const search = new Octokit({
+		throttle: { enabled: false },
+		retry: { enabled: false },
+		request: {
+			fetch: async (input: string | URL | Request) => {
+				const url = requestUrl(input);
+				const responseUrl = url.href;
+				const page = Number(url.searchParams.get('page') ?? '1');
+				const headers = new Headers();
+				if (page === 1) {
+					url.searchParams.set('page', '2');
+					headers.set('link', `<${url.href}>; rel="next"`);
+				}
+				const response = Response.json(
+					{ total_count: 2, incomplete_results: false, items: [{ id: page }] },
+					{ headers },
+				);
+				Object.defineProperty(response, 'url', { value: responseUrl });
+				return response;
+			},
+		},
+	});
+	const client = fromOctokit(search);
+	const searchRoute = 'GET /search/issues';
+	const searchMethod = client.rest.search.issuesAndPullRequests;
+	const query = { q: 'a' };
+	type SearchItem = { id: number | bigint };
+	type SearchPage = { data: SearchItem[] & { total_count: number; incomplete_results: boolean } };
+	for (const pages of [
+		client.pages(searchRoute, query),
+		client.pages(searchMethod, query),
+		composePaginateRest.iterator(search, searchRoute, query),
+		composePaginateRest.iterator(search, searchMethod, query),
+	]) {
+		const responses = await Effect.runPromise(Stream.runCollect<SearchPage, OctokitError, never>(pages));
+		expect(responses.map(({ data }) => [data[0].id, data.total_count, data.incomplete_results])).toEqual([
+			[1, 2, false],
+			[2, 2, false],
+		]);
+		for (const { data } of responses) {
+			expect(data).not.toHaveProperty('items');
+		}
+	}
+	for (const collection of [
+		client.paginate(searchRoute, query),
+		client.paginate(searchMethod, query),
+		composePaginateRest(search, searchRoute, query),
+		composePaginateRest(search, searchMethod, query),
+	]) {
+		const data = await Effect.runPromise<SearchItem[], OctokitError>(collection);
+		expect(data.map(({ id }) => id)).toEqual([1, 2]);
+		expect(data).not.toHaveProperty('total_count');
+		expect(data).not.toHaveProperty('incomplete_results');
+	}
+});
