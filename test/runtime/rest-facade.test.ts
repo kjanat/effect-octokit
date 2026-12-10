@@ -43,6 +43,7 @@ test('REST facade lifts a namespace function that is not an endpoint method', as
 test('REST namespace bindings preserve endpoint helpers and no-argument methods', async () => {
 	const paths: string[] = [];
 	const raw = new Octokit({
+		throttle: { enabled: false },
 		request: {
 			fetch: async (input: RequestInfo | URL) => {
 				const { pathname } = requestUrl(input);
@@ -58,7 +59,10 @@ test('REST namespace bindings preserve endpoint helpers and no-argument methods'
 	const defaulted = namespace.get.defaults({ url: '/default-meta' });
 	expect(defaulted.endpoint.DEFAULTS.url).toBe('/default-meta');
 	expect((await Effect.runPromise(defaulted({}))).data).toEqual({ verifiable_password_authentication: true });
-	expect(paths).toEqual(['/meta', '/default-meta']);
+	const preserved = namespace.get.defaults({ url: undefined });
+	expect(preserved.endpoint.DEFAULTS.url).toBe('/meta');
+	expect((await Effect.runPromise(preserved({}))).data).toEqual({ verifiable_password_authentication: true });
+	expect(paths).toEqual(['/meta', '/default-meta', '/meta']);
 });
 
 test('REST methods with request-like helpers but no default URL receive their original arguments', async () => {

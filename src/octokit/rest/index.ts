@@ -16,6 +16,13 @@ import {
 // biome-ignore lint/complexity/noBannedTypes: The Enterprise SDK declares these endpoints as Function.
 type UntypedFunction = Function;
 
+// Octokit ignores an explicit undefined URL and keeps the endpoint URL.
+type RestDefaults<O> = O extends { url: infer U extends string | undefined }
+	? undefined extends U
+		? Omit<O, 'url'> & { url: string }
+		: O
+	: O;
+
 type Method<M> = M extends (...args: infer A) => infer R
 	? ((...args: A) => Effect.Effect<Awaited<R>, OctokitError>) &
 			(M extends {
@@ -25,7 +32,7 @@ type Method<M> = M extends (...args: infer A) => infer R
 				? {
 						readonly [rawRequest]: M;
 						endpoint: E;
-						defaults<O extends RequestParameters = RequestParameters>(defaults: O): Request<O>;
+						defaults<O extends RequestParameters = RequestParameters>(defaults: O): Request<RestDefaults<O>>;
 					}
 				: object)
 	: M extends UntypedFunction
