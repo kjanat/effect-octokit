@@ -9,9 +9,15 @@ import { enterpriseProfiles } from './enterprise-catalog.js';
 import { fingerprint } from './fingerprint.js';
 
 /** Legacy REST namespaces share their identity with the corresponding `rest` namespace. */
-export function bindLegacy(client: object, rawRest: object, rest: object): object {
+export function bindLegacy(
+	client: object,
+	rawRest: object,
+	rest: object,
+	reservedKeys: ReadonlySet<PropertyKey>,
+): object {
 	const result = {};
 	for (const key of Reflect.ownKeys(rawRest)) {
+		if (reservedKeys.has(key)) continue;
 		const alias = Object.getOwnPropertyDescriptor(client, key);
 		if (alias && 'value' in alias && alias.value === Reflect.get(rawRest, key)) {
 			Reflect.set(result, key, Reflect.get(rest, key));

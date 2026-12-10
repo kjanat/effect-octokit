@@ -41,4 +41,10 @@ const noEnvironment: Effect.Effect<unknown, OctokitError> = provided;
 const rawIdentity = client.use((instance, signal) => Promise.resolve([instance, signal] as const));
 const typedIdentity: Effect.Effect<readonly [Octokit, AbortSignal], OctokitError> = rawIdentity;
 
+const graphqlNamespace = { list: async () => 'REST GraphQL namespace' };
+const collision = fromOctokit({ graphql: graphqlNamespace, rest: { graphql: graphqlNamespace } });
+expectEffect(collision.rest.graphql.list());
+// @ts-expect-error A REST namespace does not provide the GraphQL facade capability.
+expectEffect(collision.graphql.list());
+
 export { noEnvironment, pullNumber, routeNumber, status, typedIdentity, url };

@@ -198,6 +198,17 @@ test('generic client facades preserve falsy passthrough values and bind only act
 	expect(await Effect.runPromise(client.rest.issues.list())).toBe('rest issues');
 });
 
+test('legacy REST aliases cannot override or masquerade as reserved facade capabilities', async () => {
+	const use = { list: async () => 'REST use namespace' };
+	const graphql = { list: async () => 'REST GraphQL namespace' };
+	const raw = { use, graphql, rest: { use, graphql } };
+	const client = fromOctokit(raw);
+	expect(await Effect.runPromise(client.use((original) => original))).toBe(raw);
+	expect(await Effect.runPromise(client.rest.use.list())).toBe('REST use namespace');
+	expect(await Effect.runPromise(client.rest.graphql.list())).toBe('REST GraphQL namespace');
+	expect('graphql' in client).toBe(false);
+});
+
 test('invalid optional callables are omitted even when neighboring capabilities work', async () => {
 	const raw = new Octokit({ request: { fetch: async () => response() } });
 	const invalidPaginator = Object.assign(() => Promise.resolve([]), { iterator: 0 });

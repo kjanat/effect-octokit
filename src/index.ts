@@ -44,6 +44,23 @@ export {
 export { bindEnterprise } from './octokit/plugins/profiles.ts';
 
 type Auth = (...args: never[]) => unknown;
+const facadeCapabilityNames = [
+	'use',
+	'request',
+	'auth',
+	'rest',
+	'hook',
+	'graphql',
+	'paginate',
+	'pages',
+	'items',
+	'log',
+	'retry',
+] as const;
+const facadeCapabilityKeys = new Set<PropertyKey>(facadeCapabilityNames);
+type LegacyRestAliases<C, R> = Partial<
+	Pick<Rest<R>, Exclude<Extract<keyof C, keyof R>, (typeof facadeCapabilityNames)[number]>>
+>;
 export type GitHubClient<C extends object> = {
 	use<A>(callback: (client: C, signal: AbortSignal) => A | PromiseLike<A>): Effect.Effect<A, OctokitError>;
 } & (C extends { request: Octokit['request'] } ? { request: Request } : object) &
@@ -51,7 +68,7 @@ export type GitHubClient<C extends object> = {
 	(C extends { rest: infer R extends object } ? { rest: Rest<R> } : object) &
 	(C extends Parameters<typeof bindGraphql>[0] ? { graphql: GraphqlOfClient<C> } : object) &
 	(C extends Pick<Octokit, 'paginate' | 'request'> ? ReturnType<typeof bindPagination> : object) &
-	(C extends { rest: infer R extends object } ? Partial<Pick<Rest<R>, Extract<keyof C, keyof R>>> : object) &
+	(C extends { rest: infer R extends object } ? LegacyRestAliases<C, R> : object) &
 	(C extends Pick<Octokit, 'hook'> ? { hook: ReturnType<typeof bindHook> } : object) &
 	Pick<C, Extract<'log' | 'retry', keyof C>>;
 
@@ -89,7 +106,7 @@ function isRestPaginator(value: unknown): value is Octokit['paginate'] {
 
 function bindRestAndLegacyAliases(client: object, rawRest: object) {
 	const rest = bindRest({ rest: rawRest });
-	return { ...bindLegacy(client, rawRest, rest), rest };
+	return { ...bindLegacy(client, rawRest, rest, facadeCapabilityKeys), rest };
 }
 
 export function fromOctokit<C extends object>(client: C): GitHubClient<C>;
