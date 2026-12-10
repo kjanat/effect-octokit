@@ -13,6 +13,9 @@ import {
 	wrapRequest,
 } from '../client/index.js';
 
+// biome-ignore lint/complexity/noBannedTypes: The Enterprise SDK declares these endpoints as Function.
+type UntypedFunction = Function;
+
 type Method<M> = M extends (...args: infer A) => infer R
 	? ((...args: A) => Effect.Effect<Awaited<R>, OctokitError>) &
 			(M extends {
@@ -25,7 +28,9 @@ type Method<M> = M extends (...args: infer A) => infer R
 						defaults<O extends RequestParameters = RequestParameters>(defaults: O): Request<O>;
 					}
 				: object)
-	: M;
+	: M extends UntypedFunction
+		? (...args: unknown[]) => Effect.Effect<unknown, OctokitError>
+		: M;
 export type RestNamespace<N> = { [M in keyof N]: Method<N[M]> };
 export type Rest<R> = {
 	[N in keyof R]: R[N] extends (...args: never[]) => unknown ? R[N] : RestNamespace<R[N]>;
