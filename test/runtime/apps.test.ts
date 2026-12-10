@@ -3,14 +3,14 @@ import { generateKeyPairSync } from 'node:crypto';
 import { App as StandaloneApp } from '@octokit/app';
 import { OAuthApp as StandaloneOAuthApp } from '@octokit/oauth-app';
 import { request as standaloneRequest } from '@octokit/request';
-import type { Endpoints } from '@octokit/types';
 import { Context, Effect, Fiber, Stream } from 'effect';
 import { App, OAuthApp, Octokit } from 'octokit';
+import type { InstallationRow } from '../../src/octokit/apps/index.ts';
 import { fromApp } from '../../src/octokit/apps/index.ts';
 import { fromOAuthApp } from '../../src/octokit/oauth/index.ts';
 import { createDeviceCode } from '../../src/octokit/oauth/standalone.ts';
 
-type Installation = Endpoints['GET /app/installations']['response']['data'][number];
+type Installation = InstallationRow<InstanceType<typeof Octokit>>['installation'];
 
 const installationFixture = (id: number): Installation => ({
 	id,
