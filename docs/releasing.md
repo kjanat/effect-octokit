@@ -2,7 +2,11 @@
 
 The root package is distributed as an npm tarball. Bun resolves the workspace catalogs first, then npm packs the resulting manifest and distribution files. CI publishes from the unpacked directory to a loopback registry and compares the uploaded bytes with the tarball. The site and research workspaces stay private.
 
-Beepboop prepares the version, pushes the `v<version>` tag and starts the [release workflow](../.github/workflows/release.yml). The workflow builds and tests the packed tarball, publishes it to npm through Beepboop and attaches it to the GitHub Release. Beepboop publishes with the npm credential that it grants to this repository's `release` operation.
+Beepboop prepares the version, pushes the `v<version>` tag and starts the [release workflow](../.github/workflows/release.yml). The workflow builds and tests the packed tarball, publishes it to npm through Beepboop and attaches it to the GitHub Release. The publish job uses [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/): npm exchanges the GitHub Actions OIDC identity from the `npm` environment for a short-lived publish token. Beepboop does not supply an npm credential.
+
+Configure the trusted publisher on `@kjanat/effect-octokit` for GitHub Actions: owner `kjanat`, repository `effect-octokit`, workflow filename `release.yml`, environment `npm`. Keep `id-token: write` on the publish job and do not supply `NODE_AUTH_TOKEN`.
+
+A retry uses the workflow from the original tag. It does not pick up a workflow change merged after that tag.
 
 ## Local release check
 

@@ -74,7 +74,6 @@ jobs:
           path: ${{ runner.temp }}/npm
       - uses: kjanat/beepboop/actions/publish@v1
         with:
-          credentials: '{"NODE_AUTH_TOKEN":"npm-token"}'
           npm-tarballs: ${{ runner.temp }}/npm
   release:
     needs: publish
