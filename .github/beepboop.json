@@ -6,12 +6,12 @@
 			"packages": ["pkg:npm/%40kjanat/effect-octokit"],
 			"mustPublish": ["pkg:npm/%40kjanat/effect-octokit"],
 			"workflows": {
-				"release": {
+				"observe-release": {
 					"file": "release.yml",
 					"mode": "observe",
 					"ref": "refs/tags/v*",
 					"publications": ["pkg:npm/%40kjanat/effect-octokit", "pkg:github/kjanat/effect-octokit"],
-					"needs": ["promote"]
+					"needs": ["release"]
 				},
 				"ci": {
 					"file": "ci.yml",
@@ -32,7 +32,7 @@
 				}
 			},
 			"packageTags": ["pkg:npm/%40kjanat/effect-octokit"],
-			"promote": {
+			"release": {
 				"workflow": {
 					"setup": {
 						"job": "promote",
