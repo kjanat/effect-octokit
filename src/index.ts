@@ -58,9 +58,9 @@ const facadeCapabilityNames = [
 	'retry',
 ] as const;
 const facadeCapabilityKeys = new Set<PropertyKey>(facadeCapabilityNames);
-type LegacyRestAliases<C, R> = Partial<
-	Pick<Rest<R>, Exclude<Extract<keyof C, keyof R>, (typeof facadeCapabilityNames)[number]>>
->;
+type LegacyRestAliases<C, R> = {
+	readonly [K in Exclude<Extract<keyof C, keyof R>, (typeof facadeCapabilityNames)[number]>]?: Rest<R>[K];
+};
 export type GitHubClient<C extends object> = {
 	use<A>(callback: (client: C, signal: AbortSignal) => A | PromiseLike<A>): Effect.Effect<A, OctokitError>;
 } & (C extends { request: Octokit['request'] } ? { request: Request } : object) &

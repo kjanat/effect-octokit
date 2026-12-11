@@ -19,7 +19,7 @@ CI runs the built browser bundle in a Chromium page and a dedicated Worker, then
 
 An App iterator can keep waiting on an SDK request after its consuming fiber exits. The adapter requests iterator cleanup and lets that pending SDK call finish. Custom plugins can cancel their own I/O through the signal passed to `use`.
 
-REST namespace reads follow the current SDK properties, including method replacements. A wrapper saved before replacement still calls the method it originally wrapped. REST pagination can emit an empty page without a URL or list metadata when Octokit handles HTTP 409. This shape also reaches pagination mappers.
+REST namespace reads and read-only legacy aliases follow the current SDK properties, including method replacements. A wrapper saved before replacement still calls the method it originally wrapped. Named Enterprise profiles require the endpoint helpers exposed by the REST facade. REST pagination can emit an empty page without a URL or list metadata when Octokit handles HTTP 409. This shape also reaches pagination mappers.
 
 In Webhooks `14.2.0`, named and wildcard handler promises are awaited and failures aggregated. The SDK invokes `onError` callbacks without awaiting their promises and logs failures from those callbacks; dispatch completion therefore does not establish completion of an asynchronous error handler.
 

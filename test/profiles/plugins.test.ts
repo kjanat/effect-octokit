@@ -205,6 +205,7 @@ test('legacy aliases follow replaced REST namespaces while saved wrappers retain
 	const adapted = fromOctokit(raw);
 	const saved = adapted.repos;
 	expect(saved).toBe(adapted.rest.repos);
+	expect(Reflect.set(adapted, 'repos', saved)).toBe(false);
 	const replacement = new RestOctokit({
 		baseUrl: 'https://replacement.example',
 		request: raw.request.endpoint.DEFAULTS.request,
