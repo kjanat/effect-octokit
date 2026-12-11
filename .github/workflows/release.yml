@@ -19,22 +19,19 @@ permissions: {}
 concurrency:
   group: release-${{ inputs.beepboop_release_tag && format('refs/tags/{0}', inputs.beepboop_release_tag) || github.ref }}
   cancel-in-progress: false
-defaults:
-  run:
-    shell: bash --noprofile --norc -euo pipefail {0}
+defaults: { run: { shell: "bash --noprofile --norc -euo pipefail {0}" } }
 jobs:
   package:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      id-token: write
+      { contents: read, id-token: write }
     steps:
       - uses: kjanat/beepboop/actions/begin@v1
         id: beepboop
         with:
           stream: main
           operation: observe-release
-          version: ${{ inputs.beepboop_release_tag || github.ref_name }}
+          version: ${{ env.BEEPBOOP_RELEASE_TAG }}
           execution-id: ${{ inputs.beepboop_execution_id }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,69 +39,57 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       - run: bun install --frozen-lockfile
-      - run: bun run lint && bun run typecheck && bun run build && bun run test && bun run research:check
+      - run: bun run --sequential lint typecheck build test research:check
       - name: Pack and verify the release tarball
         env:
           VERSION: ${{ fromJSON(steps.beepboop.outputs.context).version }}
-        run: |
-          mkdir -p "${RUNNER_TEMP}/npm"
-          tarball="${RUNNER_TEMP}/npm/effect-octokit-${VERSION}.tgz"
-          bun tools/pack-release.ts "${tarball}"
-          bun tools/check-package.ts "${tarball}"
-          bun tools/check-publication.ts "${tarball}"
+          BALLS: &balls ${{ runner.temp }}/npm
+          BALL: ${{ runner.temp }}/npm/effect-octokit-${{ fromJSON(steps.beepboop.outputs.context).version }}.tgz
+        run: mkdir -p "${BALLS}" &&
+          bun tools/pack-release.ts "${BALL}" &&
+          bun tools/check-package.ts "${BALL}" &&
+          bun tools/check-publication.ts "${BALL}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: npm-package
-          path: &balls ${{ runner.temp }}/npm
-          if-no-files-found: error
+        with: { name: npm-package, path: *balls, if-no-files-found: error }
   publish:
     needs: package
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      id-token: write
+      { contents: read, id-token: write }
     environment:
       name: npm
       deployment: true
-      url: "${{ steps.beepboop.outputs.publication-url || 'https://npm.im/@kjanat/effect-octokit' }}"
+      url: ${{ fromJSON(steps.beepboop.outputs.publication-urls)['pkg:npm/%40kjanat/effect-octokit'] }}
     steps:
       - uses: kjanat/beepboop/actions/begin@v1
         id: beepboop
         with:
           stream: main
           operation: observe-release
-          version: ${{ inputs.beepboop_release_tag || github.ref_name }}
+          version: ${{ env.BEEPBOOP_RELEASE_TAG }}
           execution-id: ${{ inputs.beepboop_execution_id }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ fromJSON(steps.beepboop.outputs.context).sourceSha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26.15.0
-          package-manager-cache: false
+        with: { node-version: 26, package-manager-cache: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: npm-package
-          path: *balls
+        with: { name: npm-package, path: *balls }
       - uses: kjanat/beepboop/actions/publish@v1
         with: { npm-tarballs: *balls }
   release:
     needs: publish
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    permissions: { contents: write }
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: npm-package
-          path: ${{ runner.temp }}/npm
+        with: { name: npm-package, path: "${{ runner.temp }}/npm" }
       - name: Publish the verified tarball on GitHub
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "${BEEPBOOP_RELEASE_TAG}" "${RUNNER_TEMP}"/npm/*.tgz \
-            --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes --title "${BEEPBOOP_RELEASE_TAG}"
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "${BEEPBOOP_RELEASE_TAG}" "${RUNNER_TEMP}/npm/"*.tgz
+          --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes
+          --title "${BEEPBOOP_RELEASE_TAG}"
 run-name: ${{ inputs.beepboop_title }}
 env:
   BEEPBOOP_RELEASE_TAG: ${{ inputs.beepboop_release_tag || github.ref_name }}
