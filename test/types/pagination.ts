@@ -139,11 +139,11 @@ expectTypeOf<Exclude<Stream.Success<typeof metaRoute>['data'], unknown[]>>().toE
 const metaOptions = pages(meta.endpoint.merge({}));
 expectTypeOf<Stream.Success<typeof metaOptions>['data']>().toBeUnknown();
 
-paginate(meta.endpoint.merge({}), (page) => {
+export const mappedEndpointOptions = paginate(meta.endpoint.merge({}), (page) => {
 	expectTypeOf(page.data).toBeUnknown();
 	return [page.status];
 });
-composePaginateRest(raw, meta.endpoint.merge({}), (page) => {
+export const composedMappedEndpointOptions = composePaginateRest(raw, meta.endpoint.merge({}), (page) => {
 	expectTypeOf(page.data).toBeUnknown();
 	return [page.status];
 });
