@@ -1,34 +1,25 @@
 import type { Octokit as OctokitCore } from '@octokit/core';
-import type { PaginatingEndpoints } from '@octokit/plugin-paginate-rest';
 import { composePaginateRest as upstreamComposePaginateRest } from '@octokit/plugin-paginate-rest';
-import type {
-	EndpointOptions,
-	OctokitResponse,
-	Route as OctokitRoute,
-	RequestParameters,
-} from '@octokit/types';
+import type { EndpointOptions, Endpoints, Route as OctokitRoute } from '@octokit/types';
 import type { Effect, Stream } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.ts';
 import type {
 	CollectedItems,
+	FallbackPage,
 	Mapper,
 	MapperOf,
 	MethodInput,
 	MethodParams,
 	MethodResponse,
 	Options,
-	PageOf,
 	PaginationTransport,
 	Route,
+	RouteParameters,
 	RouteResponse,
 } from './index.ts';
 import { collectPages, pageStream } from './index.ts';
 
 type ComposeClient = OctokitCore;
-type RouteParameters<R extends OctokitRoute> = R extends keyof PaginatingEndpoints
-	? PaginatingEndpoints[R]['parameters']
-	: RequestParameters;
-
 function paginationTransportOfComposeClient(client: ComposeClient): PaginationTransport {
 	return {
 		request: client.request,
@@ -40,15 +31,15 @@ function paginationTransportOfComposeClient(client: ComposeClient): PaginationTr
 	};
 }
 
-function composedPages<R extends keyof PaginatingEndpoints>(
+function composedPages<R extends keyof Endpoints>(
 	client: ComposeClient,
 	route: R,
-	parameters?: PaginatingEndpoints[R]['parameters'],
+	parameters?: Endpoints[R]['parameters'],
 ): Stream.Stream<RouteResponse<R>, OctokitError>;
 function composedPages<T>(
 	client: ComposeClient,
 	options: EndpointOptions,
-): Stream.Stream<PageOf<OctokitResponse<T[]>>, OctokitError>;
+): Stream.Stream<FallbackPage<T>, OctokitError>;
 function composedPages<M extends MethodInput>(
 	client: ComposeClient,
 	method: M,
@@ -58,7 +49,7 @@ function composedPages<T, R extends OctokitRoute = OctokitRoute>(
 	client: ComposeClient,
 	route: R,
 	parameters?: RouteParameters<R>,
-): Stream.Stream<PageOf<OctokitResponse<T[]>>, OctokitError>;
+): Stream.Stream<FallbackPage<T>, OctokitError>;
 function composedPages(
 	client: ComposeClient,
 	route: Route,
@@ -67,26 +58,26 @@ function composedPages(
 	return pageStream(paginationTransportOfComposeClient(client), route, parameters);
 }
 
-function composedPaginate<R extends keyof PaginatingEndpoints, M extends unknown[]>(
+function composedPaginate<R extends keyof Endpoints, M extends unknown[]>(
 	client: ComposeClient,
 	route: R,
 	mapper: MapperOf<RouteResponse<R>, M>,
 ): Effect.Effect<M[number][], OctokitError>;
-function composedPaginate<R extends keyof PaginatingEndpoints, M extends unknown[]>(
+function composedPaginate<R extends keyof Endpoints, M extends unknown[]>(
 	client: ComposeClient,
 	route: R,
-	parameters: PaginatingEndpoints[R]['parameters'],
+	parameters: Endpoints[R]['parameters'],
 	mapper: MapperOf<RouteResponse<R>, M>,
 ): Effect.Effect<M[number][], OctokitError>;
-function composedPaginate<R extends keyof PaginatingEndpoints>(
+function composedPaginate<R extends keyof Endpoints>(
 	client: ComposeClient,
 	route: R,
-	parameters?: PaginatingEndpoints[R]['parameters'],
+	parameters?: Endpoints[R]['parameters'],
 ): Effect.Effect<CollectedItems<RouteResponse<R>>, OctokitError>;
 function composedPaginate<T, M>(
 	client: ComposeClient,
 	options: EndpointOptions,
-	mapper: MapperOf<PageOf<OctokitResponse<T[]>>, M[]>,
+	mapper: MapperOf<FallbackPage<T>, M[]>,
 ): Effect.Effect<M[], OctokitError>;
 function composedPaginate<T>(
 	client: ComposeClient,

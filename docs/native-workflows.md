@@ -164,4 +164,4 @@ const setup = Effect.gen(function* () {
 
 Run setup once. Each call to the resulting handler takes a Web Request and returns an Effect with a Response or `undefined` for an unmatched route. The Node entry point exposes `makeAppNodeHandler`, `makeOAuthNodeHandler` and `makeWebhooksNodeHandler`. Use `makeOAuthLambdaHandler` for API Gateway v2 events and `makeWebhooksWebHandler` for Web webhook requests.
 
-Interrupting the OAuth App facade’s `createToken` aborts its SDK HTTP requests. An exchange that GitHub has already accepted can still create a token. Octokit’s device polling may finish its current wait before observing the abort. Other OAuth methods keep the upstream operation’s lifetime when their SDK method offers no per-call request override.
+By default, `createToken` lets the SDK select the OAuth strategy’s transport. Interrupting the Effect stops waiting for the result. To propagate interruption into HTTP requests, pass an explicit `request` (for example, `app.octokit.request`). After the exchange returns to the authenticator, Octokit controls publication of `token.created`. A listener can receive that event after interruption.

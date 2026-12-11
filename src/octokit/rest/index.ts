@@ -3,7 +3,7 @@ import type { Effect } from 'effect';
 import { Predicate } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.js';
 import { operation } from '../../effect/execution/index.js';
-import type { Request } from '../client/index.js';
+import type { NormalizeDefaults, Request } from '../client/index.js';
 import {
 	isRequestInterface,
 	rawRequest,
@@ -32,7 +32,9 @@ type Method<M> = M extends (...args: infer A) => infer R
 				? {
 						readonly [rawRequest]: M;
 						endpoint: E;
-						defaults<O extends RequestParameters = RequestParameters>(defaults: O): Request<RestDefaults<O>>;
+						defaults<O extends RequestParameters = RequestParameters>(
+							defaults: O,
+						): Request<NormalizeDefaults<RestDefaults<O>>>;
 					}
 				: object)
 	: M extends UntypedFunction
@@ -76,13 +78,22 @@ function liveRestView(source: object, wrap: (value: unknown) => unknown): object
 			ownKeys: () => Reflect.ownKeys(source),
 			getOwnPropertyDescriptor: (_, name) => {
 				const descriptor = Reflect.getOwnPropertyDescriptor(source, name);
-				return descriptor && { ...descriptor, configurable: true };
+				if (!descriptor) return undefined;
+				if ('value' in descriptor)
+					return { ...descriptor, configurable: true, value: wrap(descriptor.value) };
+				return {
+					...descriptor,
+					configurable: true,
+					get: descriptor.get && (() => wrap(Reflect.get(source, name))),
+					set: descriptor.set?.bind(source),
+				};
 			},
 			getPrototypeOf: () => Reflect.getPrototypeOf(source),
 			set: (_, name, value) => Reflect.set(source, name, value),
 			deleteProperty: (_, name) => Reflect.deleteProperty(source, name),
 			defineProperty: () => false,
 			preventExtensions: () => false,
+			setPrototypeOf: () => false,
 		},
 	);
 }

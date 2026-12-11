@@ -57,3 +57,11 @@ declare const optionalDefault: { url?: string };
 expectEffect(adapted.request.defaults(optionalDefault)({}));
 
 export { adaptedUrl, rawUrl };
+
+declare const overlay: { marker?: 'present' };
+const normalized = adapted.request
+	.defaults({ headers: { 'X-Example': 'old' as const } })
+	.defaults({ ...overlay, headers: { 'x-example': 'new' as const } }).endpoint.DEFAULTS;
+expectTypeOf(normalized.headers['x-example']).toEqualTypeOf<'new'>();
+expectTypeOf(normalized.headers['X-Example']).not.toEqualTypeOf<'old'>();
+expectTypeOf<Pick<typeof normalized, 'marker'>>().toEqualTypeOf<{ marker?: 'present' }>();

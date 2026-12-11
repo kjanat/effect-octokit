@@ -410,7 +410,7 @@ test('interrupting a token exchange aborts the request and ignores a late fetch 
 		await Effect.runPromise(
 			oauth.onScoped('token.created', () => Effect.sync(() => events++)).pipe(Scope.provide(scope)),
 		);
-		const fiber = Effect.runFork(oauth.createToken({ code: 'code' }));
+		const fiber = Effect.runFork(oauth.createToken({ code: 'code', request: source.octokit.request }));
 		const signal = await started.promise;
 		await Effect.runPromise(Fiber.interrupt(fiber));
 		expect(signal.aborted).toBe(true);
@@ -526,4 +526,41 @@ test('closing a scope interrupts an active OAuth listener and permits re-registr
 	);
 	expect(seen).toEqual(['web-token']);
 	expect(on).toHaveBeenCalledTimes(1);
+});
+
+test('implicit token exchange uses the auth strategy transport', async () => {
+	const client = oauthTransport();
+	const strategy = oauthTransport();
+	const source = new OAuthApp({ ...credentials, Octokit: client.Octokit });
+	Object.assign(source.octokit, {
+		auth: createOAuthAppAuth({ ...credentials, clientType: 'oauth-app', request: strategy.request }),
+	});
+	await Effect.runPromise(fromOAuthApp(source).createToken({ code: 'code' }));
+	expect(strategy.requests).toEqual(['POST /login/oauth/access_token']);
+	expect(client.requests).toEqual([]);
+});
+
+test('OAuthApp can publish after interruption once auth has received the token', async () => {
+	const transport = oauthTransport();
+	const source = new OAuthApp({ ...credentials, Octokit: transport.Octokit });
+	const auth = source.octokit.auth.bind(source.octokit);
+	const exchanged = Promise.withResolvers<void>();
+	const resume = Promise.withResolvers<void>();
+	const published = Promise.withResolvers<void>();
+	Object.assign(source.octokit, {
+		async auth(options: object) {
+			const result = await auth(options);
+			exchanged.resolve();
+			await resume.promise;
+			return result;
+		},
+	});
+	source.on('token.created', () => published.resolve());
+	const fiber = Effect.runFork(
+		fromOAuthApp(source).createToken({ code: 'code', request: transport.request }),
+	);
+	await exchanged.promise;
+	await Effect.runPromise(Fiber.interrupt(fiber));
+	resume.resolve();
+	await published.promise;
 });

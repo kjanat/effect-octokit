@@ -128,3 +128,22 @@ const collectedMeta = paginate(meta);
 const composedMeta = composePaginateRest(raw, meta);
 expectTypeOf<Effect.Success<typeof collectedMeta>>().toEqualTypeOf<Meta[]>();
 expectTypeOf<Effect.Success<typeof composedMeta>>().toEqualTypeOf<Meta[]>();
+
+const metaRoute = pages('GET /meta');
+const composedMetaRoute = composePaginateRest.iterator(raw, 'GET /meta');
+expectTypeOf<Stream.Success<typeof metaRoute>['data']>().toEqualTypeOf<
+	Stream.Success<typeof composedMetaRoute>['data']
+>();
+type RouteMeta = import('@octokit/types').Endpoints['GET /meta']['response']['data'];
+expectTypeOf<Exclude<Stream.Success<typeof metaRoute>['data'], unknown[]>>().toEqualTypeOf<RouteMeta>();
+const metaOptions = pages(meta.endpoint.merge({}));
+expectTypeOf<Stream.Success<typeof metaOptions>['data']>().toBeUnknown();
+
+paginate(meta.endpoint.merge({}), (page) => {
+	expectTypeOf(page.data).toBeUnknown();
+	return [page.status];
+});
+composePaginateRest(raw, meta.endpoint.merge({}), (page) => {
+	expectTypeOf(page.data).toBeUnknown();
+	return [page.status];
+});

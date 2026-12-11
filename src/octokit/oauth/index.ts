@@ -189,7 +189,12 @@ export function fromOAuthApp<TOptions extends OAuthAppOptions>(
 		getWebFlowAuthorizationUrlEffect: defer(app.getWebFlowAuthorizationUrl),
 		getUserOctokit: liftClient(app.getUserOctokit),
 		createToken: (options) => {
-			const request = options.request ?? app.octokit.request;
+			const request = options.request;
+			if (!request) {
+				return operation(() =>
+					Promise.resolve('code' in options ? app.createToken(options) : app.createToken(options)),
+				);
+			}
 			const defaults = request.endpoint.DEFAULTS;
 			return operation(
 				(signal) => {
