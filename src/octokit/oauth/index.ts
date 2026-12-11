@@ -16,6 +16,7 @@ import type {
 	ScopeTokenInterface,
 } from '@octokit/oauth-app';
 import { OAuthApp as SDKOAuthApp } from '@octokit/oauth-app';
+import type { RequestInterface } from '@octokit/types';
 import type { Scope } from 'effect';
 import { Effect } from 'effect';
 import { Octokit } from 'octokit';
@@ -27,6 +28,7 @@ import { classifyError } from '../../effect/errors/index.ts';
 import { operation } from '../../effect/execution/index.ts';
 import type { GitHubClient, GitHubOptions } from '../../index.ts';
 import { fromOctokit } from '../../index.ts';
+import { requestSignal } from '../client/index.ts';
 
 type AsyncMethod<F extends (...args: never[]) => PromiseLike<unknown>> = (
 	...args: Parameters<F>
@@ -94,8 +96,9 @@ const lift =
 type OAuthCreateToken<TOptions extends OAuthAppOptions> = CreateTokenInterface<
 	ClientTypeFromOptions<TOptions>
 >;
-type OAuthCreateTokenOptions<TOptions extends OAuthAppOptions> =
-	Omit<WebFlowAuthOptions, 'type'> | Parameters<OAuthCreateToken<TOptions>>[0];
+type OAuthCreateTokenOptions<TOptions extends OAuthAppOptions> = (
+	Omit<WebFlowAuthOptions, 'type'> | Parameters<OAuthCreateToken<TOptions>>[0]
+) & { request?: RequestInterface };
 
 const defer =
 	<A extends unknown[], R>(method: (...args: A) => R) =>
@@ -148,6 +151,18 @@ export interface OAuthFacadeOf<TOptions extends OAuthAppOptions> {
 	readonly deleteAuthorization: AsyncMethod<DeleteAuthorizationInterface>;
 }
 
+// The request settles after Octokit parses the body and before OAuth emits token.created.
+function guardTokenRequest(request: RequestInterface, signal: AbortSignal): RequestInterface {
+	return new Proxy(request, {
+		async apply(target, receiver, args: unknown[]) {
+			signal.throwIfAborted();
+			const response: unknown = await Reflect.apply(target, receiver, args);
+			signal.throwIfAborted();
+			return response;
+		},
+	});
+}
+
 export function fromOAuthApp<TOptions extends OAuthAppOptions>(
 	app: OAuthLike<TOptions>,
 ): OAuthFacadeOf<TOptions> {
@@ -173,9 +188,30 @@ export function fromOAuthApp<TOptions extends OAuthAppOptions>(
 		getWebFlowAuthorizationUrl: app.getWebFlowAuthorizationUrl,
 		getWebFlowAuthorizationUrlEffect: defer(app.getWebFlowAuthorizationUrl),
 		getUserOctokit: liftClient(app.getUserOctokit),
-		createToken: lift((options: OAuthCreateTokenOptions<TOptions>) =>
-			'code' in options ? app.createToken(options) : app.createToken(options),
-		),
+		createToken: (options) => {
+			const request = options.request ?? app.octokit.request;
+			const defaults = request.endpoint.DEFAULTS;
+			return operation(
+				(signal) => {
+					const fetch = defaults.request?.fetch ?? globalThis.fetch;
+					const transport = request.defaults({
+						request: {
+							signal,
+							fetch: async (...args: Parameters<typeof globalThis.fetch>) => {
+								signal.throwIfAborted();
+								const response = await fetch(...args);
+								signal.throwIfAborted();
+								return response;
+							},
+						},
+					});
+					// OAuthApp forwards a supplied request to the SDK's user authenticator.
+					const settings = { ...options, request: guardTokenRequest(transport, signal) };
+					return Promise.resolve('code' in settings ? app.createToken(settings) : app.createToken(settings));
+				},
+				requestSignal(undefined, defaults),
+			);
+		},
 		checkToken: lift(app.checkToken),
 		resetToken: lift(app.resetToken),
 		refreshToken: lift(app.refreshToken),

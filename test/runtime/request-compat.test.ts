@@ -157,6 +157,20 @@ test.each(['binder', 'facade'])('GraphQL pagination works through the %s', async
 			},
 		},
 	});
+	const receivers: unknown[] = [];
+	const paginator = new Proxy(raw.graphql.paginate, {
+		apply(target, receiver, args) {
+			receivers.push(receiver);
+			return Reflect.apply(target, receiver, args);
+		},
+	});
+	paginator.iterator = new Proxy(raw.graphql.paginate.iterator, {
+		apply(target, receiver, args) {
+			receivers.push(receiver);
+			return Reflect.apply(target, receiver, args);
+		},
+	});
+	raw.graphql.paginate = paginator;
 	const graphql = entryPoint === 'binder' ? bindGraphql(raw) : fromOctokit(raw).graphql;
 	type Result = { repository: { issues: { nodes: Array<{ id: string }> } } };
 	const pages = await Effect.runPromise(
@@ -166,6 +180,9 @@ test.each(['binder', 'facade'])('GraphQL pagination works through the %s', async
 	const merged = await Effect.runPromise(graphql.paginate<Result>(query, parameters));
 	expect(merged.repository.issues.nodes).toEqual([{ id: 'first' }, { id: 'second' }]);
 	expect(cursors).toEqual([undefined, 'next', undefined, 'next']);
+	expect(receivers).toHaveLength(2);
+	expect(receivers[0]).toBe(raw.graphql.paginate);
+	expect(receivers[1]).toBe(raw.graphql);
 });
 
 test('a GraphQL function with a non-callable pagination iterator retains only its core methods', async () => {

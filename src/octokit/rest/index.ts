@@ -45,7 +45,7 @@ export type Rest<R> = {
 
 type RestEndpointMethod = RequestInterface<{ url: string }>;
 
-function isRestEndpointMethod(value: unknown): value is RestEndpointMethod {
+export function isRestEndpointMethod(value: unknown): value is RestEndpointMethod {
 	return isRequestInterface(value) && Predicate.isString(value.endpoint.DEFAULTS.url);
 }
 
@@ -66,36 +66,51 @@ function wrapRestEndpointMethod(method: RestEndpointMethod) {
 	});
 }
 
+function liveRestView(source: object, wrap: (value: unknown) => unknown): object {
+	// The proxy target must allow wrapped values even when the SDK object is frozen.
+	return new Proxy(
+		{},
+		{
+			get: (_, name) => wrap(Reflect.get(source, name)),
+			has: (_, name) => Reflect.has(source, name),
+			ownKeys: () => Reflect.ownKeys(source),
+			getOwnPropertyDescriptor: (_, name) => {
+				const descriptor = Reflect.getOwnPropertyDescriptor(source, name);
+				return descriptor && { ...descriptor, configurable: true };
+			},
+			getPrototypeOf: () => Reflect.getPrototypeOf(source),
+			set: (_, name, value) => Reflect.set(source, name, value),
+			deleteProperty: (_, name) => Reflect.deleteProperty(source, name),
+			defineProperty: () => false,
+			preventExtensions: () => false,
+		},
+	);
+}
+
 export function bindRestNamespace<N extends object>(rawNamespace: N): RestNamespace<N>;
 export function bindRestNamespace(rawNamespace: object): object {
-	const wrappedMethodsByName = new Map<PropertyKey, unknown>();
-	return new Proxy(rawNamespace, {
-		get(target, name, receiver) {
-			const rawMember: unknown = Reflect.get(target, name, receiver);
-			if (!Predicate.isFunction(rawMember)) return rawMember;
-			const cachedMethod = wrappedMethodsByName.get(name);
-			if (cachedMethod) return cachedMethod;
-			const wrappedMethod = isRestEndpointMethod(rawMember)
-				? wrapRestEndpointMethod(rawMember)
-				: (...args: unknown[]) => operation(async () => Reflect.apply(rawMember, target, args));
-			wrappedMethodsByName.set(name, wrappedMethod);
-			return wrappedMethod;
-		},
+	const wrappedMethods = new WeakMap<object, object>();
+	return liveRestView(rawNamespace, (method) => {
+		if (!Predicate.isFunction(method)) return method;
+		const cached = wrappedMethods.get(method);
+		if (cached) return cached;
+		const wrapped = isRestEndpointMethod(method)
+			? wrapRestEndpointMethod(method)
+			: (...args: unknown[]) => operation(async () => Reflect.apply(method, rawNamespace, args));
+		wrappedMethods.set(method, wrapped);
+		return wrapped;
 	});
 }
 
 export function bindRest<R extends object>(client: { rest: R }): Rest<R>;
 export function bindRest(client: { rest: object }): object {
-	const wrappedNamespacesByName = new Map<PropertyKey, object>();
-	return new Proxy(client.rest, {
-		get(target, namespaceName, receiver) {
-			const rawNamespace: unknown = Reflect.get(target, namespaceName, receiver);
-			if (!Predicate.isObjectOrArray(rawNamespace)) return rawNamespace;
-			const cachedNamespace = wrappedNamespacesByName.get(namespaceName);
-			if (cachedNamespace) return cachedNamespace;
-			const wrappedNamespace = bindRestNamespace(rawNamespace);
-			wrappedNamespacesByName.set(namespaceName, wrappedNamespace);
-			return wrappedNamespace;
-		},
+	const wrappedNamespaces = new WeakMap<object, object>();
+	return liveRestView(client.rest, (namespace) => {
+		if (!Predicate.isObjectOrArray(namespace)) return namespace;
+		const cached = wrappedNamespaces.get(namespace);
+		if (cached) return cached;
+		const wrapped = bindRestNamespace(namespace);
+		wrappedNamespaces.set(namespace, wrapped);
+		return wrapped;
 	});
 }

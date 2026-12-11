@@ -3,27 +3,30 @@ import type { Effect } from 'effect';
 import type { OctokitError } from '../../effect/errors/index.js';
 import type { Request } from '../client/index.js';
 import type { RestNamespace } from '../rest/index.js';
-import { bindRestNamespace } from '../rest/index.js';
+import { bindRestNamespace, isRestEndpointMethod } from '../rest/index.js';
 import type { EnterpriseCatalog } from './enterprise-catalog.js';
 import { enterpriseProfiles } from './enterprise-catalog.js';
 import { fingerprint } from './fingerprint.js';
 
 /** Legacy REST namespaces share their identity with the corresponding `rest` namespace. */
 export function bindLegacy(
+	facade: object,
 	client: object,
 	rawRest: object,
 	rest: object,
 	reservedKeys: ReadonlySet<PropertyKey>,
-): object {
-	const result = {};
+): void {
 	for (const key of Reflect.ownKeys(rawRest)) {
 		if (reservedKeys.has(key)) continue;
 		const alias = Object.getOwnPropertyDescriptor(client, key);
 		if (alias && 'value' in alias && alias.value === Reflect.get(rawRest, key)) {
-			Reflect.set(result, key, Reflect.get(rest, key));
+			Object.defineProperty(facade, key, {
+				configurable: true,
+				enumerable: true,
+				get: () => Reflect.get(rest, key),
+			});
 		}
 	}
-	return result;
 }
 
 type EndpointHelpers = Pick<Request, 'endpoint' | 'defaults'>;
@@ -74,13 +77,11 @@ export function bindEnterprise(client: object, profile: EnterpriseProfile | read
 			const actual: Array<[string, string]> = [];
 			for (const methodName of Object.keys(namespace).sort()) {
 				const method: unknown = Reflect.get(namespace, methodName);
-				const endpoint: unknown = typeof method === 'function' ? Reflect.get(method, 'endpoint') : undefined;
-				const defaults: unknown =
-					typeof endpoint === 'function' ? Reflect.get(endpoint, 'DEFAULTS') : undefined;
-				if (typeof defaults !== 'object' || defaults === null) {
+				if (!isRestEndpointMethod(method)) {
 					throw new TypeError(`Enterprise profile ${profile} is not installed`);
 				}
-				actual.push([methodName, `${Reflect.get(defaults, 'method')} ${Reflect.get(defaults, 'url')}`]);
+				const defaults = method.endpoint.DEFAULTS;
+				actual.push([methodName, `${defaults.method} ${defaults.url}`]);
 			}
 			if (fingerprint(actual) !== expected) {
 				throw new TypeError(`Enterprise profile ${profile} is not installed`);

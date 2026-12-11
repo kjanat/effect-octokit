@@ -58,9 +58,9 @@ const facadeCapabilityNames = [
 	'retry',
 ] as const;
 const facadeCapabilityKeys = new Set<PropertyKey>(facadeCapabilityNames);
-type LegacyRestAliases<C, R> = Partial<
-	Pick<Rest<R>, Exclude<Extract<keyof C, keyof R>, (typeof facadeCapabilityNames)[number]>>
->;
+type LegacyRestAliases<C, R> = {
+	readonly [K in Exclude<Extract<keyof C, keyof R>, (typeof facadeCapabilityNames)[number]>]?: Rest<R>[K];
+};
 export type GitHubClient<C extends object> = {
 	use<A>(callback: (client: C, signal: AbortSignal) => A | PromiseLike<A>): Effect.Effect<A, OctokitError>;
 } & (C extends { request: Octokit['request'] } ? { request: Request } : object) &
@@ -96,41 +96,39 @@ function isGraphqlClient(value: unknown): value is Octokit['graphql'] {
 	return isRequestInterface(value);
 }
 
-function isRestPaginator(value: unknown): value is Octokit['paginate'] {
+function hasRestPagination(client: object): client is Pick<Octokit, 'paginate' | 'request'> {
+	const value: unknown = Reflect.get(client, 'paginate');
 	return (
+		isRequestInterface(Reflect.get(client, 'request')) &&
 		Predicate.isFunction(value) &&
 		Predicate.hasProperty(value, 'iterator') &&
 		Predicate.isFunction(value.iterator)
 	);
 }
 
-function bindRestAndLegacyAliases(client: object, rawRest: object) {
-	const rest = bindRest({ rest: rawRest });
-	return { ...bindLegacy(client, rawRest, rest, facadeCapabilityKeys), rest };
-}
-
 export function fromOctokit<C extends object>(client: C): GitHubClient<C>;
 export function fromOctokit(client: object): object {
 	const request: unknown = Reflect.get(client, 'request');
 	const auth: unknown = Reflect.get(client, 'auth');
-	const rest: unknown = Reflect.get(client, 'rest');
+	const rawRest: unknown = Reflect.get(client, 'rest');
+	const rest = Predicate.isObjectOrArray(rawRest) ? bindRest({ rest: rawRest }) : undefined;
 	const hook: unknown = Reflect.get(client, 'hook');
 	const graphql: unknown = Reflect.get(client, 'graphql');
-	const paginate: unknown = Reflect.get(client, 'paginate');
-	return {
+	const facade = {
 		use: <A>(callback: (client: object, signal: AbortSignal) => A | PromiseLike<A>) =>
 			operation(async (signal) => callback(client, signal)),
 		...(isRequestInterface(request) ? { request: bindRequest({ request }) } : {}),
 		...(isFunction(auth) ? { auth: bindAuth({ auth: auth.bind(client) }) } : {}),
-		...(Predicate.isObjectOrArray(rest) ? bindRestAndLegacyAliases(client, rest) : {}),
+		...(rest ? { rest } : {}),
 		...(isHookCollection(hook) ? { hook: bindHook({ hook }, client) } : {}),
 		...(isGraphqlClient(graphql) ? { graphql: bindGraphql({ graphql }) } : {}),
-		...(isRequestInterface(request) && isRestPaginator(paginate)
-			? bindPagination({ request, paginate })
-			: {}),
+		...(hasRestPagination(client) ? bindPagination(client) : {}),
 		...(Predicate.hasProperty(client, 'log') ? { log: client.log } : {}),
 		...(Predicate.hasProperty(client, 'retry') ? { retry: client.retry } : {}),
 	};
+	if (rest && Predicate.isObjectOrArray(rawRest))
+		bindLegacy(facade, client, rawRest, rest, facadeCapabilityKeys);
+	return facade;
 }
 
 const serviceId = '@kjanat/effect-octokit/GitHub' as const;

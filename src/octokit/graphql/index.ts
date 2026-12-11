@@ -40,7 +40,8 @@ export function wrapGraphql(raw: RawGraphql): Graphql {
 	});
 }
 
-function isGraphqlPaginator(value: unknown): value is GraphqlPaginator {
+function hasGraphqlPaginator(graphql: RawGraphql): graphql is RawGraphql & { paginate: GraphqlPaginator } {
+	const value: unknown = Reflect.get(graphql, 'paginate');
 	return (
 		Predicate.isFunction(value) &&
 		Predicate.hasProperty(value, 'iterator') &&
@@ -53,11 +54,8 @@ export function bindGraphql(client: {
 	graphql: RawGraphql;
 }): Graphql | (Graphql & { paginate: GraphqlPagination }) {
 	const wrappedGraphql = wrapGraphql(client.graphql);
-	const graphqlPaginator: unknown = Reflect.get(client.graphql, 'paginate');
-	if (!isGraphqlPaginator(graphqlPaginator)) return wrappedGraphql;
+	if (!hasGraphqlPaginator(client.graphql)) return wrappedGraphql;
 	return Object.assign(wrappedGraphql, {
-		paginate: bindGraphqlPagination({
-			graphql: { paginate: graphqlPaginator, endpoint: client.graphql.endpoint },
-		}),
+		paginate: bindGraphqlPagination({ graphql: client.graphql }),
 	});
 }

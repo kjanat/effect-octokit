@@ -188,7 +188,7 @@ test('bound and composed search preserve metadata on pages and collect plain arr
 	const searchMethod = client.rest.search.issuesAndPullRequests;
 	const query = { q: 'a' };
 	type SearchItem = { id: number | bigint };
-	type SearchPage = { data: SearchItem[] & { total_count: number; incomplete_results: boolean } };
+	type SearchPage = { data: SearchItem[] & { total_count?: number; incomplete_results?: boolean } };
 	for (const pages of [
 		client.pages(searchRoute, query),
 		client.pages(searchMethod, query),
@@ -215,4 +215,71 @@ test('bound and composed search preserve metadata on pages and collect plain arr
 		expect(data).not.toHaveProperty('total_count');
 		expect(data).not.toHaveProperty('incomplete_results');
 	}
+});
+
+test('bound and composed search expose the same synthetic empty page to streams and mappers', async () => {
+	const raw = new Octokit({
+		retry: { enabled: false },
+		throttle: { enabled: false },
+		request: { fetch: async () => new Response(null, { status: 409 }) },
+	});
+	const client = fromOctokit(raw);
+	const route = 'GET /search/issues';
+	const params = { q: 'a' };
+	const empty: { status: 200; headers: Record<string, string>; data: [] } = {
+		status: 200,
+		headers: {},
+		data: [],
+	};
+	for (const pages of [client.pages(route, params), composePaginateRest.iterator(raw, route, params)]) {
+		expect(await Effect.runPromise(Stream.runCollect(pages))).toEqual([empty]);
+	}
+	const observed: unknown[] = [];
+	await Effect.runPromise(
+		client.paginate(route, params, (page) => {
+			observed.push(page);
+			return [page.url, page.data.total_count];
+		}),
+	);
+	await Effect.runPromise(
+		composePaginateRest(raw, route, params, (page) => {
+			observed.push(page);
+			return [page.url, page.data.total_count];
+		}),
+	);
+	expect(observed).toEqual([empty, empty]);
+});
+
+test('pagination collects an object response as a single item', async () => {
+	const metadata = { verifiable_password_authentication: true };
+	const raw = new Octokit({ request: { fetch: async () => Response.json(metadata) } });
+	const client = fromOctokit(raw);
+	const method = client.rest.meta.get;
+	expect(await Effect.runPromise(client.paginate(method))).toEqual([metadata]);
+	expect(await Effect.runPromise(composePaginateRest(raw, method))).toEqual([metadata]);
+	expect(await Effect.runPromise(Stream.runCollect(client.items(method)))).toEqual([metadata]);
+});
+
+test('REST pagination collection and iteration retain their original receivers', async () => {
+	const raw = new Octokit({ request: { fetch: async () => Response.json([]) } });
+	const receivers: unknown[] = [];
+	const wrapped = new Proxy(raw.paginate, {
+		apply(target, receiver, args) {
+			receivers.push(receiver);
+			return Reflect.apply(target, receiver, args);
+		},
+	});
+	wrapped.iterator = new Proxy(raw.paginate.iterator, {
+		apply(target, receiver, args) {
+			receivers.push(receiver);
+			return Reflect.apply(target, receiver, args);
+		},
+	});
+	raw.paginate = wrapped;
+	const client = fromOctokit(raw);
+	await Effect.runPromise(client.paginate('GET /repositories'));
+	await Effect.runPromise(Stream.runCollect(client.pages('GET /repositories')));
+	expect(receivers).toHaveLength(2);
+	expect(receivers[0]).toBe(raw);
+	expect(receivers[1]).toBe(raw.paginate);
 });

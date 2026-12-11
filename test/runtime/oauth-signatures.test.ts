@@ -9,7 +9,7 @@ import { createOAuthAppAuth } from '@octokit/auth-oauth-app';
 import { Octokit as CoreOctokit } from '@octokit/core';
 import { OAuthApp } from '@octokit/oauth-app';
 import { request } from '@octokit/request';
-import { Effect } from 'effect';
+import { Effect, Exit, Fiber, Scope } from 'effect';
 import { Octokit } from 'octokit';
 import { bindAppStrategy, bindOAuthAppStrategy, fromOctokit } from '../../src/index.ts';
 import { fromOAuthApp, standaloneOAuth } from '../../src/octokit/oauth/index.ts';
@@ -383,4 +383,147 @@ test('scoped OAuth listeners share an app and event but isolate other apps and r
 		'outer:oauth-two',
 		'outer:removed',
 	]);
+});
+
+test('interrupting a token exchange aborts the request and ignores a late fetch response', async () => {
+	const started = Promise.withResolvers<AbortSignal>();
+	const response = Promise.withResolvers<Response>();
+	const source = new OAuthApp({
+		...credentials,
+		Octokit: Octokit.defaults({
+			throttle: { enabled: false },
+			retry: { enabled: false },
+			request: {
+				fetch: (_input: RequestInfo | URL, init?: RequestInit) => {
+					if (!init?.signal) throw new Error('Missing OAuth request signal');
+					started.resolve(init.signal);
+					return response.promise;
+				},
+			},
+		}),
+	});
+	const sdkCall = spyOn(source, 'createToken');
+	const oauth = fromOAuthApp(source);
+	const scope = await Effect.runPromise(Scope.make());
+	let events = 0;
+	try {
+		await Effect.runPromise(
+			oauth.onScoped('token.created', () => Effect.sync(() => events++)).pipe(Scope.provide(scope)),
+		);
+		const fiber = Effect.runFork(oauth.createToken({ code: 'code' }));
+		const signal = await started.promise;
+		await Effect.runPromise(Fiber.interrupt(fiber));
+		expect(signal.aborted).toBe(true);
+		response.resolve(Response.json({ access_token: 'late', scope: 'repo' }));
+		const upstream = sdkCall.mock.results[0]?.value;
+		if (!(upstream instanceof Promise)) throw new Error('Missing SDK exchange');
+		expect(
+			await upstream.then(
+				() => 'completed',
+				() => 'aborted',
+			),
+		).toBe('aborted');
+		expect(events).toBe(0);
+	} finally {
+		await Effect.runPromise(Scope.close(scope, Exit.void));
+	}
+});
+
+test('interrupting a token exchange while Octokit reads the body suppresses token.created', async () => {
+	const reading = Promise.withResolvers<void>();
+	const body = Promise.withResolvers<Uint8Array>();
+	const response = new Response(
+		new ReadableStream<Uint8Array>(
+			{
+				async pull(controller) {
+					reading.resolve();
+					controller.enqueue(await body.promise);
+					controller.close();
+				},
+			},
+			{ highWaterMark: 0 },
+		),
+		{ headers: { 'content-type': 'application/json' } },
+	);
+	const transport = oauthTransport();
+	const source = new OAuthApp({ ...credentials, Octokit: transport.Octokit });
+	const sdkCall = spyOn(source, 'createToken');
+	let events = 0;
+	source.on('token.created', () => {
+		events++;
+	});
+	const override = request.defaults({ request: { fetch: async () => response } });
+	const fiber = Effect.runFork(fromOAuthApp(source).createToken({ code: 'code', request: override }));
+	await reading.promise;
+	await Effect.runPromise(Fiber.interrupt(fiber));
+	body.resolve(new TextEncoder().encode('{"access_token":"late","scope":"repo"}'));
+
+	const upstream = sdkCall.mock.results[0]?.value;
+	if (!(upstream instanceof Promise)) throw new Error('Missing SDK exchange');
+	expect(
+		await upstream.then(
+			() => 'completed',
+			() => 'aborted',
+		),
+	).toBe('aborted');
+	expect(events).toBe(0);
+});
+
+test('OAuth token creation preserves the exchange request override and its cancellation signal', async () => {
+	const transport = oauthTransport();
+	const oauth = fromOAuthApp(new OAuthApp({ ...credentials, Octokit: transport.Octokit }));
+	const controller = new AbortController();
+	const exchanges: string[] = [];
+	const override = request.defaults({
+		baseUrl: 'https://exchange.example/api/v3',
+		headers: { 'x-exchange': 'custom' },
+		request: {
+			signal: controller.signal,
+			fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+				const outgoing = new Request(input, init);
+				exchanges.push(`${outgoing.url} ${outgoing.headers.get('x-exchange')}`);
+				return Response.json({ access_token: 'custom-token', scope: 'repo' });
+			},
+		},
+	});
+	const exchange = oauth.createToken({ code: 'code', request: override });
+	expect((await Effect.runPromise(exchange)).authentication.token).toBe('custom-token');
+	controller.abort();
+	expect(await Effect.runPromise(Effect.flip(exchange))).toMatchObject({ _tag: 'Cancelled' });
+	expect(exchanges).toEqual(['https://exchange.example/login/oauth/access_token custom']);
+	expect(transport.requests).toEqual([]);
+});
+
+test('closing a scope interrupts an active OAuth listener and permits re-registration', async () => {
+	const source = new OAuthApp({ ...credentials, Octokit: oauthTransport().Octokit });
+	const on = spyOn(source, 'on');
+	const oauth = fromOAuthApp(source);
+	const started = Promise.withResolvers<void>();
+	const scope = await Effect.runPromise(Scope.make());
+	let interrupted = false;
+	const handler = Effect.sync(() => started.resolve()).pipe(
+		Effect.andThen(Effect.never),
+		Effect.onInterrupt(() =>
+			Effect.sync(() => {
+				interrupted = true;
+			}),
+		),
+	);
+	await Effect.runPromise(oauth.onScoped('token.created', () => handler).pipe(Scope.provide(scope)));
+	const first = Effect.runPromiseExit(oauth.createToken({ code: 'first' }));
+	await started.promise;
+	await Effect.runPromise(Scope.close(scope, Exit.void));
+	expect(interrupted).toBe(true);
+	expect(Exit.isFailure(await first)).toBe(true);
+	const seen: string[] = [];
+	await Effect.runPromise(
+		Effect.scoped(
+			Effect.gen(function* () {
+				yield* oauth.onScoped('token.created', ({ token }) => Effect.sync(() => seen.push(token)));
+				yield* oauth.createToken({ code: 'second' });
+			}),
+		),
+	);
+	expect(seen).toEqual(['web-token']);
+	expect(on).toHaveBeenCalledTimes(1);
 });

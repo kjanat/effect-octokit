@@ -1,3 +1,4 @@
+import { expectTypeOf } from 'bun:test';
 import { Octokit } from 'octokit';
 import { fromOctokit } from '../../src/index.ts';
 import { expectEffect } from './assertions.ts';
@@ -32,6 +33,24 @@ const withDefaultUrl = withoutDefaultUrl
 	.defaults({ url: '/new' as const });
 expectEffect(withDefaultUrl({}));
 expectEffect(withDefaultUrl.defaults({ url: undefined })({}));
+expectTypeOf(withDefaultUrl.endpoint.DEFAULTS.url).toEqualTypeOf<'/new'>();
+expectTypeOf(withDefaultUrl.defaults({ url: undefined }).endpoint.DEFAULTS.url).toEqualTypeOf<'/new'>();
+
+const merged = withDefaultUrl
+	.defaults({
+		headers: { 'x-first': 'one' as const, 'x-shared': 'old' as const },
+		request: { custom: { first: 'one' as const }, retries: 1 as const },
+	})
+	.defaults({
+		headers: { 'x-first': undefined, 'x-second': 'two' as const, 'x-shared': 'new' as const },
+		request: { custom: { second: 'two' as const }, retries: undefined },
+	});
+expectTypeOf(merged.endpoint.DEFAULTS.headers['x-first']).toEqualTypeOf<'one'>();
+expectTypeOf(merged.endpoint.DEFAULTS.headers['x-second']).toEqualTypeOf<'two'>();
+expectTypeOf(merged.endpoint.DEFAULTS.headers['x-shared']).toEqualTypeOf<'new'>();
+expectTypeOf(merged.endpoint.DEFAULTS.request.custom.first).toEqualTypeOf<'one'>();
+expectTypeOf(merged.endpoint.DEFAULTS.request.custom.second).toEqualTypeOf<'two'>();
+expectTypeOf(merged.endpoint.DEFAULTS.request.retries).toEqualTypeOf<undefined>();
 
 declare const optionalDefault: { url?: string };
 // @ts-expect-error An optional URL may be absent from the defaults.

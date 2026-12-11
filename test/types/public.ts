@@ -48,3 +48,9 @@ expectEffect(collision.rest.graphql.list());
 expectEffect(collision.graphql.list());
 
 export { noEnvironment, pullNumber, routeNumber, status, typedIdentity, url };
+
+const repos = { list: async () => ['repo'] };
+const legacy = fromOctokit({ repos, rest: { repos } });
+if (legacy.repos) expectEffect(legacy.repos.list());
+// @ts-expect-error Legacy aliases reflect the SDK and cannot be overwritten on the facade.
+legacy.repos = legacy.rest.repos;
