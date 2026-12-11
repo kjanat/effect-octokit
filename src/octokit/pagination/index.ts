@@ -1,6 +1,7 @@
 import type { PaginatingEndpoints } from '@octokit/plugin-paginate-rest';
 import type {
 	EndpointOptions,
+	Endpoints,
 	GetResponseTypeFromEndpointMethod,
 	OctokitResponse,
 	Route as OctokitRoute,
@@ -117,18 +118,23 @@ type MethodParams<M> =
 export type MethodInput = RequestInterface | { readonly [rawRequest]: RequestInterface };
 type MapperOf<P, M extends unknown[]> = (page: P, done: () => void) => M;
 type Item<D> = D extends readonly (infer I)[] ? I : D;
-type RouteParameters<R extends OctokitRoute> = R extends keyof PaginatingEndpoints
-	? PaginatingEndpoints[R]['parameters']
+export type RouteParameters<R extends OctokitRoute> = R extends keyof Endpoints
+	? Endpoints[R]['parameters']
 	: RequestParameters;
 
 type CollectedItems<P> = Item<Data<P>>[];
 // Octokit's known route types intersect the item array with the whole wire payload.
 type KnownRoutePageData<D> = D extends unknown[] ? Item<D>[] & Pick<D, Extract<keyof D, Metadata>> : D;
-type RouteResponse<R extends keyof PaginatingEndpoints, P = PaginatingEndpoints[R]['response']> = PageOf<
+type PaginatingResponse<R extends keyof PaginatingEndpoints, P = PaginatingEndpoints[R]['response']> = PageOf<
 	Omit<P, 'data'> & {
 		data: KnownRoutePageData<Data<P>>;
 	}
 >;
+
+type RouteResponse<R extends keyof Endpoints> = R extends keyof PaginatingEndpoints
+	? PaginatingResponse<R>
+	: PageOf<Normalized<Endpoints[R]['response']>>;
+export type FallbackPage<T> = PageOf<OctokitResponse<unknown extends T ? unknown : T[]>>;
 
 export type { CollectedItems, Data, MapperOf, MethodParams, MethodResponse, RouteResponse };
 
@@ -178,11 +184,11 @@ export function paginationTransportOfClient(client: Client): PaginationTransport
 
 export function bindPagination(client: Client) {
 	const transport = paginationTransportOfClient(client);
-	function pages<R extends keyof PaginatingEndpoints>(
+	function pages<R extends keyof Endpoints>(
 		route: R,
-		parameters?: PaginatingEndpoints[R]['parameters'],
+		parameters?: Endpoints[R]['parameters'],
 	): Stream.Stream<RouteResponse<R>, OctokitError>;
-	function pages<T>(options: EndpointOptions): Stream.Stream<PageOf<OctokitResponse<T[]>>, OctokitError>;
+	function pages<T>(options: EndpointOptions): Stream.Stream<FallbackPage<T>, OctokitError>;
 	function pages<M extends MethodInput>(
 		method: M,
 		parameters?: MethodParams<M>,
@@ -190,13 +196,13 @@ export function bindPagination(client: Client) {
 	function pages<T, R extends OctokitRoute = OctokitRoute>(
 		route: R,
 		parameters?: RouteParameters<R>,
-	): Stream.Stream<PageOf<OctokitResponse<T[]>>, OctokitError>;
+	): Stream.Stream<FallbackPage<T>, OctokitError>;
 	function pages(route: Route, parameters?: Options): Stream.Stream<unknown, OctokitError> {
 		return pageStream(transport, route, parameters);
 	}
-	function items<R extends keyof PaginatingEndpoints>(
+	function items<R extends keyof Endpoints>(
 		route: R,
-		parameters?: PaginatingEndpoints[R]['parameters'],
+		parameters?: Endpoints[R]['parameters'],
 	): Stream.Stream<Item<Data<RouteResponse<R>>>, OctokitError>;
 	function items<T>(options: EndpointOptions): Stream.Stream<T, OctokitError>;
 	function items<M extends MethodInput>(
@@ -210,22 +216,22 @@ export function bindPagination(client: Client) {
 	function items(route: Route, parameters?: Options): Stream.Stream<unknown, OctokitError> {
 		return itemStream(transport, route, parameters);
 	}
-	function paginate<R extends keyof PaginatingEndpoints, M extends unknown[]>(
+	function paginate<R extends keyof Endpoints, M extends unknown[]>(
 		route: R,
 		mapper: MapperOf<RouteResponse<R>, M>,
 	): Effect.Effect<M[number][], OctokitError>;
-	function paginate<R extends keyof PaginatingEndpoints, M extends unknown[]>(
+	function paginate<R extends keyof Endpoints, M extends unknown[]>(
 		route: R,
-		parameters: PaginatingEndpoints[R]['parameters'],
+		parameters: Endpoints[R]['parameters'],
 		mapper: MapperOf<RouteResponse<R>, M>,
 	): Effect.Effect<M[number][], OctokitError>;
-	function paginate<R extends keyof PaginatingEndpoints>(
+	function paginate<R extends keyof Endpoints>(
 		route: R,
-		parameters?: PaginatingEndpoints[R]['parameters'],
+		parameters?: Endpoints[R]['parameters'],
 	): Effect.Effect<CollectedItems<RouteResponse<R>>, OctokitError>;
 	function paginate<T, M>(
 		options: EndpointOptions,
-		mapper: MapperOf<PageOf<OctokitResponse<T[]>>, M[]>,
+		mapper: MapperOf<FallbackPage<T>, M[]>,
 	): Effect.Effect<M[], OctokitError>;
 	function paginate<T>(options: EndpointOptions): Effect.Effect<T[], OctokitError>;
 	function paginate<M extends MethodInput, A extends unknown[]>(

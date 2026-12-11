@@ -32,10 +32,20 @@ type MergeDefaultValue<Previous, Added, DropUndefined extends boolean, Key exten
 				: Added
 			: Added;
 
-type MergeDefaults<D, O, DropUndefined extends boolean = true> = {
+type LowercaseHeaders<H> = { [K in keyof H as K extends string ? Lowercase<K> : K]: H[K] };
+export type NormalizeDefaults<O> = { [K in keyof O]: K extends 'headers' ? LowercaseHeaders<O[K]> : O[K] };
+type RequiredKeys<T> = { [K in keyof T]-?: Record<never, never> extends Pick<T, K> ? never : K }[keyof T];
+type MergeDefaults<
+	D,
+	O,
+	DropUndefined extends boolean = true,
+	Values = MergedValues<D, O, DropUndefined>,
+> = Pick<Values, Extract<RequiredKeys<D> | RequiredKeys<O>, keyof Values>> &
+	Partial<Omit<Values, RequiredKeys<D> | RequiredKeys<O>>>;
+type MergedValues<D, O, DropUndefined extends boolean> = {
 	[K in keyof D | keyof O]: K extends keyof O
 		? K extends keyof D
-			? MergeDefaultValue<D[K], O[K], DropUndefined, K>
+			? MergeDefaultValue<D[K], O[K], DropUndefined, K> | (K extends RequiredKeys<O> ? never : D[K])
 			: O[K]
 		: K extends keyof D
 			? D[K]
@@ -55,7 +65,7 @@ export interface Request<D extends object = object, HasDefaultUrl extends boolea
 	>;
 	defaults<O extends RequestParameters = RequestParameters>(
 		defaults: O,
-	): Request<MergeDefaults<D, O>, HasMergedDefaultUrl<HasDefaultUrl, O>>;
+	): Request<MergeDefaults<D, NormalizeDefaults<O>>, HasMergedDefaultUrl<HasDefaultUrl, O>>;
 	endpoint: EndpointInterface<D>;
 	readonly [rawRequest]: RequestInterface<D>;
 }
@@ -120,7 +130,7 @@ export function requestUrlOf(
 function requestWithDefaults<D extends object, O extends RequestParameters>(
 	raw: RequestInterface<D>,
 	defaults: O,
-): RequestInterface<MergeDefaults<D, O>>;
+): RequestInterface<MergeDefaults<D, NormalizeDefaults<O>>>;
 function requestWithDefaults(raw: RequestInterface, defaults: RequestParameters): RequestInterface {
 	return raw.defaults(defaults);
 }
@@ -159,7 +169,7 @@ export function wrapRequest<
 		[rawRequest]: raw,
 		endpoint: raw.endpoint,
 		defaults: <O extends RequestParameters = RequestParameters>(defaults: O) =>
-			wrapRequest<MergeDefaults<D, O>, HasMergedDefaultUrl<HasDefaultUrl, O>>(
+			wrapRequest<MergeDefaults<D, NormalizeDefaults<O>>, HasMergedDefaultUrl<HasDefaultUrl, O>>(
 				requestWithDefaults(raw, defaults),
 			),
 	});

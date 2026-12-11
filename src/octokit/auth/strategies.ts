@@ -95,10 +95,13 @@ export function bindAppStrategy(auth: AppAuth): object {
 	return bindStrategy(auth);
 }
 
+type OAuthBase<F> = F extends GitHubAuthInterface ? GitHubAuthInterface : OAuthAppAuthInterface;
+
 export type BoundOAuthAppStrategy<F extends OAuthAppAuthInterface | GitHubAuthInterface> = Overloads<
-	AppFactoryCall<F>
+	AppFactoryCall<F> | AppFactoryCall<OAuthBase<F>>
 > &
-	StrategyWithEffectHook<F, true>;
+	StrategyWithEffectHook<F, true> &
+	EffectAuthenticator<OAuthBase<F>, true>;
 
 export function bindOAuthAppStrategy<F extends OAuthAppAuthInterface | GitHubAuthInterface>(
 	auth: F,

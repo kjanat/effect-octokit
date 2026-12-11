@@ -255,6 +255,17 @@ test('pagination collects an object response as a single item', async () => {
 	const raw = new Octokit({ request: { fetch: async () => Response.json(metadata) } });
 	const client = fromOctokit(raw);
 	const method = client.rest.meta.get;
+	for (const stream of [
+		client.pages(method),
+		client.pages('GET /meta'),
+		client.pages(method.endpoint.merge({})),
+		composePaginateRest.iterator(raw, method),
+		composePaginateRest.iterator(raw, 'GET /meta'),
+		composePaginateRest.iterator(raw, method.endpoint.merge({})),
+	]) {
+		const [page] = await Effect.runPromise(Stream.runCollect(stream));
+		expect(page?.data).toEqual(metadata);
+	}
 	expect(await Effect.runPromise(client.paginate(method))).toEqual([metadata]);
 	expect(await Effect.runPromise(composePaginateRest(raw, method))).toEqual([metadata]);
 	expect(await Effect.runPromise(Stream.runCollect(client.items(method)))).toEqual([metadata]);

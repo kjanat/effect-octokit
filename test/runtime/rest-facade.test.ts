@@ -121,3 +121,27 @@ test('fromOctokit binds only the capabilities a client object provides', () => {
 	expect('graphql' in client).toBe(false);
 	expect('paginate' in client).toBe(false);
 });
+
+test('defaults lowercase header keys and omit absent options', () => {
+	const defaults = fromOctokit(new Octokit())
+		.request.defaults({ headers: { 'X-Example': 'old' } })
+		.defaults({ headers: { 'x-example': 'new' } }).endpoint.DEFAULTS;
+	expect(defaults.headers['x-example']).toBe('new');
+	expect(defaults.headers).not.toHaveProperty('X-Example');
+	expect(defaults).not.toHaveProperty('marker');
+});
+
+test('REST descriptors expose the same wrappers as ordinary reads', () => {
+	const read = () => 1;
+	const view = bindRestNamespace(
+		Object.freeze({
+			read,
+			get alias() {
+				return read;
+			},
+		}),
+	);
+	expect(Object.getOwnPropertyDescriptor(view, 'read')?.value).toBe(view.read);
+	expect(Object.getOwnPropertyDescriptor(view, 'alias')?.get?.()).toBe(view.alias);
+	expect(Reflect.setPrototypeOf(view, null)).toBe(false);
+});

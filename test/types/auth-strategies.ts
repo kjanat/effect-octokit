@@ -95,3 +95,14 @@ const unknownFactoryResult = bindStrategy(unknownResultApp)({
 });
 // @ts-expect-error An unknown SDK result does not establish a factory-result contract.
 export const wrongUnknownFactory: Effect.Effect<string, OctokitError> = unknownFactoryResult;
+
+type FourMore = {
+	(options: { type: 'a' }): Promise<'a'>;
+	(options: { type: 'b' }): Promise<'b'>;
+	(options: { type: 'c' }): Promise<'c'>;
+	(options: { type: 'd' }): Promise<'d'>;
+};
+declare const extendedGithub: GitHubAuthInterface & FourMore;
+declare const oauthWithFourCalls: import('@octokit/auth-oauth-app').OAuthAppAuthInterface & FourMore;
+export const standardGithub = bindStrategy(extendedGithub)({ type: 'oauth-app' });
+export const standardOAuth = bindStrategy(oauthWithFourCalls)({ type: 'oauth-app' });
