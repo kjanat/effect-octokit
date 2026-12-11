@@ -49,6 +49,10 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    environment:
+      name: npm
+      deployment: true
+      url: "${{ steps.beepboop.outputs.publication-url || 'https://npm.im/@kjanat/effect-octokit' }}"
     steps:
       - uses: kjanat/beepboop/actions/begin@v1
         id: beepboop
