@@ -4,14 +4,14 @@ The checks below use the versions in [bun.lock](../bun.lock). The [upstream prof
 
 | Dependency | Declared range | Locked version |
 | ---------- | -------------- | -------------- |
-| Effect     | `^4.1.5`       | `4.1.6`        |
-| octokit    | `^5.0.5`       | `5.0.5`        |
+| Effect     | `^4.1.5`       | `4.2.1`        |
+| octokit    | `^5.0.5`       | `5.0.7`        |
 
-The research workspace also locks Core `7.0.8`, REST `22.0.1`, Actions `8.0.4`, Enterprise Cloud `15.2.1`, and Enterprise Server `20.0.0`. The umbrella resolves REST methods `17.0.0` and REST pagination `14.0.0`; the standalone research plugins resolve methods `18.0.0` and pagination `16.0.0`. These are distinct profiles, not interchangeable endpoint catalogues.
+The default client uses Core `7.0.8`. The research workspace also locks REST `22.0.1`, Actions `8.0.4`, Enterprise Cloud `15.2.1`, and Enterprise Server `20.0.0`. The full `octokit` client and standalone plugins resolve REST methods `18.0.0` and pagination `16.0.0`. REST and Actions resolve REST methods `17.0.0` and pagination `14.0.0`.
 
 The Bun `1.4.5` runtime fixtures use synthetic responses. The [profile tests](../test/profiles/plugins.test.ts) exercise custom extensions, the text-file plugin, Enterprise plugin presence and a GHES 3.16 endpoint, legacy REST and Actions clients, and the umbrella retry helper. The [transport probes](upstream/observations.md) cover specific upstream iterator and cancellation behavior.
 
-The [packed consumer check](../tools/check-package.ts) loads the JavaScript entry points and the package manifest under Node 26.13.1. TypeScript 7.0.2 checks their declarations with NodeNext resolution, `skipLibCheck: false` and `@types/node` selected. The consumer declares only Effect and the adapter. It exercises PR checks, token auth, GitHub App and OAuth clients, webhooks, device flow and an Enterprise profile. Octokit is an adapter dependency.
+The [packed consumer check](../tools/check-package.ts) loads the JavaScript entry points and the package manifest under Node. The project compiler checks their declarations with NodeNext resolution, `skipLibCheck: false` and `@types/node` selected. The consumer declares only Effect and the adapter. It exercises PR checks, token auth, GitHub App and OAuth clients, webhooks, device flow and an Enterprise profile. Octokit is an adapter dependency.
 
 The adapter installs Webhooks 14.4.0 for its standalone factory. Octokit App 16.1.5 allows Webhooks 14.3.0 and may resolve it separately. The App facade uses the common dispatcher API and exposes `raw.verifyAndParse` as optional; check for it before calling. A separate packed-consumer check uses a fresh npm install with both versions and verifies the types and behavior under Node.
 

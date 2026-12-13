@@ -10,11 +10,10 @@ test('requests resolve credentials anew, including anonymous calls', async () =>
 	const auth = createCallbackAuth({ callback: () => Effect.sync(() => tokens[reads++]) });
 	const program = Effect.gen(function* () {
 		const github = yield* GitHub;
-		for (let i = 0; i < 3; i++) yield* github.rest.users.getAuthenticated();
+		for (let i = 0; i < 3; i++) yield* github.request('GET /user');
 	}).pipe(
 		Effect.provide(
 			auth.layer({
-				throttle: { enabled: false },
 				request: {
 					fetch: async (_url: string, init: RequestInit) => {
 						headers.push(new Headers(init.headers).get('authorization'));
@@ -45,12 +44,10 @@ test('uses the calling environment and retains token provider failures', async (
 	const result = await Effect.runPromise(
 		Effect.gen(function* () {
 			const client = yield* GitHub;
-			return yield* client.rest.users.getAuthenticated();
+			return yield* client.request('GET /user');
 		}).pipe(
 			Effect.provide(
 				failed.layer({
-					retry: { enabled: false },
-					throttle: { enabled: false },
 					request: {
 						fetch: async () => {
 							sent = true;
@@ -83,12 +80,10 @@ test.each(['request', 'auth'] as const)('interrupting %s interrupts a pending to
 			yield* client.auth();
 			return;
 		}
-		yield* client.rest.users.getAuthenticated();
+		yield* client.request('GET /user');
 	}).pipe(
 		Effect.provide(
 			provider.layer({
-				retry: { enabled: false },
-				throttle: { enabled: false },
 				request: {
 					fetch: async () => {
 						sends++;

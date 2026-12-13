@@ -1,7 +1,9 @@
 import type { Endpoints } from '@octokit/types';
 import type { Duration } from 'effect';
-import { Data, Effect, Option, Stream } from 'effect';
+import { Data, Effect, Option } from 'effect';
+import type { OctokitError } from '../index.ts';
 import { GitHub } from '../index.ts';
+import { composePaginateRest } from './pagination/compose.ts';
 
 export interface PullRequestChecksOptions {
 	readonly owner: string;
@@ -26,13 +28,18 @@ export class PullRequestChecksTimedOut extends Data.TaggedError('PullRequestChec
 	readonly lastObservation: Option.Option<PullRequestChecksObservation>;
 }> {}
 
-export const waitForPullRequestChecks = Effect.fn('GitHub.waitForPullRequestChecks')(function* (
+export const waitForPullRequestChecks: (
 	options: PullRequestChecksOptions,
-) {
+) => Effect.Effect<
+	PullRequestChecksObservation & { readonly successful: boolean },
+	OctokitError | PullRequestChecksTimedOut,
+	GitHub
+> = Effect.fn('GitHub.waitForPullRequestChecks')(function* (options: PullRequestChecksOptions) {
 	const github = yield* GitHub;
 	const { owner, repo, pull_number } = options;
-	const currentHeadSha = github.rest.pulls
-		.get({ owner, repo, pull_number })
+	const raw = yield* github.use((client) => client);
+	const currentHeadSha = github
+		.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', { owner, repo, pull_number })
 		.pipe(Effect.map((response) => response.data.head.sha));
 	let lastObservation = Option.none<PullRequestChecksObservation>();
 	const pollUntilEveryCheckCompletes = Effect.gen(function* () {
@@ -40,12 +47,14 @@ export const waitForPullRequestChecks = Effect.fn('GitHub.waitForPullRequestChec
 			const sha = yield* currentHeadSha;
 			const [checks, statusHistoryNewestFirst] = yield* Effect.all(
 				[
-					Stream.runCollect(
-						github.items(listCheckRunsForCommit, { owner, repo, ref: sha, filter: 'latest', per_page: 100 }),
-					),
-					Stream.runCollect(
-						github.items(listCommitStatusesForCommit, { owner, repo, ref: sha, per_page: 100 }),
-					),
+					composePaginateRest(raw, listCheckRunsForCommit, {
+						owner,
+						repo,
+						ref: sha,
+						filter: 'latest',
+						per_page: 100,
+					}),
+					composePaginateRest(raw, listCommitStatusesForCommit, { owner, repo, ref: sha, per_page: 100 }),
 				],
 				{ concurrency: 2 },
 			);

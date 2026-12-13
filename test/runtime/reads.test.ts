@@ -17,8 +17,6 @@ interface Wire {
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 const client = (fetch: Fetch) => ({
 	request: { fetch },
-	retry: { enabled: false as const },
-	throttle: { enabled: false as const },
 });
 const concurrently = { concurrency: 'unbounded' } as const;
 

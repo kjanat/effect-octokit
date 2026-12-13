@@ -1,12 +1,19 @@
+import { Octokit } from '@octokit/core';
+import { paginateRest } from '@octokit/plugin-paginate-rest';
 import { Console, Effect, Stream } from 'effect';
 import type { GitHubOptions } from '../src/index.ts';
-import { makeGitHub } from '../src/index.ts';
+import { classifyError, fromOctokit } from '../src/index.ts';
 import { runMain } from './runtime.ts';
+
+const PaginatedOctokit = Octokit.plugin(paginateRest);
 
 export function openPulls(owner: string, repo: string, limit: number, options: GitHubOptions = {}) {
 	return Stream.unwrap(
 		Effect.gen(function* () {
-			const client = yield* makeGitHub(options);
+			const client = yield* Effect.try({
+				try: () => fromOctokit(new PaginatedOctokit(options)),
+				catch: classifyError,
+			});
 			return client
 				.items('GET /repos/{owner}/{repo}/pulls', {
 					owner,

@@ -1,3 +1,4 @@
+import { expectTypeOf } from 'bun:test';
 import { Effect } from 'effect';
 import { Octokit } from 'octokit';
 import type { OctokitError } from '../../src/effect/errors/index.ts';
@@ -32,10 +33,16 @@ expectEffect(client.request<'GET /user'>('GET /repos/{owner}/{repo}'));
 const options = client.request.endpoint.parse(client.request.endpoint.DEFAULTS);
 const url: string = options.url;
 
+expectTypeOf<Extract<keyof GitHub['Service'], 'rest' | 'paginate' | 'retry'>>().toBeNever();
 const program = Effect.gen(function* () {
 	const github = yield* GitHub;
-	return yield* github.rest.pulls.get({ owner: 'owner', repo: 'repo', pull_number: 1 });
+	return yield* github.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', {
+		owner: 'owner',
+		repo: 'repo',
+		pull_number: 1,
+	});
 });
+expectTypeOf<Effect.Success<typeof program>['data']['number']>().toEqualTypeOf<number>();
 const provided = Effect.provide(program, layerFromOctokit(raw));
 const noEnvironment: Effect.Effect<unknown, OctokitError> = provided;
 const rawIdentity = client.use((instance, signal) => Promise.resolve([instance, signal] as const));

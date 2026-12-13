@@ -104,10 +104,18 @@ function readEntityThroughRest(github: GitHubService, requestedEntity: Requested
 	const { target } = requestedEntity;
 	const response =
 		target.kind === 'repository'
-			? github.rest.repos.get({ owner: target.owner, repo: target.repo })
+			? github.request('GET /repos/{owner}/{repo}', { owner: target.owner, repo: target.repo })
 			: target.kind === 'issue'
-				? github.rest.issues.get({ owner: target.owner, repo: target.repo, issue_number: target.number })
-				: github.rest.pulls.get({ owner: target.owner, repo: target.repo, pull_number: target.number });
+				? github.request('GET /repos/{owner}/{repo}/issues/{issue_number}', {
+						owner: target.owner,
+						repo: target.repo,
+						issue_number: target.number,
+					})
+				: github.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', {
+						owner: target.owner,
+						repo: target.repo,
+						pull_number: target.number,
+					});
 	return Effect.gen(function* () {
 		const { data } = yield* response;
 		if (target.kind === 'issue' && Predicate.isObject(data) && 'pull_request' in data) {

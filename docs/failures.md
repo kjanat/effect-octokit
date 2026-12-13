@@ -8,8 +8,8 @@ import { Effect } from 'effect';
 
 const lookup = Effect.gen(function* () {
 	const github = yield* GitHub;
-	return yield* github.rest.repos
-		.get({
+	return yield* github
+		.request('GET /repos/{owner}/{repo}', {
 			owner: 'octokit',
 			repo: 'octokit.js',
 		})
@@ -23,6 +23,6 @@ const lookup = Effect.gen(function* () {
 console.log(await Effect.runPromise(lookup.pipe(Effect.provide(GitHub.layer()))));
 ```
 
-The umbrella client includes retry and throttling plugins. An additional Effect retry can repeat a whole SDK attempt sequence. For a write operation, decide whether it is safe to repeat after a lost response. `safeDiagnostic` projects a tag and optional status without including the original cause.
+Core sends a single attempt by default. The full Octokit client includes retry and throttling plugins. An additional Effect retry can repeat a whole SDK attempt sequence. For a write operation, decide whether it is safe to repeat after a lost response. `safeDiagnostic` projects a tag and optional status without including the original cause.
 
 [Make a request](start.md) · [Inspect the SDK behavior](upstream/observations.md)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { GitHub, traceRequest, waitForPullRequestChecks } from '@kjanat/effect-octokit';
+import { GitHub, traceRequest } from '@kjanat/effect-octokit';
 import { makeApp } from '@kjanat/effect-octokit/app';
 import {
 	authenticateDevice,
@@ -7,6 +7,7 @@ import {
 	createStrategy,
 	createTokenAuth,
 } from '@kjanat/effect-octokit/auth';
+import { waitForPullRequestChecks } from '@kjanat/effect-octokit/checks';
 import { makeOAuthLambdaHandler } from '@kjanat/effect-octokit/middleware/lambda';
 import {
 	makeAppNodeHandler,
@@ -68,7 +69,6 @@ const check = Effect.gen(function* () {
 	Effect.provide(
 		GitHub.layerConfig(Config.succeed(Redacted.make('token')), {
 			request: { fetch },
-			throttle: { enabled: false },
 		}),
 	),
 );
@@ -191,7 +191,6 @@ const file = await Effect.runPromise(
 	}).pipe(
 		Effect.provide(
 			GitHub.layer({
-				throttle: { enabled: false },
 				request: { fetch: async () => Response.json({ sha: '1', content: 'aGk=', type: 'file' }) },
 			}),
 		),
@@ -207,16 +206,13 @@ const callbackAuth = createCallbackAuth({
 });
 const authConsumer = Effect.gen(function* () {
 	const client = yield* GitHub;
-	const user = yield* traceRequest(client, 'rest', (request) =>
-		client.rest.users.getAuthenticated({ request }),
-	);
+	const user = yield* traceRequest(client, 'request', (request) => client.request('GET /user', { request }));
 	assert.equal(user.data.login, 'consumer');
 });
 await Effect.runPromise(
 	authConsumer.pipe(
 		Effect.provide(
 			callbackAuth.layer({
-				throttle: { enabled: false },
 				request: {
 					fetch: async (_url: string, init: RequestInit) => {
 						assert.equal(new Headers(init.headers).get('authorization'), 'token consumer-token');
@@ -235,7 +231,6 @@ const selected = await Effect.runPromise(
 	Effect.flatMap(GitHubReads, (read) => read.repository(repository, ['name'])).pipe(
 		Effect.provide(
 			GitHubReads.layerToken('abc', {
-				throttle: { enabled: false },
 				request: { fetch: async () => Response.json({ data: { r0: { name: 'packed' } } }) },
 			}),
 		),

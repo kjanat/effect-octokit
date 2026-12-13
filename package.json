@@ -15,11 +15,13 @@
 	"funding": "https://github.com/sponsors/kjanat",
 	"license": "Unlicense",
 	"type": "module",
+	"sideEffects": false,
 	"exports": {
 		".": "./dist/index.mjs",
 		"./actions": "./dist/actions.mjs",
 		"./app": "./dist/app.mjs",
 		"./auth": "./dist/auth.mjs",
+		"./checks": "./dist/checks.mjs",
 		"./middleware/lambda": "./dist/middleware/lambda.mjs",
 		"./middleware/node": "./dist/middleware/node.mjs",
 		"./middleware/web": "./dist/middleware/web.mjs",

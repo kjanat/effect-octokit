@@ -70,6 +70,40 @@ runMain(
 			if (!(name in packed.peerDependencies)) yield* link(name, packageDirectory);
 		}
 		yield* link('@types/node');
+		for (const [name, exports, budget] of [
+			['root', '*', 40_000],
+			['diagnostic', '{ safeDiagnostic }', 1_000],
+		] as const) {
+			const entry = join(temporary, `${name}.ts`);
+			yield* fs.writeFileString(entry, `export ${exports} from '${packed.name}';`);
+			const bundle = yield* Effect.promise(() =>
+				Bun.build({
+					entrypoints: [entry],
+					target: 'browser',
+					minify: true,
+					external: ['effect', 'effect/*'],
+					metafile: true,
+				}),
+			);
+			if (!bundle.success || !bundle.metafile)
+				return yield* Effect.fail(new AggregateError(bundle.logs, name));
+			const bytes = bundle.outputs.reduce((sum, output) => sum + output.size, 0);
+			for (const output of Object.values(bundle.metafile.outputs)) {
+				for (const input of Object.keys(output.inputs)) {
+					if (
+						/(?:^|\/)node_modules\/(?:octokit|bottleneck|@octokit\/(?:plugin-[^/]+|app|oauth-app|webhooks|rest))\//.test(
+							input,
+						)
+					)
+						return yield* new ToolValidationError({ message: `Packed ${name} bundle includes ${input}` });
+				}
+			}
+			if (!bytes || bytes > budget)
+				return yield* new ToolValidationError({
+					message: `Packed ${name} bundle is ${bytes} bytes, expected 1 to ${budget}`,
+				});
+			yield* Console.log(`Packed ${name} bundle: ${bytes} minified bytes with Effect external`);
+		}
 		const imports = Object.keys(packed.exports).map((entry, index) => {
 			const name = packed.name + (entry === '.' ? '' : entry.slice(1));
 			const attributes = entry.endsWith('.json') ? " with { type: 'json' }" : '';

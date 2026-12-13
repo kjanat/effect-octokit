@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Effect, Option } from 'effect';
-import { GitHub, waitForPullRequestChecks } from '../../src/index.ts';
+import { GitHub } from '../../src/index.ts';
+import { waitForPullRequestChecks } from '../../src/octokit/checks.ts';
 
 const wait = waitForPullRequestChecks({
 	owner: 'a',
@@ -10,7 +11,7 @@ const wait = waitForPullRequestChecks({
 	timeout: '3 seconds',
 });
 const withFetch = (fetch: (url: string, init: RequestInit) => Promise<Response>) =>
-	GitHub.layer({ request: { fetch }, retry: { enabled: false }, throttle: { enabled: false } });
+	GitHub.layer({ request: { fetch } });
 
 function reply(url: string, data: unknown, headers?: Record<string, string>) {
 	return Object.defineProperty(Response.json(data, { headers }), 'url', { value: url });

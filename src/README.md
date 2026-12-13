@@ -6,7 +6,7 @@ A named REST call travels from the facade to the shared Effect operation constru
 
 | Public entry point      | Construction and imports                                                                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Root                    | `GitHub`, `fromOctokit`, client layer, shared error types and the standard battery-included surface. Core-client wrapping only needs its structural capabilities.   |
+| Root                    | `GitHub`, `fromOctokit`, client layer, shared error types and Octokit Core. Callers supply any plugin capabilities through `fromOctokit`.                           |
 | App, OAuth and webhooks | Dedicated entry points for users who supply or construct those objects. Share the same client adapter, so event and installation clients retain their plugin types. |
 | Middleware              | Host-specific entry points for Node, Web and Lambda only where upstream supports each combination. A root import must work without loading server-only code.        |
 | Plugins and testing     | Extension factories and test service construction. Avoid a required dependency on every optional Octokit package.                                                   |

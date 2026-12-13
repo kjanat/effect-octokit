@@ -227,8 +227,6 @@ test.each([404, 429])('delegating wrap continuations retain the original HTTP %i
 	const failure = await Effect.runPromise(
 		Effect.gen(function* () {
 			const client = yield* makeGitHub({
-				retry: { enabled: false },
-				throttle: { enabled: false },
 				request: {
 					fetch: async () =>
 						Response.json({ message: 'failure' }, { status, headers: { 'x-github-request-id': 'hook' } }),

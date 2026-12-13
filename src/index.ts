@@ -1,5 +1,6 @@
+import { Octokit } from '@octokit/core';
 import { Config, Context, Effect, Layer, Predicate, Redacted } from 'effect';
-import { Octokit } from 'octokit';
+import type { Octokit as FullOctokit } from 'octokit';
 import type { Secret } from './effect/credentials.ts';
 import { secretValue } from './effect/credentials.ts';
 import type { OctokitError } from './effect/errors/index.ts';
@@ -12,9 +13,8 @@ import type { GraphqlOfClient } from './octokit/graphql/index.ts';
 import { bindGraphql } from './octokit/graphql/index.ts';
 import { bindHook } from './octokit/hooks.ts';
 import { bindPagination } from './octokit/pagination/index.ts';
-import { bindLegacy } from './octokit/plugins/profiles.ts';
 import type { Rest } from './octokit/rest/index.ts';
-import { bindRest } from './octokit/rest/index.ts';
+import { bindLegacy, bindRest } from './octokit/rest/index.ts';
 import type { ReadCredentialMode } from './reads/identity.ts';
 import { recordReadCredentialMode } from './reads/identity.ts';
 
@@ -32,8 +32,6 @@ export {
 	bindStrategy,
 	createStrategy,
 } from './octokit/auth/strategies.ts';
-export type { PullRequestChecksObservation, PullRequestChecksOptions } from './octokit/checks.ts';
-export { PullRequestChecksTimedOut, waitForPullRequestChecks } from './octokit/checks.ts';
 export type { Hooks } from './octokit/hooks.ts';
 export {
 	composeCreateOrUpdateTextFile,
@@ -41,7 +39,6 @@ export {
 	extend,
 	extensionTools,
 } from './octokit/plugins/extensions.ts';
-export { bindEnterprise } from './octokit/plugins/profiles.ts';
 
 type Auth = (...args: never[]) => unknown;
 const facadeCapabilityNames = [
@@ -67,7 +64,7 @@ export type GitHubClient<C extends object> = {
 	(C extends { auth: infer A extends Auth } ? { auth: ReturnType<typeof bindAuth<A>> } : object) &
 	(C extends { rest: infer R extends object } ? { rest: Rest<R> } : object) &
 	(C extends Parameters<typeof bindGraphql>[0] ? { graphql: GraphqlOfClient<C> } : object) &
-	(C extends Pick<Octokit, 'paginate' | 'request'> ? ReturnType<typeof bindPagination> : object) &
+	(C extends Pick<FullOctokit, 'paginate' | 'request'> ? ReturnType<typeof bindPagination> : object) &
 	(C extends { rest: infer R extends object } ? LegacyRestAliases<C, R> : object) &
 	(C extends Pick<Octokit, 'hook'> ? { hook: ReturnType<typeof bindHook> } : object) &
 	Pick<C, Extract<'log' | 'retry', keyof C>>;
@@ -96,7 +93,7 @@ function isGraphqlClient(value: unknown): value is Octokit['graphql'] {
 	return isRequestInterface(value);
 }
 
-function hasRestPagination(client: object): client is Pick<Octokit, 'paginate' | 'request'> {
+function hasRestPagination(client: object): client is Pick<FullOctokit, 'paginate' | 'request'> {
 	const value: unknown = Reflect.get(client, 'paginate');
 	return (
 		isRequestInterface(Reflect.get(client, 'request')) &&

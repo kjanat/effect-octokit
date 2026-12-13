@@ -1,13 +1,14 @@
 # Read multiple pages
 
-The adapter exposes `pages` for complete responses and `items` for individual records. This example reads the first ten open pull requests and stops fetching when it has enough.
+Install the full client with `npm install octokit`. For clients with REST pagination, the adapter exposes `pages` for complete responses and `items` for individual records. This example reads the first ten open pull requests and stops fetching when it has enough.
 
 ```ts
-import { GitHub } from '@kjanat/effect-octokit';
+import { fromOctokit } from '@kjanat/effect-octokit';
+import { Octokit } from 'octokit';
 import { Effect, Stream } from 'effect';
 
 const titles = Effect.gen(function* () {
-	const github = yield* GitHub;
+	const github = fromOctokit(new Octokit());
 	return yield* github
 		.items('GET /repos/{owner}/{repo}/pulls', {
 			owner: 'octokit',
@@ -21,7 +22,7 @@ const titles = Effect.gen(function* () {
 			Stream.runCollect,
 		);
 });
-console.log(Array.from(await Effect.runPromise(titles.pipe(Effect.provide(GitHub.layer())))));
+console.log(Array.from(await Effect.runPromise(titles)));
 ```
 
 Each stream run creates a fresh iterator. The adapter supplies a signal through the defaulted request method, so interruption can reach active page fetches. Octokit follows GitHub’s next-page link even when a page contains zero records.
