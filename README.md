@@ -1,5 +1,7 @@
 # effect-octokit
 
+[![NPM Version](https://img.shields.io/npm/v/@kjanat/effect-octokit?logo=npm&labelColor=CB3837&color=black)](https://npm.im/@kjanat/effect-octokit)
+
 Use GitHub’s REST and GraphQL APIs from Effect. `@kjanat/effect-octokit` turns Octokit requests into lazy Effects with typed responses and errors. When you interrupt a request, the adapter cancels the active fetch.
 
 [Documentation](https://effect-octokit.kjanat.dev/)
