@@ -1,10 +1,10 @@
 # Documentation site
 
-Astro 7 renders the landing page. Starlight renders the contracts, catalogues and acceptance criteria, with a Pagefind index for full-text search. Edit the Markdown in the repository. The [content integration](scripts/repository-docs.ts) derives page titles, routes and internal links from those files at build time.
+Astro 7 renders the landing page. Starlight renders the guides and API reference, with a Pagefind index for full-text search. Edit the Markdown in the repository. The [content integration](scripts/repository-docs.ts) derives page titles, routes and internal links from those files at build time.
 
 From the repository root, run `bun run docs:dev` for local development or `bun run docs:build` for static output in `site/dist/`. Use `bun run docs:preview` to serve the production build locally. `DOCS_ORIGIN` sets the canonical origin and `DOCS_BASE` sets the path prefix. Use `/` for a domain root or `/effect-octokit/` for a project site.
 
-The [CI workflow](../.github/workflows/ci.yml) builds the site for pull requests. The [Pages workflow](../.github/workflows/pages.yml) builds and deploys on pushes to master and on manual dispatch to a repository configured for GitHub Actions Pages. The package has no publish workflow.
+The [CI workflow](../.github/workflows/ci.yml) builds the site for pull requests. The [Pages workflow](../.github/workflows/pages.yml) builds and deploys on pushes to master and on manual dispatch to a repository configured for GitHub Actions Pages.
 
 ## Brand assets
 

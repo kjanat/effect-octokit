@@ -1,0 +1,394 @@
+import { expect, test } from 'bun:test';
+import { inspect } from 'node:util';
+import { Config, Effect, Exit, Fiber, Redacted, Stream, Tracer } from 'effect';
+import { HttpClient, HttpClientResponse } from 'effect/http';
+import { TestClock } from 'effect/testing';
+import { GitHub, makeGitHub, safeDiagnostic } from '../../src/index.ts';
+
+const run = Effect.runPromise;
+const repo = { owner: 'alice', repo: 'example' };
+const upload = 'POST /repos/{owner}/{repo}/releases/{release_id}/assets';
+
+test('token and configuration layers sign calls and retain version and header overrides', async () => {
+	const fetch = async (url: string, init: RequestInit) =>
+		Response.json({ url, headers: Object.fromEntries(new Headers(init.headers)) });
+	const options = { fetch, userAgent: 'agent', apiVersion: 'version', headers: { accept: 'json' } };
+	for (const layer of [
+		GitHub.layerToken('secret', options),
+		GitHub.layerConfig(Config.succeed(Redacted.make('secret')), options),
+	]) {
+		const result = await run(
+			Effect.gen(function* () {
+				const github = yield* GitHub;
+				return yield* github.request('GET /repos/{owner}/{repo}/contents/{path}', {
+					...repo,
+					path: 'a/b #.md',
+					ref: 'main',
+					headers: { Accept: 'raw' },
+				});
+			}).pipe(Effect.provide(layer)),
+		);
+		expect(result.data).toMatchObject({
+			url: 'https://api.github.com/repos/alice/example/contents/a/b%20%23.md?ref=main',
+			headers: {
+				authorization: 'Bearer secret',
+				'user-agent': 'agent',
+				'x-github-api-version': 'version',
+				accept: 'raw',
+			},
+		});
+	}
+});
+
+test('Effect HttpClient injection refreshes dynamic tokens on each execution', async () => {
+	let sequence = 0;
+	const http = HttpClient.make((request) =>
+		Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(request.headers.authorization))),
+	);
+	const values = await run(
+		Effect.gen(function* () {
+			const github = yield* GitHub;
+			const request = github.request('GET /user');
+			return [(yield* request).data, (yield* request).data];
+		}).pipe(
+			Effect.provide(GitHub.layerWithHttpClient({ token: Effect.sync(() => String(++sequence)) })),
+			Effect.provideService(HttpClient.HttpClient, http),
+		),
+	);
+	expect<unknown>(values).toEqual(['Bearer 1', 'Bearer 2']);
+});
+
+test('routes encode queries and references and preserve JSON body fields', async () => {
+	const github = await run(
+		makeGitHub({ fetch: async (url, init) => Response.json([url, await new Response(init.body).text()]) }),
+	);
+	expect(
+		(await run(github.raw('GET /git/{ref}', { ref: 'heads/a b', query: { foo: ['a', 'b'] }, page: 1 }))).data,
+	).toEqual(['https://api.github.com/git/heads/a%20b?foo%5B%5D=a&foo%5B%5D=b&page=1', '']);
+	expect<unknown>(
+		(await run(github.request('POST /repos/{owner}/{repo}/issues', { ...repo, title: 'new', body: 'text' })))
+			.data,
+	).toEqual(['https://api.github.com/repos/alice/example/issues', '{"title":"new","body":"text"}']);
+	expect((await run(github.raw('POST /events', { data: 1, key: 'event' }))).data).toEqual([
+		'https://api.github.com/events',
+		'{"data":1,"key":"event"}',
+	]);
+	expect((await run(github.raw('POST /graphql', { data: { query: 'query' } }))).data).toEqual([
+		'https://api.github.com/graphql',
+		'{"query":"query"}',
+	]);
+	expect<unknown>(
+		(await run(github.request('DELETE /repos/{owner}/{repo}/actions/caches', { ...repo, key: 'cache' })))
+			.data,
+	).toEqual(['https://api.github.com/repos/alice/example/actions/caches?key=cache', '']);
+});
+
+test('cloud and Enterprise use separate upload, GraphQL and management paths', async () => {
+	for (const [baseUrl, uploads] of [
+		['https://api.github.com', 'https://uploads.github.com'],
+		['https://enterprise.example/api/v3', 'https://enterprise.example/api/uploads'],
+	]) {
+		const github = await run(
+			makeGitHub({
+				baseUrl,
+				fetch: async (url, init) => Response.json([url, await new Response(init.body).text()]),
+			}),
+		);
+		expect(
+			(
+				await run(
+					github.raw(upload, { ...repo, release_id: 42, name: 'test.bin', body: new Uint8Array([65]) }),
+				)
+			).data,
+		).toEqual([`${uploads}/repos/alice/example/releases/42/assets?name=test.bin`, 'A']);
+		if (baseUrl.includes('enterprise')) {
+			expect((await run(github.raw('POST /graphql'))).data).toEqual([
+				'https://enterprise.example/api/graphql',
+				'',
+			]);
+			expect((await run(github.raw('GET /manage/v1/version'))).data).toEqual([
+				'https://enterprise.example/manage/v1/version',
+				'',
+			]);
+		}
+	}
+});
+
+test('downloads follow redirects without credentials and reject arbitrary initial origins', async () => {
+	const calls: unknown[] = [];
+	const github = await run(
+		makeGitHub({
+			auth: 'secret',
+			fetch: async (url, init) => {
+				calls.push([url, new Headers(init.headers).get('authorization'), init.redirect]);
+				return calls.length === 1
+					? Response.redirect('https://cdn.example/archive?sig=ok')
+					: new Response(new Uint8Array([42]), { headers: { 'content-type': 'application/octet-stream' } });
+			},
+		}),
+	);
+	const { data } = await run(github.raw<ArrayBuffer>('GET /archive'));
+	expect(new Uint8Array(data)).toEqual(new Uint8Array([42]));
+	await run(Effect.flip(github.raw('GET https://attacker.example/file')));
+	expect(calls).toEqual([
+		['https://api.github.com/archive', 'Bearer secret', 'manual'],
+		['https://cdn.example/archive?sig=ok', null, 'manual'],
+	]);
+});
+
+test('HTTP diagnostics redact payloads and transport errors', async () => {
+	for (const fetch of [
+		async () =>
+			Response.json(
+				{ secret: 'hidden' },
+				{ status: 404, headers: { 'x-github-request-id': 'id', 'set-cookie': 'hidden' } },
+			),
+		async () => {
+			throw new Error('hidden');
+		},
+	]) {
+		const github = await run(makeGitHub({ auth: 'hidden', fetch }));
+		const failure = await run(Effect.flip(github.raw('GET /hidden')));
+		expect(JSON.stringify(failure)).not.toContain('hidden');
+		expect(inspect(failure)).not.toContain('hidden');
+		if (failure.status === 404) expect(safeDiagnostic(failure).requestId).toBe('id');
+	}
+});
+
+test('throttling honors retry limits and never replays mutations', async () => {
+	for (const [status, headers] of [
+		[429, { 'retry-after': '0' }],
+		[403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1' }],
+		[503, { 'retry-after': '0' }],
+	] as const) {
+		let calls = 0;
+		const github = await run(
+			makeGitHub({
+				retries: 2,
+				fetch: async () => {
+					calls++;
+					return Response.json({}, { status, headers });
+				},
+			}),
+		);
+		const error = await run(Effect.flip(github.raw('GET /test')));
+		expect(error.status).toBe(status);
+		expect(calls).toBe(3);
+		await run(Effect.flip(github.raw('POST /test')));
+		expect(calls).toBe(4);
+	}
+	await run(Effect.flip(makeGitHub({ retries: Infinity })));
+});
+
+test('pagination is lazy and follows relative links through empty search pages', async () => {
+	const calls: string[] = [];
+	const github = await run(
+		makeGitHub({
+			fetch: async (url) => {
+				calls.push(url);
+				return url.includes('page=2')
+					? Response.json({ items: [1, 2] })
+					: Response.json({ items: [] }, { headers: { link: '<?page=2>; rel="next"' } });
+			},
+		}),
+	);
+	const stream = github.items('GET /search/issues', { q: 'repo:a/b' });
+	expect(calls).toEqual([]);
+	expect<unknown>(await run(Stream.runCollect(stream))).toEqual([1, 2]);
+	expect(calls).toEqual([
+		'https://api.github.com/search/issues?q=repo%3Aa%2Fb',
+		'https://api.github.com/search/issues?page=2',
+	]);
+	await run(github.pages('GET /search/issues', { q: 'repo:a/b' }).pipe(Stream.take(1), Stream.runDrain));
+	expect(calls).toHaveLength(3);
+});
+
+test('pagination rejects cycles and foreign destinations', async () => {
+	for (const link of ['https://api.github.com/users', 'https://attacker.example/users']) {
+		let calls = 0;
+		const github = await run(
+			makeGitHub({
+				auth: 'secret',
+				fetch: async () => {
+					calls++;
+					return Response.json([], { headers: { link: `<${link}>; rel="next"` } });
+				},
+			}),
+		);
+		await run(Effect.flip(Stream.runDrain(github.pages('GET /users'))));
+		expect(calls).toBe(1);
+	}
+});
+
+test('interrupting the request fiber aborts the HTTP exchange', async () => {
+	const started = Promise.withResolvers<AbortSignal>();
+	const github = await run(
+		makeGitHub({
+			fetch: (_, init) =>
+				new Promise<Response>((_, reject) => {
+					if (init.signal) {
+						started.resolve(init.signal);
+						init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+					}
+				}),
+		}),
+	);
+	const fiber = Effect.runFork(github.raw('GET /test'));
+	const signal = await started.promise;
+	await run(Fiber.interrupt(fiber));
+	expect(signal.aborted).toBe(true);
+});
+
+test('failed spans preserve failure state and omit private HTTP information', async () => {
+	const spans: Tracer.NativeSpan[] = [];
+	const tracer = Tracer.make({
+		span(options) {
+			const span = new Tracer.NativeSpan(options);
+			spans.push(span);
+			return span;
+		},
+	});
+	const github = await run(
+		makeGitHub({
+			auth: 'private',
+			fetch: async () =>
+				Response.json({ message: 'You have exceeded a secondary rate limit. private' }, { status: 403 }),
+		}),
+	);
+	const failure = await run(
+		Effect.flip(github.raw('GET /private')).pipe(Effect.provideService(Tracer.Tracer, tracer)),
+	);
+	expect(failure.retryable).toBe(true);
+	expect(spans.map((span) => span.name)).toEqual(['GitHub.request', 'GitHub.attempt']);
+	for (const { status } of spans) {
+		expect(status._tag === 'Ended' && Exit.isFailure(status.exit)).toBe(true);
+		expect(inspect(status, { depth: 20 })).not.toContain('private');
+	}
+});
+
+test('comparison pagination keeps representation headers and selects commits over files', async () => {
+	const accepts: (string | null)[] = [];
+	const github = await run(
+		makeGitHub({
+			fetch: async (url, init) => {
+				accepts.push(new Headers(init.headers).get('accept'));
+				return Response.json({
+					total_commits: 2,
+					files: ['ignore'],
+					commits: [new URL(url).searchParams.get('page') ?? '1'],
+				});
+			},
+		}),
+	);
+	const values = await run(
+		Stream.runCollect(
+			github.items('GET /repos/{owner}/{repo}/compare/{basehead}', {
+				...repo,
+				basehead: 'base...main',
+				per_page: 1,
+				headers: { accept: 'custom' },
+			}),
+		),
+	);
+	expect<unknown>(values).toEqual(['1', '2']);
+	expect(accepts).toEqual(['custom', 'custom']);
+});
+
+test('409 on the first commit page represents an empty repository and other conflicts fail', async () => {
+	const github = await run(
+		makeGitHub({
+			fetch: async () => Response.json({ message: 'Git Repository is empty.' }, { status: 409 }),
+		}),
+	);
+	expect(await run(Stream.runCollect(github.items('GET /repos/{owner}/{repo}/commits', repo)))).toEqual([]);
+	expect((await run(Effect.flip(Stream.runDrain(github.pages('GET /users'))))).status).toBe(409);
+});
+
+test('body streams emit bytes and invalid JSON yields a typed failure', async () => {
+	const github = await run(
+		makeGitHub({
+			fetch: async () => new Response('bad', { headers: { 'content-type': 'application/json' } }),
+		}),
+	);
+	expect(await run(Stream.runCollect(github.bodyStream('GET /file')))).toEqual([
+		new TextEncoder().encode('bad'),
+	]);
+	expect((await run(Effect.flip(github.raw('GET /file')))).message).toBe('Invalid GitHub response');
+});
+
+test('pacing is shared by reads and writes and interruption removes a queued write', async () => {
+	const methods: string[] = [];
+	await run(
+		Effect.gen(function* () {
+			const github = yield* makeGitHub({
+				minRequestInterval: '1 second',
+				fetch: async (_, init) => {
+					methods.push(init.method ?? '');
+					return Response.json({});
+				},
+			});
+			yield* github.raw('GET /user');
+			const write = yield* Effect.forkChild(github.raw('POST /comment'), { startImmediately: true });
+			const read = yield* Effect.forkChild(github.raw('GET /events'), { startImmediately: true });
+			yield* TestClock.adjust('500 millis');
+			expect(methods).toEqual(['GET']);
+			yield* Fiber.interrupt(write);
+			yield* TestClock.adjust('500 millis');
+			yield* Fiber.join(read);
+			expect(methods).toEqual(['GET', 'GET']);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});
+
+test('GitHub text and successful empty replies decode according to their API types', async () => {
+	const github = await run(
+		makeGitHub({
+			fetch: async (url) =>
+				url.endsWith('octocat')
+					? new Response('cat', { headers: { 'content-type': 'application/octocat-stream' } })
+					: new Response(null, { status: 202 }),
+		}),
+	);
+	expect((await run(github.request('GET /octocat'))).data).toBe('cat');
+	expect((await run(github.raw('DELETE /installation'))).data).toBeUndefined();
+});
+
+test('variable renames and scalar label bodies use independent path and JSON parameters', async () => {
+	const github = await run(
+		makeGitHub({ fetch: async (url, init) => Response.json([url, await new Response(init.body).text()]) }),
+	);
+	expect<unknown>(
+		(
+			await run(
+				github.request('PATCH /repos/{owner}/{repo}/actions/variables/{name}', {
+					...repo,
+					name: 'OLD',
+					body: { name: 'NEW' },
+				}),
+			)
+		).data,
+	).toEqual(['https://api.github.com/repos/alice/example/actions/variables/OLD', '{"name":"NEW"}']);
+	expect<unknown>(
+		(
+			await run(
+				github.request('PUT /repos/{owner}/{repo}/issues/{issue_number}/labels', {
+					...repo,
+					issue_number: 1,
+					body: 'bug',
+				}),
+			)
+		).data,
+	).toEqual(['https://api.github.com/repos/alice/example/issues/1/labels', '"bug"']);
+});
+
+test('commit references stay in a single segment while git reference paths expand', async () => {
+	const github = await run(makeGitHub({ fetch: async (url) => Response.json(url) }));
+	const ref = 'fix/statuses';
+	expect<unknown>(
+		(await run(github.request('GET /repos/{owner}/{repo}/commits/{ref}', { ...repo, ref }))).data,
+	).toEqual('https://api.github.com/repos/alice/example/commits/fix%2Fstatuses');
+	expect<unknown>(
+		(await run(github.request('GET /repos/{owner}/{repo}/git/ref/{ref}', { ...repo, ref: `heads/${ref}` })))
+			.data,
+	).toEqual('https://api.github.com/repos/alice/example/git/ref/heads/fix/statuses');
+});

@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { Console, Effect, FileSystem } from 'effect';
 import { runCommand, runMain } from './runtime.ts';
 
-// Compile the exact blocks readers copy. Resolve imports from the locked research installation.
+// Compile the exact blocks readers copy. Resolve imports from the local SDK.
 const root = join(import.meta.dirname, '..');
 runMain(
 	Effect.gen(function* () {
@@ -27,10 +27,10 @@ runMain(
 		);
 		yield* runCommand(process.execPath, ['run', 'tsrs', '--project', temp], { cwd: root });
 		for (const [slug, status, expected] of [
-			['start', '200', 'octokit/octokit.js'],
+			['start', '200', 'Effect-TS/effect'],
 			['pagination', '200', 'page-2-item-5'],
 			['failures', '404', 'null'],
-			['failures', '200', 'octokit/octokit.js'],
+			['failures', '200', 'Effect-TS/effect'],
 		]) {
 			const result = yield* runCommand(
 				process.execPath,

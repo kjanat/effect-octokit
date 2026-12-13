@@ -1,18 +1,17 @@
 # Read multiple pages
 
-Install the full client with `npm install octokit`. For clients with REST pagination, the adapter exposes `pages` for complete responses and `items` for individual records. This example reads the first ten open pull requests and stops fetching when it has enough.
+Use `github.pages` to read response headers and `github.items` to work with individual records. This example asks for five pull requests per page and stops after ten titles.
 
 ```ts
-import { fromOctokit } from '@kjanat/effect-octokit';
-import { Octokit } from 'octokit';
+import { GitHub } from '@kjanat/effect-octokit';
 import { Effect, Stream } from 'effect';
 
 const titles = Effect.gen(function* () {
-	const github = fromOctokit(new Octokit());
+	const github = yield* GitHub;
 	return yield* github
 		.items('GET /repos/{owner}/{repo}/pulls', {
-			owner: 'octokit',
-			repo: 'octokit.js',
+			owner: 'Effect-TS',
+			repo: 'effect',
 			state: 'open',
 			per_page: 5,
 		})
@@ -22,11 +21,9 @@ const titles = Effect.gen(function* () {
 			Stream.runCollect,
 		);
 });
-console.log(Array.from(await Effect.runPromise(titles)));
+console.log(Array.from(await Effect.runPromise(titles.pipe(Effect.provide(GitHub.layer())))));
 ```
 
-Each stream run creates a fresh iterator. The adapter supplies a signal through the defaulted request method, so interruption can reach active page fetches. Octokit follows GitHub’s next-page link even when a page contains zero records.
+Each run starts a fresh stream. GitHub supplies the next page URL in the response’s `Link` header. `Stream.take` stops the stream as soon as the requested number of records arrives. To process records as they come in, use `Stream.runForEach` instead of collecting the stream.
 
-For a literal route, `items` infers the record type from the adapter’s installed `@octokit/plugin-paginate-rest` declarations. A route absent from that table yields `unknown` unless you supply an item type. If your client exposes a typed REST method for the route, pass the method to `items` to infer the record type from that client.
-
-[See the experiment](upstream/observations.md) · [Look up paginated routes](upstream/rest/README.md)
+[Find a REST endpoint](upstream/rest/README.md) · [Handle a failed request](failures.md)

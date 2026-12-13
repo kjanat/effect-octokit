@@ -71,7 +71,7 @@ runMain(
 		}
 		yield* link('@types/node');
 		for (const [name, exports, budget] of [
-			['root', '*', 40_000],
+			['root', '*', 12_000],
 			['diagnostic', '{ safeDiagnostic }', 1_000],
 		] as const) {
 			const entry = join(temporary, `${name}.ts`);
@@ -90,11 +90,7 @@ runMain(
 			const bytes = bundle.outputs.reduce((sum, output) => sum + output.size, 0);
 			for (const output of Object.values(bundle.metafile.outputs)) {
 				for (const input of Object.keys(output.inputs)) {
-					if (
-						/(?:^|\/)node_modules\/(?:octokit|bottleneck|@octokit\/(?:plugin-[^/]+|app|oauth-app|webhooks|rest))\//.test(
-							input,
-						)
-					)
+					if (/(?:^|\/)node_modules\/(?:octokit|bottleneck|graphql|@octokit\/[^/]+)\//.test(input))
 						return yield* new ToolValidationError({ message: `Packed ${name} bundle includes ${input}` });
 				}
 			}
@@ -111,13 +107,21 @@ runMain(
 		});
 		yield* fs.copyFile(join(root, 'test/consumer/native.ts'), join(temporary, 'consumer.ts'));
 		yield* fs.writeFileString(join(temporary, 'imports.ts'), imports.join('\n'));
-		const guide = yield* fs.readFileString(join(root, 'docs/native-workflows.md'));
-		let exampleCount = 0;
-		for (const block of guide.matchAll(/^```ts\n([\s\S]*?)\n```$/gm)) {
-			yield* fs.writeFileString(join(temporary, `example-${++exampleCount}.ts`), block[1]);
+		const exampleFiles: string[] = [];
+		for (const [prefix, path] of [
+			['readme', join(packageDirectory, 'README.md')],
+			['workflows', join(root, 'docs/native-workflows.md')],
+		]) {
+			const markdown = yield* fs.readFileString(path);
+			const examples = Array.from(markdown.matchAll(/^```(?:ts|typescript)\r?\n([\s\S]*?)\r?\n```\r?$/gm));
+			if (!examples.length)
+				return yield* new ToolValidationError({ message: `Expected TypeScript examples in ${path}` });
+			for (const [index, example] of examples.entries()) {
+				const name = `example-${prefix}-${index + 1}.ts`;
+				exampleFiles.push(name);
+				yield* fs.writeFileString(join(temporary, name), example[1]);
+			}
 		}
-		if (!exampleCount)
-			return yield* new ToolValidationError({ message: 'Expected TypeScript workflow examples' });
 		const compilerOptions = {
 			target: 'ES2022',
 			module: 'NodeNext',
@@ -136,10 +140,14 @@ runMain(
 		});
 		yield* runCommand('node', ['consumer.ts'], { cwd: temporary });
 		yield* runCommand('node', ['imports.ts'], { cwd: temporary });
-		yield* Console.log(`Packed consumer verified ${imports.length} exports and native workflows`);
-		const mixed = yield* fs.makeTempDirectoryScoped({ prefix: 'effect-octokit-mixed-webhooks-' });
-		const fixture = join(root, 'test/consumer/mixed-webhooks');
-		yield* fs.copyFile(join(fixture, 'package.json'), join(mixed, 'package.json'));
+		yield* Console.log(
+			`Packed consumer verified ${imports.length} exports and ${exampleFiles.length} README and workflow examples`,
+		);
+		const minimumEffect = /^\^(\d+\.\d+\.\d+)$/.exec(packed.peerDependencies.effect)?.[1];
+		if (!minimumEffect)
+			return yield* new ToolValidationError({ message: 'Expected a caret range for the Effect peer' });
+		const installed = yield* fs.makeTempDirectoryScoped({ prefix: 'github-sdk-install-' });
+		yield* fs.writeFileString(join(installed, 'package.json'), '{"private":true,"type":"module"}');
 		yield* runCommand(
 			'npm',
 			[
@@ -148,18 +156,21 @@ runMain(
 				'--no-audit',
 				'--no-fund',
 				tarball,
-				`effect@${packed.peerDependencies.effect}`,
+				`effect@${minimumEffect}`,
 				`@types/node@${packed.devDependencies?.['@types/node']}`,
 			],
-			{ cwd: mixed },
+			{ cwd: installed },
 		);
-		yield* fs.copyFile(join(fixture, 'consumer.ts'), join(mixed, 'consumer.ts'));
-		yield* fs.writeFileString(
-			join(mixed, 'tsconfig.json'),
-			JSON.stringify({ compilerOptions, include: ['consumer.ts'] }),
-		);
-		yield* runCommand(process.execPath, ['run', 'tsrs', '-p', join(mixed, 'tsconfig.json')], { cwd: root });
-		yield* runCommand('node', ['consumer.ts'], { cwd: mixed });
-		yield* Console.log('Packed npm consumer verified mixed Octokit Webhooks versions');
+		const lockfile = yield* fs.readFileString(join(installed, 'package-lock.json'));
+		if (/node_modules\/(?:octokit"|@octokit\/)/.test(lockfile))
+			return yield* new ToolValidationError({ message: 'npm installed an Octokit dependency' });
+		for (const name of ['consumer.ts', 'imports.ts', 'tsconfig.json', ...exampleFiles])
+			yield* fs.copyFile(join(temporary, name), join(installed, name));
+		yield* runCommand(process.execPath, ['run', 'tsrs', '-p', join(installed, 'tsconfig.json')], {
+			cwd: root,
+		});
+		yield* runCommand('node', ['consumer.ts'], { cwd: installed });
+		yield* runCommand('node', ['imports.ts'], { cwd: installed });
+		yield* Console.log(`Verified clean npm install, declarations and runtime with Effect ${minimumEffect}`);
 	}),
 );

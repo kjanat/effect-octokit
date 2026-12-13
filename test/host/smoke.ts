@@ -1,19 +1,16 @@
 import { makeGitHub } from '@kjanat/effect-octokit';
-import { makeOAuthWebHandler } from '@kjanat/effect-octokit/middleware/web';
-import { makeOAuthApp } from '@kjanat/effect-octokit/oauth';
+import { makeOAuthApp, makeOAuthWebHandler } from '@kjanat/effect-octokit/oauth';
 import { Effect } from 'effect';
 
 async function smoke() {
 	let calls = 0;
 	const client = await Effect.runPromise(
 		makeGitHub({
-			request: {
-				fetch: async () => {
-					calls++;
-					return new Response('{"id":42}', {
-						headers: { 'content-type': 'application/json', 'x-test': 'yes' },
-					});
-				},
+			fetch: async () => {
+				calls++;
+				return new Response('{"id":42}', {
+					headers: { 'content-type': 'application/json', 'x-test': 'yes' },
+				});
 			},
 		}),
 	);
@@ -32,13 +29,15 @@ async function smoke() {
 		throw new Error('request result mismatch');
 	}
 	const app = await Effect.runPromise(makeOAuthApp({ clientId: 'client', clientSecret: 'secret' }));
-	const handler = await Effect.runPromise(makeOAuthWebHandler(app, { pathPrefix: '/custom' }));
-	const response = await Effect.runPromise(
-		handler(new Request('https://example.test/custom/login?state=smoke')),
-	);
+	const handler = makeOAuthWebHandler(app, {
+		pathPrefix: '/custom',
+		redirectUri: 'https://example.test/custom/callback',
+		onSuccess: () => Effect.succeed(new Response('ok')),
+	});
+	const response = await Effect.runPromise(handler(new Request('https://example.test/custom/login')));
 	if (
 		response?.status !== 302 ||
-		new URL(response.headers.get('location') ?? '').searchParams.get('state') !== 'smoke'
+		!new URL(response.headers.get('location') ?? '').searchParams.get('state')
 	) {
 		throw new Error('redirect mismatch');
 	}

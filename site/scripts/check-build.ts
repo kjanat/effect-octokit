@@ -4,6 +4,7 @@ import * as BunRuntime from '@effect/platform-bun/BunRuntime';
 import { Console, Effect, FileSystem } from 'effect';
 import type { DefaultTreeAdapterTypes } from 'parse5';
 import { parse } from 'parse5';
+import { routes } from '../../src/generated/routes.ts';
 
 const dist = resolve(import.meta.dirname, '../dist');
 const base = (process.env.DOCS_BASE || '/').replace(/\/?$/, '/');
@@ -17,8 +18,19 @@ const checkBuild = Effect.gen(function* () {
 		if (!(yield* isFile(join(dist, file)))) return yield* Effect.fail(Error(`Missing ${file}`));
 	}
 	const targets = new Map<string, Set<string>>();
+	const references = new Map<string, string>();
+	function cellText(node: DefaultTreeAdapterTypes.Node): string {
+		if ('value' in node) return node.value;
+		return 'childNodes' in node ? node.childNodes.map(cellText).join('').trim() : '';
+	}
 	function visit(node: DefaultTreeAdapterTypes.Node, page: string) {
 		if ('attrs' in node) {
+			if (node.tagName === 'tr' && page.startsWith('guide/upstream/rest/')) {
+				const [id, route] = node.childNodes
+					.filter((child) => 'tagName' in child && child.tagName === 'td')
+					.map(cellText);
+				if (id && route) references.set(id, route);
+			}
 			for (const { name, value } of node.attrs) {
 				if (!['href', 'src'].includes(name) || !value || value.startsWith('#')) continue;
 				const url = new URL(value, origin + base + page);
@@ -36,6 +48,9 @@ const checkBuild = Effect.gen(function* () {
 	const pages = yield* fs.glob('**/*.html', { root: dist });
 	for (const page of pages) visit(parse(yield* fs.readFileString(join(dist, page))), page);
 	const errors: string[] = [];
+	for (const [id, route] of Object.entries(routes)) {
+		if (references.get(id) !== route) errors.push(`Missing REST operation ${id} ${route}`);
+	}
 	for (const [path, refs] of targets) {
 		const file = join(dist, path.slice(base.length));
 		if (!path.startsWith(base) || (!(yield* isFile(file)) && !(yield* isFile(join(file, 'index.html'))))) {
@@ -43,6 +58,8 @@ const checkBuild = Effect.gen(function* () {
 		}
 	}
 	if (errors.length) return yield* Effect.fail(Error(errors.join('\n')));
-	yield* Console.log(`Verified internal links and assets on ${pages.length} pages at ${base}`);
+	yield* Console.log(
+		`Verified ${Object.keys(routes).length} REST operations, internal links and assets on ${pages.length} pages at ${base}`,
+	);
 });
 BunRuntime.runMain(Effect.provide(checkBuild, BunFileSystem.layer));

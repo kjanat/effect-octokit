@@ -23,7 +23,6 @@ import {
 	readModelSchemasByEntityKind,
 	selectedFieldNamesSchemaByEntityKind,
 } from './fields.ts';
-import { readCredentialModeOf } from './identity.ts';
 import { abortWhenReadRequesterIsInterrupted, runUntilEveryReadRequesterIsInterrupted } from './lifetime.ts';
 import type { QueryRead } from './operations.ts';
 import { makeQueryRead } from './operations.ts';
@@ -44,39 +43,24 @@ export interface ReadOptions {
 }
 type GitHubService = GitHub['Service'];
 
-function headersFromResponseHeaderRecord(responseHeaders: Record<string, unknown>) {
-	return Headers.fromInput(
-		Object.fromEntries(
-			Object.entries(responseHeaders)
-				.filter(
-					(header): header is [string, string | number] =>
-						Predicate.isString(header[1]) || Predicate.isNumber(header[1]),
-				)
-				.map(([name, value]) => [name, String(value)]),
-		),
-	);
-}
-
 function graphqlProtocolThroughGitHubClient(
 	github: GitHubService,
 ): GraphQLProtocol.GraphQLProtocol['Service'] {
-	const restBaseUrl = github.request.endpoint.DEFAULTS.baseUrl;
-	const enterpriseGraphqlUrl = restBaseUrl.replace(/\/api\/v3\/?$/, '/api/graphql');
 	return GraphQLProtocol.GraphQLProtocol.of({
 		execute: (graphqlRequest) =>
 			github
-				.request({
-					method: 'POST',
-					url: enterpriseGraphqlUrl === restBaseUrl ? '/graphql' : enterpriseGraphqlUrl,
-					query: graphqlRequest.query,
-					operationName: graphqlRequest.operationName,
-					variables: graphqlRequest.variables,
+				.raw('POST /graphql', {
+					data: {
+						query: graphqlRequest.query,
+						operationName: graphqlRequest.operationName,
+						variables: graphqlRequest.variables,
+					},
 				})
 				.pipe(
 					Effect.map((response) => ({
 						body: response.data,
 						status: response.status,
-						headers: headersFromResponseHeaderRecord(response.headers),
+						headers: Headers.fromInput(response.headers),
 					})),
 					Effect.mapError(
 						(failure) =>
@@ -85,7 +69,7 @@ function graphqlProtocolThroughGitHubClient(
 								cause: failure,
 								...('status' in failure ? { status: failure.status } : {}),
 								...('headers' in failure && Predicate.isObject(failure.headers)
-									? { headers: headersFromResponseHeaderRecord(failure.headers) }
+									? { headers: Headers.fromInput(failure.headers) }
 									: {}),
 							}),
 					),
@@ -127,9 +111,7 @@ function readEntityThroughRest(github: GitHubService, requestedEntity: Requested
 			Effect.sync(() =>
 				failEveryRequestOfEntity(
 					requestedEntity,
-					failure._tag === 'HttpError' && failure.status === 404
-						? new ReadNotFound({ kind: target.kind })
-						: failure,
+					'status' in failure && failure.status === 404 ? new ReadNotFound({ kind: target.kind }) : failure,
 				),
 			),
 		),
@@ -178,7 +160,7 @@ export class GitHubReads extends Context.Service<GitHubReads, Reads>()('@kjanat/
 			GitHubReads,
 			Effect.gen(function* () {
 				const github = yield* GitHub;
-				const readCredentialMode = readCredentialModeOf(github);
+				const readCredentialMode = github.credentialMode;
 				const maximumEntitiesPerGraphqlQuery = options.maxBatchSize ?? 10;
 				const maximumConcurrentTransportRequests = options.concurrency ?? 2;
 				if (
@@ -266,7 +248,7 @@ export class GitHubReads extends Context.Service<GitHubReads, Reads>()('@kjanat/
 			}),
 		);
 	}
-	static layerToken(token: Secret, client?: GitHubOptions, options?: ReadOptions) {
+	static layerToken(token: Secret, client?: Omit<GitHubOptions, 'auth' | 'token'>, options?: ReadOptions) {
 		return GitHubReads.layer(options).pipe(Layer.provide(GitHub.layerToken(token, client)));
 	}
 }
