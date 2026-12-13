@@ -8,27 +8,6 @@ import type { EnterpriseCatalog } from './enterprise-catalog.js';
 import { enterpriseProfiles } from './enterprise-catalog.js';
 import { fingerprint } from './fingerprint.js';
 
-/** Legacy REST namespaces share their identity with the corresponding `rest` namespace. */
-export function bindLegacy(
-	facade: object,
-	client: object,
-	rawRest: object,
-	rest: object,
-	reservedKeys: ReadonlySet<PropertyKey>,
-): void {
-	for (const key of Reflect.ownKeys(rawRest)) {
-		if (reservedKeys.has(key)) continue;
-		const alias = Object.getOwnPropertyDescriptor(client, key);
-		if (alias && 'value' in alias && alias.value === Reflect.get(rawRest, key)) {
-			Object.defineProperty(facade, key, {
-				configurable: true,
-				enumerable: true,
-				get: () => Reflect.get(rest, key),
-			});
-		}
-	}
-}
-
 type EndpointHelpers = Pick<Request, 'endpoint' | 'defaults'>;
 type CanonicalRoute<Route extends string> = Route extends `${infer Prefix}:${infer Parameter}/${infer Rest}`
 	? CanonicalRoute<`${Prefix}{${Parameter}}/${Rest}`>

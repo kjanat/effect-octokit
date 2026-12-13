@@ -5,13 +5,14 @@ import manifest from '../package.json' with { type: 'json' };
 import { runCommand, runMain } from './runtime.ts';
 
 const entries = {
+	root: "export * from '@kjanat/effect-octokit';",
 	types:
 		"import type {Endpoints} from '@kjanat/effect-octokit/types'; export type User = Endpoints['GET /user']['response']['data'];",
 	effect: "import {Effect} from 'effect'; export const run = () => Effect.runPromise(Effect.succeed(1));",
 	standalone:
 		"import {request} from '@kjanat/effect-octokit/standalone';import {Effect} from 'effect';export const run = () => Effect.runPromise(request('GET /user'));",
 	client:
-		"import {GitHub} from '@kjanat/effect-octokit';import {Effect} from 'effect';export const run = () => Effect.runPromise(Effect.gen(function*(){const api=yield* GitHub;return yield* api.rest.users.getAuthenticated()}).pipe(Effect.provide(GitHub.layer())));",
+		"import {GitHub} from '@kjanat/effect-octokit';import {Effect} from 'effect';export const run = () => Effect.runPromise(Effect.gen(function*(){const api=yield* GitHub;return yield* api.request('GET /user')}).pipe(Effect.provide(GitHub.layer())));",
 	octokit:
 		"import {Octokit} from 'octokit'; export const run = () => new Octokit().rest.users.getAuthenticated();",
 	diagnostic: "export {safeDiagnostic} from '@kjanat/effect-octokit';",

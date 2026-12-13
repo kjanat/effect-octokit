@@ -13,12 +13,12 @@ import { Effect, Struct } from 'effect';
 import { Octokit as FullOctokit, RequestError } from 'octokit';
 import type { OctokitError } from '../../src/index.ts';
 import {
-	bindEnterprise,
 	composeCreateOrUpdateTextFile,
 	createOrUpdateTextFile,
 	extend,
 	fromOctokit,
 } from '../../src/index.ts';
+import { bindEnterprise } from '../../src/octokit/plugins/index.ts';
 import { requestUrl } from '../../tools/fixtures/request.ts';
 
 test('extensions retain the concrete client and execute lazily', async () => {

@@ -122,8 +122,6 @@ await test('upstream pull report traverses empty pages, stops at the limit and r
 await test('interrupting the pull report aborts its in-flight page', { timeout: 5000 }, async () => {
 	const entered = Promise.withResolvers<AbortSignal>();
 	const pulls = openPulls('o', 'r', 10, {
-		retry: { enabled: false },
-		throttle: { enabled: false as const },
 		request: {
 			fetch: (_url: string, { signal }: RequestInit) => {
 				assert.ok(signal);

@@ -62,7 +62,8 @@ const users = Effect.flatMap(GitHubReads, (read) =>
 ## Wait for a pull request's checks
 
 ```ts
-import { GitHub, waitForPullRequestChecks } from '@kjanat/effect-octokit';
+import { GitHub } from '@kjanat/effect-octokit';
+import { waitForPullRequestChecks } from '@kjanat/effect-octokit/checks';
 import { Effect } from 'effect';
 
 const summary = await Effect.runPromise(
@@ -130,7 +131,7 @@ const auth = createCallbackAuth({
 });
 const getUser = Effect.gen(function* () {
 	const github = yield* GitHub;
-	return yield* traceRequest(github, 'rest', (request) => github.rest.users.getAuthenticated({ request }));
+	return yield* traceRequest(github, 'request', (request) => github.request('GET /user', { request }));
 });
 const user = await Effect.runPromise(getUser.pipe(Effect.provide(auth.layer())));
 console.log(user.data.login);

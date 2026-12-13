@@ -18,8 +18,6 @@ const token = process.env.GHES_TOKEN;
 if (!token) throw new Error('GHES_TOKEN must be supplied');
 const client = await Effect.runPromise(
 	makeGitHub({
-		retry: { enabled: false },
-		throttle: { enabled: false },
 		baseUrl: ghes.href.replace(/\/$/, ''),
 		auth: token,
 		request: {

@@ -36,7 +36,7 @@
 		"createUnauthenticatedAuth": "binding: auth/createStrategy with auth/createUnauthenticatedAuth"
 	},
 	"@octokit/core": {
-		"Octokit": "binding: fromOctokit with plugins/Core"
+		"Octokit": "binding: makeGitHub or GitHub.layer"
 	},
 	"@octokit/endpoint": {
 		"endpoint": "passthrough: standalone/endpoint (synchronous preparation)"
@@ -143,7 +143,7 @@
 	"octokit": {
 		"App": "binding: app/fromApp; passthrough: app/App",
 		"OAuthApp": "binding: oauth/fromOAuthApp; passthrough: oauth/OAuthApp",
-		"Octokit": "binding: makeGitHub or GitHub.layer",
+		"Octokit": "binding: fromOctokit with plugins/Octokit",
 		"RequestError": "passthrough: plugins/RequestError (upstream error class)",
 		"createNodeMiddleware": "passthrough: middleware/node/createAppNodeMiddleware"
 	}

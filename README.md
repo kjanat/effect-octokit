@@ -1,23 +1,60 @@
 # effect-octokit
 
-[![Animated intro for effect-octokit](site/public/brand/intro.gif)](site/public/brand/intro.mp4)
+Use GitHub’s REST and GraphQL APIs from Effect. `@kjanat/effect-octokit` turns Octokit requests into lazy Effects with typed responses and errors. When you interrupt a request, the adapter cancels the active fetch.
 
-An Effect adapter for Octokit, with an endpoint reference and compatibility experiments. For the first release, follow the [publication guide](docs/releasing.md).
+[Documentation](https://effect-octokit.kjanat.dev/)
 
-[Make a GitHub request with Octokit and Effect](https://effect-octokit.kjanat.dev/guide/start/) · [Find an endpoint](docs/upstream/rest/README.md) · [Watch the intro](site/public/brand/intro.mp4)
+[![Watch the effect-octokit intro](site/public/brand/intro.gif)](site/public/brand/intro.mp4)
 
-The [adapter](docs/public-api.md) creates the client with `GitHub.layer()`, `GitHub.layerToken(token)` or `GitHub.layerConfig()`. Application code imports from `effect` and `@kjanat/effect-octokit`, including its [App, OAuth and webhook modules](docs/native-workflows.md). Octokit handles route expansion, authentication and plugin hooks. The [Effect modules](src/effect/README.md) define when work starts, how interruption reaches fetch, and how a stream releases its iterator. The [compatibility report](docs/compatibility.md) records the locked baseline and verification boundaries.
+## Make your first request
 
-Use [batched reads](docs/native-workflows.md#read-several-things-in-one-request) when concurrent consumers need different fields of a repository, issue or pull request. The read service combines their selections and chooses REST or GraphQL for them.
-
-## Development
-
-Install the tool versions in [mise.toml](mise.toml), then run from the repository root:
+Install the adapter and Effect together.
 
 ```sh
-mise install
-mise exec -- bun install --frozen-lockfile
-mise exec -- bun run docs:dev
+npm install @kjanat/effect-octokit effect
 ```
 
-The root package builds ESM and declarations with `bun run build`. `bun fmt` formats the repository, `bun run typecheck` runs tsrs, `bun run lint` runs Biome and type-aware Oxlint with the Effect language-service rules, and `bun run research:check` verifies the locked research profile. CI rejects lint errors, warnings and informational diagnostics. Compile-only fixtures assert Effect and Stream types without running them. The TypeScript configuration lists the individual experimental GraphQL and unstable platform APIs used here. Other exports still trigger stability diagnostics. The [site guide](site/README.md) covers production builds and hosting.
+Save this example as `request.ts` and run `bun request.ts`. It prints `octokit/octokit.js` without a token.
+
+```ts
+import { GitHub } from '@kjanat/effect-octokit';
+import { Effect } from 'effect';
+
+const repository = Effect.gen(function* () {
+	const github = yield* GitHub;
+	return yield* github.request('GET /repos/{owner}/{repo}', {
+		owner: 'octokit',
+		repo: 'octokit.js',
+	});
+});
+const { data } = await Effect.runPromise(repository.pipe(Effect.provide(GitHub.layer())));
+console.log(data.full_name);
+```
+
+The route tells TypeScript which parameters the request accepts and which fields you can read from `data`. The request starts when you run the Effect.
+
+## Authenticate
+
+Replace `GitHub.layer()` with `GitHub.layerConfig()` to read `GITHUB_TOKEN` from the environment. If your application already has a token, pass it to `GitHub.layerToken(token)`.
+
+## Choose a client
+
+**Octokit Core** powers the built-in `GitHub` service. Use it for typed REST routes, GraphQL queries and mutations, authentication and request hooks.
+
+**Full Octokit** adds named methods such as `github.rest.repos.get`, pagination, retries and throttling. Run `npm install octokit` and wrap the client with `fromOctokit`. If you already have a configured Octokit instance, pass it directly.
+
+```ts
+import { fromOctokit } from '@kjanat/effect-octokit';
+import { Octokit } from 'octokit';
+
+const github = fromOctokit(new Octokit());
+const repository = github.rest.repos.get({ owner: 'octokit', repo: 'octokit.js' });
+```
+
+## Guides
+
+- [Find a REST endpoint](https://effect-octokit.kjanat.dev/guide/upstream/rest/)
+- [Read multiple pages with a Stream](https://effect-octokit.kjanat.dev/guide/pagination/)
+- [Handle a failed request](https://effect-octokit.kjanat.dev/guide/failures/)
+- [Batch reads, check pull requests and work with GitHub Apps](https://effect-octokit.kjanat.dev/guide/native-workflows/)
+- [Browse the API and migration guide](https://effect-octokit.kjanat.dev/guide/public-api/)

@@ -2,21 +2,40 @@
 
 Use `GitHub.layer()`, `GitHub.layerToken(token)` or `GitHub.layerConfig()` to provide the built-in client. [Apps, authentication and PR checks](native-workflows.md) shows the Effect entry points. `fromOctokit` accepts an existing client. Use `GitHub`, `layerFromOctokit`, `layerFromConstructor`, or `layerFor` to provide a client through Effect services. `GitHubClient<C>` retains the supplied client's capabilities, and `GitHubError` describes adapter failures. Start with [Make a GitHub request](start.md).
 
-Use these package entry points to select the integration you need:
+## Migrating from 0.1.1
 
-| Import                                                      | Main helpers                                                                                                     |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `@kjanat/effect-octokit`                                    | `GitHub`, `makeGitHub`, `fromOctokit`, `waitForPullRequestChecks`, `PullRequestChecksTimedOut`, `safeDiagnostic` |
-| `@kjanat/effect-octokit/reads`                              | `GitHubReads` for field selections, automatic REST/GraphQL routing and typed GraphQL queries                     |
-| `@kjanat/effect-octokit/auth`                               | `authenticateDevice`, `makeAppAuth`, `makeOAuthAppAuth`, `createStrategy`, `bindStrategy`                        |
-| `@kjanat/effect-octokit/actions`                            | `makeActionsClient`, `actionAuth`, `makeActionAuth`                                                              |
-| `@kjanat/effect-octokit/types`                              | Named endpoint types and per-package type namespaces                                                             |
-| `@kjanat/effect-octokit/standalone`                         | `request`, `graphql`, `withCustomRequest`, `endpoint`, `GraphqlResponseError`                                    |
-| `@kjanat/effect-octokit/app`                                | `makeApp`, `fromApp`                                                                                             |
-| `@kjanat/effect-octokit/oauth`                              | `makeOAuthApp`, `fromOAuthApp`                                                                                   |
-| `@kjanat/effect-octokit/webhooks`                           | `makeWebhooks`, `fromWebhooks`, `fromEventHandler`, signing and verification helpers                             |
-| `@kjanat/effect-octokit/plugins`                            | `makeEnterprise`, `updateTextFile`, `extend`, `bindEnterprise`                                                   |
-| `@kjanat/effect-octokit/middleware/node`, `/web`, `/lambda` | Host-specific middleware and invocation helpers                                                                  |
+`GitHub` and `makeGitHub` now use Octokit Core. Call `github.request('GET /user')` in place of `github.rest.users.getAuthenticated()`. Core includes GraphQL, authentication and hooks. It leaves retries and throttling to the application.
+
+For named REST methods, pagination, retries and throttling, install `octokit` with `npm install octokit` and wrap its client directly. You can pass the previous plugin options to its constructor.
+
+```ts
+import { fromOctokit } from '@kjanat/effect-octokit';
+import { Octokit } from 'octokit';
+
+const github = fromOctokit(new Octokit());
+const repository = github.rest.repos.get({ owner: 'octokit', repo: 'octokit.js' });
+```
+
+For a service with plugin types, use `layerFor` with a custom key for `GitHubClient<Octokit>`. The built-in `GitHub` service exposes Core methods even when you supply a full client through `layerFromOctokit` or `layerFromConstructor`.
+
+Import PR check helpers and types from `@kjanat/effect-octokit/checks` and `bindEnterprise` from `@kjanat/effect-octokit/plugins`.
+
+## Entry points
+
+| Import                                                      | Main helpers                                                                                 |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `@kjanat/effect-octokit`                                    | `GitHub`, `makeGitHub`, `fromOctokit`, `safeDiagnostic`                                      |
+| `@kjanat/effect-octokit/checks`                             | `waitForPullRequestChecks`, `PullRequestChecksTimedOut`                                      |
+| `@kjanat/effect-octokit/reads`                              | `GitHubReads` for field selections, automatic REST/GraphQL routing and typed GraphQL queries |
+| `@kjanat/effect-octokit/auth`                               | `authenticateDevice`, `makeAppAuth`, `makeOAuthAppAuth`, `createStrategy`, `bindStrategy`    |
+| `@kjanat/effect-octokit/actions`                            | `makeActionsClient`, `actionAuth`, `makeActionAuth`                                          |
+| `@kjanat/effect-octokit/types`                              | Named endpoint types and per-package type namespaces                                         |
+| `@kjanat/effect-octokit/standalone`                         | `request`, `graphql`, `withCustomRequest`, `endpoint`, `GraphqlResponseError`                |
+| `@kjanat/effect-octokit/app`                                | `makeApp`, `fromApp`                                                                         |
+| `@kjanat/effect-octokit/oauth`                              | `makeOAuthApp`, `fromOAuthApp`                                                               |
+| `@kjanat/effect-octokit/webhooks`                           | `makeWebhooks`, `fromWebhooks`, `fromEventHandler`, signing and verification helpers         |
+| `@kjanat/effect-octokit/plugins`                            | `makeEnterprise`, `updateTextFile`, `extend`, `bindEnterprise`                               |
+| `@kjanat/effect-octokit/middleware/node`, `/web`, `/lambda` | Host-specific middleware and invocation helpers                                              |
 
 The snippets below illustrate composition; supply the imports and application values in your own program.
 
@@ -26,7 +45,7 @@ For standalone SDK functions, import `request`, `graphql`, or `withCustomRequest
 
 For an installed Enterprise plugin, `bindEnterprise(rawClient, 'enterpriseServer316')` binds the named profile with its generated method keys. Profile validation checks method names and route metadata in each namespace. Route types use matching upstream declarations where available; unmatched routes return `unknown`. `makeEnterprise(profile, options)` creates a client with the matching plugin.
 
-Use `traceRequest(github, 'rest', (request) => github.rest.repos.get({ owner, repo, request }))` to opt a request into tracing. It records an operation span and per-fetch attempt spans without URLs, headers, bodies or error messages. The provided request options must reach the SDK operation for its attempts to be observed. See [request tracing](../src/effect/tracing/README.md) for the other families and custom fetch behavior.
+Use `traceRequest(github, 'request', (request) => github.request('GET /repos/{owner}/{repo}', { owner, repo, request }))` to opt a request into tracing. It records an operation span and per-fetch attempt spans without URLs, headers, bodies or error messages. The provided request options must reach the SDK operation for its attempts to be observed. See [request tracing](../src/effect/tracing/README.md) for the other families and custom fetch behavior.
 
 Calls keep their Octokit member paths. A request returns a lazy `Effect`, each page iterator returns a `Stream`, and endpoint preparation runs synchronously. The table describes the intended execution rules for each family; consult the [compatibility report](compatibility.md) for the verified baseline.
 
@@ -48,7 +67,7 @@ Calls keep their Octokit member paths. A request returns a lazy `Effect`, each p
 
 ```ts
 const openPulls = Effect.gen(function* () {
-	const github = yield* GitHub;
+	const github = fromOctokit(new Octokit());
 	return yield* github
 		.items('GET /repos/{owner}/{repo}/pulls', {
 			owner: 'kjanat',

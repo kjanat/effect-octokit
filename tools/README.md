@@ -24,6 +24,12 @@ To inspect open PRs in an upstream SDK repository, run `bun upstream-pulls.ts oc
 
 The indexer reads package manifests through Effect’s `FileSystem` and decodes them with `Schema`. The [CLI runtime](runtime.ts) supplies Bun’s services. Formatters, Git, the example compiler and FFmpeg run as scoped child processes. A nonzero exit fails the command. Temporary example and media directories are scoped to each run.
 
+### Browser bundle checks
+
+After `bun run build`, run `bun tools/measure-bundles.ts` from the repository root to compare minified and gzipped browser bundles with Effect bundled and external. The root entry re-exports every named export. The client entry calls `GET /user` through the default layer.
+
+`bun tools/check-package.ts` builds two browser imports from the packed package with Effect external. The root budget of 40,000 minified bytes allows about 5,000 bytes above the Core baseline. The 1,000-byte budget for `safeDiagnostic` allows bundler overhead around a small projection. Both builds reject the full SDK, Octokit plugins, App, OAuth App, REST, Webhooks and Bottleneck in their output.
+
 ### Tooling boundaries
 
 Resolve the public package export map and declarations from the exact consuming package. Record npm version and artifact identity for each profile; follow nested dependencies rather than assuming a hoisted type package is universal. Read shipped named endpoint tables, decorators, eligible pagination routes, enterprise profiles and webhook names. Supplement those with a curated inventory of overloaded callables, synchronous fields, subscriptions, constructors and middleware. Review type/runtime discrepancies manually.
