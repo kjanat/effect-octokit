@@ -131,7 +131,7 @@
 		"oxlint": "1.97.0",
 		"parse5": "8.1.1",
 		"tsdown": "^0.23.7",
-		"tsrs": "7.1.0-rc.3",
+		"tsrs": "7.1.0-rc.4",
 		"graphql": "^17.0.0"
 	},
 	"catalogs": {
