@@ -2,13 +2,16 @@ import { Effect } from 'effect';
 import { HttpBody } from 'effect/http';
 import type { Endpoints as EnterpriseCloudEndpoints } from './generated/enterprise-cloud.ts';
 import type { Endpoints as EnterpriseServerEndpoints } from './generated/enterprise-server.ts';
+import { removeTrailingSlashes } from './http/request.ts';
 import type { GitHubOptions, RequestHeaders } from './index.ts';
 import { GitHub, GitHubError } from './index.ts';
 
 export type { EnterpriseCloudEndpoints, EnterpriseServerEndpoints };
 
-export const enterpriseServerLayer = (server: string, options?: Omit<GitHubOptions, 'baseUrl'>) =>
-	GitHub.layer({ ...options, baseUrl: `${server.replace(/(?:\/api\/v3)?\/*$/, '')}/api/v3` });
+export const enterpriseServerLayer = (server: string, options?: Omit<GitHubOptions, 'baseUrl'>) => {
+	const root = removeTrailingSlashes(server);
+	return GitHub.layer({ ...options, baseUrl: root.endsWith('/api/v3') ? root : `${root}/api/v3` });
+};
 
 type Arguments<P> =
 	Record<never, never> extends P

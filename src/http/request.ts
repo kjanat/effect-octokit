@@ -7,6 +7,12 @@ import { GitHubError } from './model.ts';
 const decodeHeaders = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String));
 const uploadRoute = 'POST /repos/{owner}/{repo}/releases/{release_id}/assets';
 
+export function removeTrailingSlashes(input: string) {
+	let end = input.length;
+	while (end > 0 && input[end - 1] === '/') end--;
+	return input.slice(0, end);
+}
+
 export function normalizeBaseUrl(input: string) {
 	const url = new URL(input);
 	if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
@@ -14,12 +20,12 @@ export function normalizeBaseUrl(input: string) {
 			message: 'Expected an HTTP API base URL without credentials, query or fragment',
 		});
 	}
-	return url.href.replace(/\/+$/, '');
+	return removeTrailingSlashes(url.href);
 }
 
 function assertTrustedUrl(url: URL, baseUrl: string) {
 	const base = new URL(baseUrl);
-	const prefix = base.pathname.replace(/\/+$/, '');
+	const prefix = removeTrailingSlashes(base.pathname);
 	const apiPath = !prefix || url.pathname === prefix || url.pathname.startsWith(`${prefix}/`);
 	const enterprisePath =
 		prefix.endsWith('/api/v3') &&

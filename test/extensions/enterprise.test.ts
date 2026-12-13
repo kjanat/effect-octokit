@@ -3,9 +3,10 @@ import { Effect } from 'effect';
 import { enterpriseCloudRequest, enterpriseRequest, enterpriseServerLayer } from '../../src/enterprise.ts';
 import { GitHub } from '../../src/index.ts';
 
-test.each(['https://host.test/', 'https://host.test/api/v3/'])(
+test.each(['/', '/api/v3/', '////', '/api/v3////'])(
 	'Enterprise Server preserves one API prefix at %s',
-	async (host) => {
+	async (suffix) => {
+		const host = `https://host.test${suffix}`;
 		const calls: string[] = [];
 		const result = await Effect.runPromise(
 			Effect.gen(function* () {
@@ -35,6 +36,15 @@ test.each(['https://host.test/', 'https://host.test/api/v3/'])(
 		);
 	},
 );
+
+test('Enterprise rejects long server URLs containing a query with a typed error', async () => {
+	const server = `https://host.test${'/'.repeat(100_000)}?invalid`;
+	const error = await Effect.runPromise(
+		GitHub.pipe(Effect.provide(enterpriseServerLayer(server)), Effect.flip),
+	);
+	expect(error._tag).toBe('GitHubError');
+	expect(error.message).toContain('query');
+});
 
 test('Enterprise management requests target the host root with multipart data', async () => {
 	const result = await Effect.runPromise(

@@ -42,6 +42,13 @@ test('app JWTs verify with PKCS#1 and PKCS#8 keys and use the issuer and clock',
 	expect(String(failure)).not.toContain('invalid-fixture-key');
 });
 
+test('app JWT signing rejects an incomplete PEM with a long whitespace prefix', async () => {
+	const privateKey = `-----BEGIN RSA PRIVATE KEY-----${' '.repeat(100_000)}invalid`;
+	const failure = await Effect.runPromise(Effect.flip(appJwt({ appId: 1, privateKey })));
+	expect(failure._tag).toBe('GitHubError');
+	expect(failure.message).toBe('Could not sign the GitHub App JWT');
+});
+
 test('app client shares installation credentials by authority, honors expiry and retries failed lookups', async () => {
 	const exchanges: string[] = [];
 	const app = await Effect.runPromise(

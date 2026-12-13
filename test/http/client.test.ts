@@ -83,6 +83,16 @@ test('routes encode queries and references and preserve JSON body fields', async
 	).toEqual(['https://api.github.com/repos/alice/example/actions/caches?key=cache', '']);
 });
 
+test('base URLs retain internal slashes and remove only trailing slashes', async () => {
+	const slashes = '/'.repeat(100_000);
+	const prefix = `https://enterprise.example${slashes}proxy/api/v3`;
+	const github = await run(
+		makeGitHub({ baseUrl: prefix + slashes, fetch: async (url) => Response.json(url) }),
+	);
+	expect(github.baseUrl).toBe(prefix);
+	expect((await run(github.raw('GET /user'))).data).toBe(`${prefix}/user`);
+});
+
 test('cloud and Enterprise use separate upload, GraphQL and management paths', async () => {
 	for (const [baseUrl, uploads] of [
 		['https://api.github.com', 'https://uploads.github.com'],

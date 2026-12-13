@@ -10,7 +10,7 @@ export interface AppCredentials {
 
 // Web Crypto imports PKCS#8. GitHub also supplies PKCS#1 RSA keys.
 function privateKeyInfo(pem: string): Uint8Array<ArrayBuffer> {
-	const match = /^-----BEGIN (RSA )?PRIVATE KEY-----\s+([A-Za-z0-9+/=\s]+)-----END \1PRIVATE KEY-----$/.exec(
+	const match = /^-----BEGIN (RSA )?PRIVATE KEY-----\s([A-Za-z0-9+/=\s]+)-----END \1PRIVATE KEY-----$/.exec(
 		pem.trim(),
 	);
 	if (!match) throw new Error('Invalid RSA key');
