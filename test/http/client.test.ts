@@ -4,6 +4,7 @@ import { Config, Effect, Exit, Fiber, Redacted, Stream, Tracer } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { GitHub, makeGitHub, safeDiagnostic } from '../../src/index.ts';
+import { boundedErrorBody } from '../../src/transport.ts';
 
 const run = Effect.runPromise;
 const repo = { owner: 'alice', repo: 'example' };
@@ -122,6 +123,49 @@ test('cloud and Enterprise use separate upload, GraphQL and management paths', a
 			]);
 		}
 	}
+});
+
+test('redirect following can be disabled for reads', async () => {
+	const calls: string[] = [];
+	const github = await run(
+		makeGitHub({
+			followRedirects: false,
+			fetch: async (url) => {
+				calls.push(url);
+				return Response.redirect('https://cdn.example/archive');
+			},
+		}),
+	);
+	const failure = await run(Effect.flip(github.raw('GET /archive')));
+	expect(failure.status).toBe(302);
+	expect(calls).toEqual(['https://api.github.com/archive']);
+});
+
+test('error body limits retain complete JSON diagnostics and stop reading oversized responses', async () => {
+	const encoder = new TextEncoder();
+	let cancelled = false;
+	const github = await run(
+		makeGitHub({
+			decodeErrorBody: boundedErrorBody({ maxBytes: 32, timeout: '2 seconds' }),
+			fetch: async (url) =>
+				url.endsWith('/small')
+					? Response.json({ message: 'missing' }, { status: 404 })
+					: new Response(
+							new ReadableStream({
+								start(controller) {
+									controller.enqueue(encoder.encode('x'.repeat(100)));
+								},
+								cancel() {
+									cancelled = true;
+								},
+							}),
+							{ status: 502 },
+						),
+		}),
+	);
+	expect((await run(Effect.flip(github.raw('GET /small')))).data).toEqual({ message: 'missing' });
+	expect((await run(Effect.flip(github.raw('GET /large')))).data).toBe('x'.repeat(32));
+	expect(cancelled).toBe(true);
 });
 
 test('downloads follow redirects without credentials and reject arbitrary initial origins', async () => {
@@ -402,3 +446,156 @@ test('commit references stay in a single segment while git reference paths expan
 			.data,
 	).toEqual('https://api.github.com/repos/alice/example/git/ref/heads/fix/statuses');
 });
+
+test('redirect overrides stay local to reads and never enter the URL or body', async () => {
+	const calls: string[] = [];
+	const github = await run(
+		makeGitHub({
+			fetch: async (url, init) => {
+				calls.push(url);
+				if (init.method === 'POST') expect(init.body).toBeUndefined();
+				return url.endsWith('/target') ? Response.json({}) : Response.redirect('https://cdn.example/target');
+			},
+		}),
+	);
+	const manual = { followRedirects: false };
+	expect((await run(Effect.flip(github.raw('HEAD /file', {}, manual)))).status).toBe(302);
+	expect((await run(Effect.flip(Stream.runDrain(github.bodyStream('GET /file', {}, manual))))).status).toBe(
+		302,
+	);
+	expect((await run(Effect.flip(github.raw('POST /file', {}, { followRedirects: true })))).status).toBe(302);
+	expect((await run(github.raw('GET /file'))).status).toBe(200);
+	expect(calls).toEqual([...Array(4).fill('https://api.github.com/file'), 'https://cdn.example/target']);
+});
+
+test('manual redirects apply to subsequent pages too', async () => {
+	const github = await run(
+		makeGitHub({
+			fetch: async (url) =>
+				url.endsWith('/users')
+					? Response.json([], { headers: { link: '<?page=2>; rel="next"' } })
+					: url.endsWith('page=2')
+						? Response.redirect('https://api.github.com/target')
+						: Response.json([]),
+		}),
+	);
+	const items = github.items('GET /users', {}, { followRedirects: false });
+	expect((await run(Effect.flip(Stream.runDrain(items)))).status).toBe(302);
+});
+
+test('a stalled error stream times out and releases the reader without losing HTTP metadata', async () => {
+	let cancelled = false;
+	await run(
+		Effect.gen(function* () {
+			const github = yield* makeGitHub({
+				decodeErrorBody: boundedErrorBody({ maxBytes: 64, timeout: '2 seconds' }),
+				fetch: async () =>
+					new Response(
+						new ReadableStream<Uint8Array>({
+							start(controller) {
+								controller.enqueue(new Uint8Array([65]));
+							},
+							cancel() {
+								cancelled = true;
+							},
+						}),
+						{ status: 503, headers: { 'retry-after': '5' } },
+					),
+			});
+			const fiber = yield* Effect.forkChild(Effect.flip(github.raw('GET /slow')), { startImmediately: true });
+			yield* TestClock.adjust('1 second');
+			expect(cancelled).toBe(false);
+			yield* TestClock.adjust('1 second');
+			const failure = yield* Fiber.join(fiber);
+			expect(cancelled).toBe(true);
+			expect(failure.status).toBe(503);
+			expect(failure.retryAfterMs).toBe(5000);
+			expect(failure.data).toBeUndefined();
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});
+
+test('zero bytes skips the diagnostic stream and leaves successful downloads intact', async () => {
+	const github = await run(
+		makeGitHub({
+			decodeErrorBody: boundedErrorBody({ maxBytes: 0 }),
+			fetch: async (url) =>
+				url.endsWith('/ok')
+					? new Response('complete')
+					: new Response(new ReadableStream<Uint8Array>(), { status: 404 }),
+		}),
+	);
+	const failure = await run(Effect.flip(github.raw('GET /missing')));
+	expect(failure.status).toBe(404);
+	expect(failure.data).toBeUndefined();
+	expect((await run(github.raw('GET /ok'))).data).toBe('complete');
+});
+
+test('a numeric prefix stays text when the byte limit stops the reader', async () => {
+	const github = await run(
+		makeGitHub({
+			decodeErrorBody: boundedErrorBody({ maxBytes: 3 }),
+			fetch: async (url) =>
+				new Response(url.endsWith('/number') ? '123456' : '404 Not Found', { status: 404 }),
+		}),
+	);
+	expect((await run(Effect.flip(github.raw('GET /number')))).data).toBe('123');
+	expect((await run(Effect.flip(github.raw('GET /text')))).data).toBe('404');
+});
+
+test('an exact byte boundary cancels a stalled diagnostic without probing for EOF', async () => {
+	let cancelled = false;
+	const github = await run(
+		makeGitHub({
+			decodeErrorBody: boundedErrorBody({ maxBytes: 3 }),
+			fetch: async () =>
+				new Response(
+					new ReadableStream<Uint8Array>({
+						start(controller) {
+							controller.enqueue(new TextEncoder().encode('1'));
+							controller.enqueue(new TextEncoder().encode('23'));
+						},
+						cancel() {
+							cancelled = true;
+						},
+					}),
+					{ status: 502 },
+				),
+		}),
+	);
+	expect((await run(Effect.flip(github.raw('GET /error')))).data).toBe('123');
+	expect(cancelled).toBe(true);
+});
+
+test('byte and time limits start cancellation without waiting for it to settle', async () => {
+	for (const capped of [true, false]) {
+		let cancelled = false;
+		const pending = Promise.withResolvers<void>();
+		try {
+			const github = await run(
+				makeGitHub({
+					decodeErrorBody: boundedErrorBody({ maxBytes: 3, timeout: capped ? undefined : '50 millis' }),
+					fetch: async () =>
+						new Response(
+							new ReadableStream<Uint8Array>({
+								start(controller) {
+									controller.enqueue(new TextEncoder().encode(capped ? 'abcdef' : 'a'));
+								},
+								cancel() {
+									cancelled = true;
+									return pending.promise;
+								},
+							}),
+							{ status: 503 },
+						),
+				}),
+			);
+			const failure = await run(Effect.flip(github.raw('GET /error')).pipe(Effect.timeout('1 second')));
+			expect(cancelled).toBe(true);
+			expect(failure.status).toBe(503);
+			expect(failure.data).toBe(capped ? 'abc' : undefined);
+		} finally {
+			pending.resolve();
+		}
+	}
+}, 2500);

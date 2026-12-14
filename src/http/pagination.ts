@@ -1,5 +1,5 @@
 import { Effect, Option, Predicate, Stream } from 'effect';
-import type { GitHubClient, GitHubResponse } from './model.ts';
+import type { GitHubClient, GitHubRequestOptions, GitHubResponse } from './model.ts';
 import { GitHubError } from './model.ts';
 
 function nextPage(response: GitHubResponse<unknown>) {
@@ -38,7 +38,7 @@ function pageItems(data: unknown) {
 }
 
 export function pagination(raw: GitHubClient['raw']): Pick<GitHubClient, 'pages' | 'items'> {
-	function pages<A>(route: string, parameters?: object) {
+	function pages<A>(route: string, parameters?: object, policy?: GitHubRequestOptions) {
 		return Stream.suspend(() => {
 			const visited = new Set<string>();
 			const headers =
@@ -46,8 +46,8 @@ export function pagination(raw: GitHubClient['raw']): Pick<GitHubClient, 'pages'
 			return Stream.paginate(undefined as string | undefined, (next) =>
 				Effect.gen(function* () {
 					const response = yield* next
-						? raw<A>(`GET ${next}`, { headers })
-						: raw<A>(route, { ...parameters });
+						? raw<A>(`GET ${next}`, { headers }, policy)
+						: raw<A>(route, { ...parameters }, policy);
 					visited.add(response.url);
 					const following = yield* Effect.try({
 						try: () => nextPage(response),
@@ -66,8 +66,8 @@ export function pagination(raw: GitHubClient['raw']): Pick<GitHubClient, 'pages'
 			);
 		});
 	}
-	function items<A>(route: string, parameters?: object) {
-		return pages(route, parameters).pipe(
+	function items<A>(route: string, parameters?: object, policy?: GitHubRequestOptions) {
+		return pages(route, parameters, policy).pipe(
 			Stream.flatMap(({ data }) => {
 				const values: readonly A[] | undefined = pageItems(data);
 				return values

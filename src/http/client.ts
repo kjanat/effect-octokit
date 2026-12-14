@@ -11,7 +11,7 @@ import {
 } from 'effect';
 import type { HttpClientError, HttpClientResponse } from 'effect/http';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
-import type { GitHubClient, GitHubOptions, GitHubResponse } from './model.ts';
+import type { GitHubClient, GitHubOptions, GitHubRequestOptions, GitHubResponse } from './model.ts';
 import { GitHubError } from './model.ts';
 import { pagination } from './pagination.ts';
 import { normalizeBaseUrl, prepare } from './request.ts';
@@ -37,6 +37,16 @@ function readBody(
 	return response.arrayBuffer;
 }
 
+function secondaryLimit(data: unknown, decoder: GitHubOptions['decodeErrorBody']) {
+	// A bounded decoder may return the JSON prefix before the rest of the object arrives.
+	const message = Predicate.isString(data)
+		? decoder?.prefixMessage?.(data)
+		: Predicate.hasProperty(data, 'message')
+			? data.message
+			: undefined;
+	return Predicate.isString(message) && /secondary rate limit|abuse detection/i.test(message);
+}
+
 function milliseconds(seconds: string | undefined) {
 	if (!seconds || !/^\d+$/.test(seconds)) return;
 	const value = Number(seconds) * 1000;
@@ -54,7 +64,6 @@ function createClient(
 	waitForTurn: Effect.Effect<void>,
 ): GitHubClient {
 	const scopedClient = HttpClient.withScope(http);
-	const downloadClient = HttpClient.followRedirects(scopedClient, 5);
 	const token = options.token ?? Effect.succeed(options.auth);
 	const fetch = options.fetch;
 	const transport =
@@ -67,6 +76,7 @@ function createClient(
 	const execute = Effect.fnUntraced(function* (
 		route: string,
 		parameters: Record<string, unknown>,
+		policy?: GitHubRequestOptions,
 		bufferedAttempt?: { read: boolean },
 	) {
 		const prepared = yield* Effect.try({
@@ -88,7 +98,9 @@ function createClient(
 			bufferedAttempt && !options.httpClient && options.etagCache
 				? yield* options.etagCache(request, http)
 				: undefined;
-		const transportClient = cache?.client ?? (read ? downloadClient : scopedClient);
+		const follow = read && (policy?.followRedirects ?? options.followRedirects ?? true);
+		const client = cache?.client ?? scopedClient;
+		const transportClient = follow ? HttpClient.followRedirects(client, 5) : client;
 		yield* waitForTurn;
 		const exchange = transportClient.execute(request).pipe(
 			Effect.provideService(FetchHttpClient.RequestInit, { redirect: 'manual' }),
@@ -105,17 +117,14 @@ function createClient(
 			if (restored) return { response, restored };
 		}
 		if (status < 200 || status >= 300) {
-			const data: unknown = yield* readBody(response).pipe(Effect.orElseSucceed(() => undefined));
+			const data = yield* options.decodeErrorBody?.(response) ??
+				readBody(response).pipe(Effect.orElseSucceed(() => undefined));
 			const primary = (status === 403 || status === 429) && headers['x-ratelimit-remaining'] === '0';
 			const limited =
 				primary ||
 				status === 429 ||
 				(status === 403 &&
-					(headers['retry-after'] !== undefined ||
-						(Predicate.isObject(data) &&
-							Predicate.hasProperty(data, 'message') &&
-							Predicate.isString(data.message) &&
-							/secondary rate limit|abuse detection/i.test(data.message))));
+					(headers['retry-after'] !== undefined || secondaryLimit(data, options.decodeErrorBody)));
 			const reset = primary ? milliseconds(headers['x-ratelimit-reset']) : undefined;
 			const untilReset = reset === undefined ? undefined : reset - (yield* Clock.currentTimeMillis);
 			const delay = milliseconds(headers['retry-after']);
@@ -131,30 +140,33 @@ function createClient(
 		return { response, cache };
 	});
 
-	function raw<A>(route: string, parameters?: object): Effect.Effect<GitHubResponse<A>, GitHubError>;
-	function raw(route: string, parameters: object = {}) {
-		return Effect.suspend(() => runRequest(route, parameters)).pipe(redactedSpan('GitHub.request'));
-	}
-	function runRequest(route: string, parameters: object) {
-		const attempt = { read: true };
-		const operation = Effect.scoped(
-			Effect.gen(function* () {
-				const { response, cache, restored } = yield* execute(route, { ...parameters }, attempt);
-				if (restored) return restored;
-				const { status, headers } = response;
-				const data: unknown = yield* readBody(response).pipe(
-					Effect.mapError(() => new GitHubError({ message: 'Invalid GitHub response', status, headers })),
-				);
-				if (cache) yield* cache.save(response, data);
-				return { data, status, headers, url: response.url || response.request.url };
-			}),
-		).pipe(redactedSpan('GitHub.attempt'));
-		return options.retries && /^(GET|HEAD) /.test(route)
-			? Effect.retry(operation, {
-					schedule: Schedule.recurs(options.retries).pipe(Schedule.modifyDelay(retryDelay)),
-					while: (failure: GitHubError) => attempt.read && failure.isRetryable,
-				})
-			: operation;
+	function raw<A>(
+		route: string,
+		parameters?: object,
+		policy?: GitHubRequestOptions,
+	): Effect.Effect<GitHubResponse<A>, GitHubError>;
+	function raw(route: string, parameters: object = {}, policy?: GitHubRequestOptions) {
+		return Effect.suspend(() => {
+			const attempt = { read: true };
+			const operation = Effect.scoped(
+				Effect.gen(function* () {
+					const { response, cache, restored } = yield* execute(route, { ...parameters }, policy, attempt);
+					if (restored) return restored;
+					const { status, headers } = response;
+					const data: unknown = yield* readBody(response).pipe(
+						Effect.mapError(() => new GitHubError({ message: 'Invalid GitHub response', status, headers })),
+					);
+					if (cache) yield* cache.save(response, data);
+					return { data, status, headers, url: response.url || response.request.url };
+				}),
+			).pipe(redactedSpan('GitHub.attempt'));
+			return options.retries && /^(GET|HEAD) /.test(route)
+				? Effect.retry(operation, {
+						schedule: Schedule.recurs(options.retries).pipe(Schedule.modifyDelay(retryDelay)),
+						while: (failure: GitHubError) => attempt.read && failure.isRetryable,
+					})
+				: operation;
+		}).pipe(redactedSpan('GitHub.request'));
 	}
 	return {
 		baseUrl,
@@ -166,9 +178,9 @@ function createClient(
 					: 'anonymous',
 		raw,
 		request: raw,
-		bodyStream: (route, parameters = {}) =>
+		bodyStream: (route, parameters = {}, policy) =>
 			Stream.unwrap(
-				execute(route, parameters).pipe(
+				execute(route, parameters, policy).pipe(
 					Effect.map(({ response }) => response.stream.pipe(Stream.mapError(transportFailure))),
 				),
 			),

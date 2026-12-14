@@ -23,6 +23,8 @@ The default client uses `https://api.github.com` and sends `2026-03-10` in the `
 | `httpClient`, `fetch`           | Supply an Effect HTTP client or replace the fetch function used by the default transport.                                                            |
 | `beforeRequest`                 | Receives the signed request and returns an Effect with the request to send.                                                                          |
 | `afterResponse`                 | Runs on the HTTP response before the client checks its status or reads its body.                                                                     |
+| `followRedirects`               | Follow up to five redirects on GET and HEAD by default. Writes never follow redirects.                                                               |
+| `decodeErrorBody`               | Choose how to [read HTTP error bodies](failures.md#limit-error-bodies).                                                                              |
 | `etagCache`                     | [Revalidate cached GET responses](conditional-requests.md) with `If-None-Match`.                                                                     |
 | `retries`, `minRequestInterval` | Set the number of [extra read attempts](failures.md#limit-retries) and the minimum time between request starts on this client. Both default to zero. |
 
@@ -31,6 +33,8 @@ The default client uses `https://api.github.com` and sends `2026-03-10` in the `
 - `github.request(route, params)` infers the parameters and response from a [REST route](upstream/rest/README.md). The response contains `data`, `status`, `headers` and `url`. Failures use [GitHubError](failures.md).
 - `github.pages(route, params)` and `github.items(route, params)` return [streams](pagination.md) of responses and records respectively.
 - `github.raw(route, params)` accepts a custom route and returns `unknown` data by default. `github.bodyStream(route, params)` streams response bytes.
+
+All five methods accept an optional third argument of type `GitHubRequestOptions`. For example, `github.raw('GET /archive', {}, { followRedirects: false })` exposes a redirect as a `GitHubError` with its status and `headers?.location`. The override applies to retries, cache revalidation and every page of this call.
 
 Import `Route` from the package root to constrain a route argument. For a route type `R`, `ArgumentsOf<R>` gives the argument tuple and `ResponseData<R>` gives the type of `data`. Use `GitHubResponse<ResponseData<R>>` for the whole response. Type-only imports add no runtime schemas to your bundle.
 
@@ -45,6 +49,7 @@ Append the path to the package name. For example, import `graphql` from `@kjanat
 | `/rest`                                                                    | Look up `routes[id]`, validate requests and responses with `operation(id)` or decode webhook payloads with `webhookSchema`.                                                |
 | `/rest/actions`, `/rest/checks`, `/rest/git`, `/rest/pulls`, `/rest/repos` | Import `operation` and `routes` for one REST resource.                                                                                                                     |
 | `/rest/webhooks`                                                           | Import `webhookSchema` for payload validation.                                                                                                                             |
+| `/transport`                                                               | Use `boundedErrorBody` to limit error diagnostics by byte count and time.                                                                                                  |
 | `/etag`                                                                    | Use `makeInMemoryETagCache` for a local cache or `makeETagCache` for your own store.                                                                                       |
 | `/graphql`                                                                 | Run `graphql(document, resultSchema, variables)` or stream a connection with `graphqlPages`.                                                                               |
 | `/reads`                                                                   | [Batch repository, issue and pull request reads](reads.md) with `GitHubReads`. Install `graphql@^17` for `read.query`.                                                     |

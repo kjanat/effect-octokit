@@ -74,10 +74,7 @@ export function makeETagCache<E>(store: ETagStore<E>) {
 			: request;
 		// Add the validator only on the first hop. A redirect must never forward it to another resource.
 		const client = cached
-			? HttpClient.followRedirects(
-					HttpClient.withScope(HttpClient.make((hop) => http.execute(hop === request ? conditional : hop))),
-					5,
-				)
+			? HttpClient.withScope(HttpClient.make((hop) => http.execute(hop === request ? conditional : hop)))
 			: undefined;
 		// A Promise-backed mutation can outlive its caller. Hold the lock until it settles.
 		const remove = () => store.remove(key).pipe(Effect.ignore, Effect.uninterruptible);

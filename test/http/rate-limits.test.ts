@@ -3,6 +3,7 @@ import { Clock, Effect, Fiber } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { GitHubError, makeGitHub, safeDiagnostic } from '../../src/index.ts';
+import { boundedErrorBody } from '../../src/transport.ts';
 
 const failureFor = (status: number, headers: Record<string, string> = {}, message = '') =>
 	Effect.gen(function* () {
@@ -173,4 +174,45 @@ test('elapsed resets use increasing fallback delays for the client and Workflow'
 			expect(explicit.toWorkflowFailure(2).retryAfterMs).toBe(3000);
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
+});
+
+test('truncated 403 diagnostics distinguish rate limits from unrelated fields', async () => {
+	for (const [message, kind] of [
+		['Exceeded secondary rate limit', 'SecondaryRateLimit'],
+		['Abuse detection triggered', 'SecondaryRateLimit'],
+		['Forbidden', 'PermissionDenied'],
+	] as const) {
+		const body = JSON.stringify({ message, detail: 'secondary rate limit', padding: 'x'.repeat(100) });
+		const github = await Effect.runPromise(
+			makeGitHub({
+				decodeErrorBody: boundedErrorBody({ maxBytes: 64 }),
+				fetch: async () => new Response(body, { status: 403 }),
+			}),
+		);
+		const error = await Effect.runPromise(Effect.flip(github.raw('GET /user')));
+		expect(error.data).toBe(body.slice(0, 64));
+		expect(error.kind).toBe(kind);
+		expect(error.isRetryable).toBe(kind === 'SecondaryRateLimit');
+	}
+});
+
+test('bounded 403 classification reads only the top-level message, in any order', async () => {
+	for (const [prefix, limited] of [
+		['{"documentation_url":"https://example.org","message":"Exceeded secondary rate limit"', true],
+		[String.raw`{"errors":[{"message":"denied"}],"message":"secondary\u0020rate limit"`, true],
+		[String.raw`{"detail":"} \"message\":","message":"abuse detection"`, true],
+		['{"errors":[{"message":"secondary rate limit"}],"message":"Forbidden"', false],
+		['{"detail":"secondary rate limit","message":"Forbidden"', false],
+		['{"detail":{"message":"abuse detection"}', false],
+	] as const) {
+		const github = await Effect.runPromise(
+			makeGitHub({
+				decodeErrorBody: boundedErrorBody({ maxBytes: 128 }),
+				fetch: async () => new Response(`${prefix},"padding":"${'x'.repeat(160)}"}`, { status: 403 }),
+			}),
+		);
+		const error = await Effect.runPromise(Effect.flip(github.raw('GET /user')));
+		expect(error.kind).toBe(limited ? 'SecondaryRateLimit' : 'PermissionDenied');
+		expect(error.isRetryable).toBe(limited);
+	}
 });
