@@ -3,6 +3,7 @@ import { Clock, Effect, Fiber } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { GitHubError, makeGitHub, safeDiagnostic } from '../../src/index.ts';
+import { boundedErrorBody } from '../../src/transport.ts';
 
 const failureFor = (status: number, headers: Record<string, string> = {}, message = '') =>
 	Effect.gen(function* () {
@@ -173,4 +174,24 @@ test('elapsed resets use increasing fallback delays for the client and Workflow'
 			expect(explicit.toWorkflowFailure(2).retryAfterMs).toBe(3000);
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
+});
+
+test('truncated 403 diagnostics distinguish rate limits from unrelated fields', async () => {
+	for (const [message, kind] of [
+		['Exceeded secondary rate limit', 'SecondaryRateLimit'],
+		['Abuse detection triggered', 'SecondaryRateLimit'],
+		['Forbidden', 'PermissionDenied'],
+	] as const) {
+		const body = JSON.stringify({ message, detail: 'secondary rate limit', padding: 'x'.repeat(100) });
+		const github = await Effect.runPromise(
+			makeGitHub({
+				decodeErrorBody: boundedErrorBody({ maxBytes: 64 }),
+				fetch: async () => new Response(body, { status: 403 }),
+			}),
+		);
+		const error = await Effect.runPromise(Effect.flip(github.raw('GET /user')));
+		expect(error.data).toBe(body.slice(0, 64));
+		expect(error.kind).toBe(kind);
+		expect(error.isRetryable).toBe(kind === 'SecondaryRateLimit');
+	}
 });

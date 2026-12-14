@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- GET and HEAD requests can expose redirects through `followRedirects: false` on the client or an individual call.
+- `boundedErrorBody` from `@kjanat/effect-octokit/transport` limits error diagnostics by byte count and time.
+
 ### Fixed
 
 - Apps sharing an installation token store now finish pending writes before invalidating the same token, even if the caller cancels the lookup.

@@ -29,6 +29,21 @@ console.log(await Effect.runPromise(lookup.pipe(Effect.provide(GitHub.layer())))
 
 `safeDiagnostic(error)` returns only `_tag`, `status` and `requestId`. The ID comes from GitHub’s `x-github-request-id` response header. A transport failure can leave both the status and the ID undefined. Keep the full error inside your program because `data`, `headers` and `cause` can contain private information.
 
+## Limit error bodies
+
+Use the optional decoder to limit how much of a failed response the client reads. Successful downloads are unaffected.
+
+```ts
+import { GitHub } from '@kjanat/effect-octokit';
+import { boundedErrorBody } from '@kjanat/effect-octokit/transport';
+
+const layer = GitHub.layer({
+  decodeErrorBody: boundedErrorBody({ maxBytes: 8192, timeout: '2 seconds' }),
+});
+```
+
+The decoder parses JSON when the stream ends before the limit. At the exact limit it returns text, since waiting for another chunk to confirm completion could stall the request. A zero limit, timeout or read failure leaves it undefined. Status and headers remain available. A 403 without rate limit headers can only be recognized as throttling if the retained message contains the relevant phrase.
+
 ## Limit retries
 
 The default client makes one attempt. Use `GitHub.layer({ retries: 2 })` for up to three attempts per eligible GET or HEAD request, including each page of a REST stream. The client retries transport failures, server errors, 429 responses and 403 responses that indicate throttling. It uses a numeric `retry-after` delay or the rate limit reset time when available, then falls back to exponential backoff.

@@ -307,3 +307,28 @@ for (const evict of [false, true]) {
 		expect(JSON.parse(value ?? 'null')?.data).toEqual({ id: 2 });
 	});
 }
+
+test('conditional GETs respect both client and request redirect settings', async () => {
+	const calls: (string | null)[] = [];
+	const github = await run(
+		makeGitHub({
+			etagCache: makeInMemoryETagCache(),
+			followRedirects: false,
+			fetch: async (url, init) => {
+				calls.push(validator(init));
+				if (calls.length === 1) return modified();
+				return url.endsWith('/user')
+					? Response.redirect('https://cdn.example/archive')
+					: Response.json({ id: 2 });
+			},
+		}),
+	);
+	await run(github.raw('GET /user'));
+	const failure = await run(Effect.flip(github.raw('GET /user')));
+	expect(failure.status).toBe(302);
+	expect(failure.headers?.location).toBe('https://cdn.example/archive');
+	expect(calls).toEqual([null, etag]);
+	const followed = await run(github.request('GET /user', undefined, { followRedirects: true }));
+	expect(followed.data.id).toBe(2);
+	expect(calls).toEqual([null, etag, etag, null]);
+});

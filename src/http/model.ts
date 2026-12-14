@@ -60,6 +60,11 @@ export class GitHubError extends Data.TaggedError('GitHubError')<{
 	}
 }
 
+export interface GitHubRequestOptions {
+	/** Override the client redirect policy for this read, including retries and subsequent pages. */
+	readonly followRedirects?: boolean;
+}
+
 export interface GitHubOptions {
 	readonly etagCache?: import('../etag.ts').ETagCache;
 	readonly baseUrl?: string;
@@ -90,8 +95,8 @@ export type ResponseData<R extends Route> = Endpoints[R]['response']['data'];
 type ParametersOf<R extends Route> = Endpoints[R]['parameters'] & { readonly headers?: RequestHeaders };
 export type ArgumentsOf<R extends Route> =
 	Record<never, never> extends ParametersOf<R>
-		? [parameters?: ParametersOf<R>]
-		: [parameters: ParametersOf<R>];
+		? [parameters?: ParametersOf<R>, options?: GitHubRequestOptions]
+		: [parameters: ParametersOf<R>, options?: GitHubRequestOptions];
 type ArrayItem<A> = A extends ReadonlyArray<infer T> ? T : never;
 type PageItem<A> =
 	A extends ReadonlyArray<infer T>
@@ -114,8 +119,13 @@ export interface GitHubClient {
 	raw<A = unknown>(
 		route: string,
 		parameters?: Record<string, unknown>,
+		options?: GitHubRequestOptions,
 	): Effect.Effect<GitHubResponse<A>, GitHubError>;
-	bodyStream(route: string, parameters?: Record<string, unknown>): Stream.Stream<Uint8Array, GitHubError>;
+	bodyStream(
+		route: string,
+		parameters?: Record<string, unknown>,
+		options?: GitHubRequestOptions,
+	): Stream.Stream<Uint8Array, GitHubError>;
 	pages<R extends Route>(
 		route: R,
 		...args: ArgumentsOf<R>

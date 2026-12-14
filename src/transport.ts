@@ -2,40 +2,44 @@ import type { Duration } from 'effect';
 import { Effect, Stream } from 'effect';
 import type { HttpClientResponse } from 'effect/http';
 
-/** Read at most maxBytes of an HTTP error body, returning JSON when complete or the text prefix otherwise. */
+/** Parse JSON on EOF. At the byte limit, return text without waiting for another chunk. */
 export function boundedErrorBody(options: { readonly maxBytes: number; readonly timeout?: Duration.Input }) {
 	const { maxBytes, timeout } = options;
 	if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('Invalid error body limit');
-	return (response: HttpClientResponse.HttpClientResponse) =>
-		readErrorBody(response, { maxBytes, timeout }).pipe(Effect.orElseSucceed(() => undefined));
+	return (response: HttpClientResponse.HttpClientResponse) => {
+		if (maxBytes === 0) return Effect.undefined;
+		const read = readErrorBody(response, maxBytes);
+		return (timeout === undefined ? read : read.pipe(Effect.timeout(timeout))).pipe(
+			Effect.orElseSucceed(() => undefined),
+		);
+	};
 }
 
-function readErrorBody(
+const readErrorBody = Effect.fnUntraced(function* (
 	response: HttpClientResponse.HttpClientResponse,
-	options: { readonly maxBytes: number; readonly timeout?: Duration.Input },
+	maxBytes: number,
 ) {
-	if (options.maxBytes === 0) return Effect.undefined;
-	const text = response.stream.pipe(
-		Stream.mapAccum(
-			() => options.maxBytes,
-			(remaining, chunk) => {
-				const size = Math.min(remaining, chunk.byteLength);
-				return [remaining - size, [{ bytes: chunk.subarray(0, size), done: size === remaining }]];
-			},
-		),
+	let remaining = maxBytes;
+	const body = yield* response.stream.pipe(
+		Stream.map((chunk) => {
+			const bytes = chunk.subarray(0, remaining);
+			remaining -= bytes.byteLength;
+			return { bytes, done: remaining === 0 };
+		}),
 		Stream.takeUntil(({ done }) => done),
 		Stream.map(({ bytes }) => bytes),
 		Stream.decodeText(),
 		Stream.mkString,
 	);
-	return (options.timeout === undefined ? text : text.pipe(Effect.timeout(options.timeout))).pipe(
-		Effect.map((body): unknown => {
-			if (body === '') return undefined;
-			try {
-				return JSON.parse(body);
-			} catch {
-				return body;
-			}
-		}),
-	);
+	if (body === '') return undefined;
+	if (remaining === 0) return body;
+	return parseDiagnostic(body);
+});
+
+function parseDiagnostic(body: string): unknown {
+	try {
+		return JSON.parse(body);
+	} catch {
+		return body;
+	}
 }
