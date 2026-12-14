@@ -28,7 +28,7 @@ button {
 	outline: 3px solid var(--mint);
 	outline-offset: 5px;
 }
-.frame {
+.page-width {
 	width: min(1160px, 89vw);
 	margin-inline: auto;
 }
@@ -135,6 +135,7 @@ h1 {
 	margin: 26px 0;
 }
 .actions {
+	flex-wrap: wrap;
 	gap: 15px;
 }
 .primary,
@@ -162,7 +163,7 @@ h1 {
 
 .contract {
 	display: grid;
-	grid-template-columns: 1fr 1.18fr;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
 	gap: 7vw;
 	align-items: center;
 	padding-block: 72px;
@@ -181,21 +182,44 @@ h1 {
 	color: var(--mint);
 	font-size: 0.94rem;
 }
-.editor {
-	overflow: hidden;
+.contract > * {
+	min-width: 0;
+}
+.install {
+	margin: 0;
+	padding: 1rem;
 	border: 1px solid #2f4150;
-	border-radius: 10px;
+	border-radius: 6px;
 	background: #0c1622;
+	color: var(--mint);
+	font: 0.875rem/1.6 ui-monospace, monospace;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
-.snippet {
-	padding: 15px 20px 20px;
+.contract .expressive-code .copy {
+	inset-block-start: 0.3rem;
+	z-index: 2;
 }
-.snippet pre {
-	font:
-		0.84rem/1.7 ui-monospace,
-		monospace;
-	background: transparent;
-	overflow-x: auto;
+.tasks {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	gap: 2rem;
+	border-top: 1px solid var(--line);
+	padding-block: 3rem;
+}
+.tasks h2 {
+	font-size: 1.2rem;
+	margin-bottom: 0.75rem;
+}
+.tasks a {
+	display: block;
+	width: fit-content;
+	padding-block: 0.5rem;
+	color: var(--mint);
+}
+.tasks a:hover,
+.textlink:hover {
+	text-decoration: underline;
 }
 .foot {
 	gap: 24px;
@@ -240,14 +264,18 @@ dialog video {
 	top: 8px;
 }
 @media (max-width: 740px) {
-	.frame {
+	.page-width {
 		width: 90vw;
 	}
 	.nav {
-		height: 60px;
+		min-height: 60px;
+		height: auto;
+		flex-wrap: wrap;
+		gap: 10px;
+		padding-block: 10px;
 	}
 	.navlinks {
-		gap: 15px;
+		gap: 12px;
 		font-size: 0.82rem;
 	}
 	.identity {
@@ -284,14 +312,11 @@ dialog video {
 	}
 
 	.contract {
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 25px;
 		padding-block: 42px;
 	}
 
-	.editor {
-		min-width: 0;
-	}
 	.foot {
 		gap: 12px;
 	}

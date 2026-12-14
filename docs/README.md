@@ -1,10 +1,21 @@
 # GitHub for Effect
 
-[Make your first request](start.md) to read a public repository, then [stream multiple pages](pagination.md) or [handle a failed request](failures.md).
+[Make your first request](start.md) to read a public repository without a token. You can reuse the same program for a private repository by changing the layer that supplies credentials.
 
-## Choose an API
+## Choose how to read data
 
-- [REST operations](upstream/rest/README.md) lists the routes and operation IDs you can call.
-- [GitHub workflows](native-workflows.md) shows how to validate responses, batch reads, query GraphQL, wait for checks, sign users in and receive webhooks.
-- [SDK API](public-api.md) lists imports and explains how to [migrate from 0.2 or 0.1](public-api.md#migrate-from-02-or-01).
-- [Feature coverage](compatibility.md) describes the scope of each feature and how to verify it.
+| Goal                          | Start here                                                                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Call one endpoint             | [Find its REST route](upstream/rest/README.md) or [validate both sides of the request](upstream/rest/README.md#validate-a-rest-operation). |
+| Process a large list          | [Stream individual records or whole pages](pagination.md).                                                                                 |
+| Load several parts of a page  | [Batch repository, issue and pull request reads](reads.md).                                                                                |
+| Select nested fields          | [Write a GraphQL query and decode its result](graphql.md).                                                                                 |
+| Recover from a failed request | [Handle a 404, log a request ID and limit retries](failures.md).                                                                           |
+
+## Automate a repository
+
+- [Run in GitHub Actions](authentication.md#run-in-github-actions) or [connect to GitHub Enterprise Server](enterprise.md).
+- [Update a text file](files.md) or [wait for pull request checks](checks.md).
+- [Read as a GitHub App](apps.md), [sign in a user](oauth.md) or [receive signed webhooks](webhooks.md).
+
+The [SDK reference](public-api.md) covers configuration and imports.

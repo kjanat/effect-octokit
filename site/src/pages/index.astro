@@ -8,6 +8,7 @@ import start from '../../../docs/start.md?raw';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const href = (path: string) => base + path;
+const install = start.split('```sh\n')[1].split('\n```')[0];
 const example = start.split('```ts\n')[1].split('\n```')[0];
 ---
 <!DOCTYPE html>
@@ -29,7 +30,7 @@ const example = start.split('```ts\n')[1].split('\n```')[0];
 	<body>
 		<a class="skip" href="#main">Skip to content</a>
 		<header>
-			<nav class="frame nav" aria-label="Main">
+			<nav class="page-width nav" aria-label="Main">
 				<a class="identity" href={base}><img
 						src={href('brand/mark.svg')}
 						width="32"
@@ -37,9 +38,9 @@ const example = start.split('```ts\n')[1].split('\n```')[0];
 						alt=""
 					>effect-octokit</a>
 				<div class="navlinks">
-					<a href={href('guide/start/')}>Docs</a><a
+					<a href={href('guide/')}>Guides</a><a
 						href={href('guide/upstream/rest/')}
-					>Reference</a><a
+					>REST</a><a
 						href="https://github.com/kjanat/effect-octokit"
 					>GitHub <span aria-hidden="true">↗</span></a>
 				</div>
@@ -53,10 +54,10 @@ const example = start.split('```ts\n')[1].split('\n```')[0];
 					alt=""
 					fetchpriority="high"
 				>
-				<div class="frame front">
+				<div class="page-width front">
 					<h1>GitHub API<br>for <em>Effect</em></h1>
 					<p class="lead">
-						Read repositories, stream issues and handle GitHub API errors with Effect.
+						Call typed REST routes and GraphQL queries from TypeScript. Stream results, handle failures and cancel requests with Effect.
 					</p>
 					<div class="actions">
 						<a class="primary" href={href('guide/start/')}
@@ -69,26 +70,46 @@ const example = start.split('```ts\n')[1].split('\n```')[0];
 					</div>
 				</div>
 			</section>
-			<section class="frame contract" aria-labelledby="contract-title">
+			<section class="page-width contract" aria-labelledby="contract-title">
 				<div>
-					<h2 id="contract-title">Read a repository</h2>
+					<h2 id="contract-title">Try a public request</h2>
 					<p class="bodycopy">
-						Provide a GitHub client with a layer. This example fetches a repository and prints its full name.
-					</p><a class="textlink" href={href('guide/pagination/')}>Read multiple
-						pages <span aria-hidden="true">↗</span></a>
+						Install the client and Effect, then save the example as <code>request.ts</code>.
+					</p>
+					<pre class="install"><code>{install}</code></pre>
+					<p class="bodycopy">
+						Run <code>bun request.ts</code> to print <code>Effect-TS/effect</code> without a token.
+					</p>
+					<a class="textlink" href={href('guide/authentication/')}>Access private repositories</a>
 				</div>
-				<div class="editor">
-					<div class="snippet">
-						<Code code={example} lang="ts" frame="none" />
-					</div>
-				</div>
+				<Code code={example} lang="ts" title="request.ts" />
 			</section>
+			<nav class="page-width tasks" aria-label="Task guides">
+				<div>
+					<h2>Read data</h2>
+					<a href={href('guide/pagination/')}>Stream pull requests</a>
+					<a href={href('guide/graphql/')}>Query GraphQL</a>
+					<a href={href('guide/reads/')}>Batch concurrent reads</a>
+				</div>
+				<div>
+					<h2>Automate a repository</h2>
+					<a href={href('guide/checks/')}>Wait for checks</a>
+					<a href={href('guide/files/')}>Commit a file change</a>
+					<a href={href('guide/webhooks/')}>Verify a webhook</a>
+				</div>
+				<div>
+					<h2>Connect your app</h2>
+					<a href={href('guide/apps/')}>Use a GitHub App</a>
+					<a href={href('guide/oauth/')}>Sign in a user</a>
+					<a href={href('guide/enterprise/')}>Connect to GitHub Enterprise</a>
+				</div>
+			</nav>
 		</main>
 		<footer>
-			<div class="frame foot">
+			<div class="page-width foot">
 				<span>effect-octokit</span><a
-					href={href('guide/compatibility/')}
-				>Feature coverage</a><a href="https://github.com/kjanat/effect-octokit"
+					href={href('guide/public-api/')}
+				>Client API</a><a href="https://github.com/kjanat/effect-octokit"
 				>Source ↗</a>
 			</div>
 		</footer>

@@ -9,7 +9,6 @@ import { restIndex } from './rest-index.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const output = join(root, 'site/src/content/docs');
-const sources = ['docs', 'src', 'test', 'tools'];
 const sourceUrl = 'https://github.com/kjanat/effect-octokit/blob/master/';
 
 const markdownFiles = Effect.fnUntraced(function* (
@@ -28,7 +27,6 @@ const markdownFiles = Effect.fnUntraced(function* (
 
 function route(file: string) {
 	return file
-		.replace(/^src\//, 'architecture/')
 		.replace(/^docs\//, 'guide/')
 		.replace(/\/README\.md$|\.md$/, '')
 		.toLowerCase();
@@ -36,7 +34,7 @@ function route(file: string) {
 
 const syncDocs = Effect.fn('docs.sync')(function* (base: string) {
 	const fs = yield* FileSystem.FileSystem;
-	const files = (yield* Effect.forEach(sources, markdownFiles, { concurrency: 4 })).flat();
+	const files = yield* markdownFiles('docs');
 	const routes = new Map(files.map((file) => [file, route(file)]));
 	if (new Set(routes.values()).size !== routes.size) {
 		return yield* Effect.fail(Error('Duplicate documentation route'));
@@ -52,8 +50,8 @@ const syncDocs = Effect.fn('docs.sync')(function* (base: string) {
 			yield* fs.writeFileString(dest, content);
 		}
 	});
-	for (const [slug, body] of reference.pages) {
-		yield* writePage(slug, `REST operations for ${posix.basename(slug)}`, body);
+	for (const [slug, { title, body }] of reference.pages) {
+		yield* writePage(slug, title, body);
 	}
 	for (const [file, slug] of routes) {
 		const raw = yield* fs.readFileString(join(root, file));
@@ -93,15 +91,11 @@ export function repositoryDocs(base: string): AstroIntegration {
 		hooks: {
 			'astro:config:setup': sync,
 			'astro:server:setup': ({ server }) => {
-				const roots = sources.map((dir) => `${join(root, dir)}/`);
-				server.watcher.add(roots);
+				const docs = `${join(root, 'docs')}/`;
+				server.watcher.add(docs);
 				let pending = Promise.resolve();
 				server.watcher.on('all', (_event, path) => {
-					if (
-						path.endsWith('.md') &&
-						roots.some((dir) => path.startsWith(dir)) &&
-						!path.includes('/node_modules/')
-					) {
+					if (path.endsWith('.md') && path.startsWith(docs) && !path.includes('/node_modules/')) {
 						pending = pending.then(sync).catch((error) => server.config.logger.error(String(error)));
 					}
 				});

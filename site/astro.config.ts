@@ -19,19 +19,44 @@ export default defineConfig({
 				Head: './src/components/Head.astro',
 			},
 			sidebar: [
-				{ label: 'Make a request', slug: 'guide/start' },
-				{ label: 'Apps, authentication and PR checks', slug: 'guide/native-workflows' },
-				{ label: 'Read multiple pages', slug: 'guide/pagination' },
-				{ label: 'Handle a failed request', slug: 'guide/failures' },
-				{ label: 'REST operations', slug: 'guide/upstream/rest' },
+				{ label: 'Guides', slug: 'guide' },
 				{
-					label: 'SDK',
-					collapsed: true,
+					label: 'Get started',
 					items: [
-						{ label: 'API', slug: 'guide/public-api' },
-						{ label: 'Feature coverage', slug: 'guide/compatibility' },
-						{ label: 'Source layout', slug: 'architecture' },
-						{ label: 'Development tools', slug: 'tools' },
+						{ label: 'Make your first request', slug: 'guide/start' },
+						{ label: 'Authenticate requests', slug: 'guide/authentication' },
+						{ label: 'Handle failures and retries', slug: 'guide/failures' },
+					],
+				},
+				{
+					label: 'Read data',
+					items: [
+						{ label: 'Stream REST pages', slug: 'guide/pagination' },
+						{ label: 'Query GraphQL', slug: 'guide/graphql' },
+						{ label: 'Batch concurrent reads', slug: 'guide/reads' },
+					],
+				},
+				{
+					label: 'Automate repositories',
+					items: [
+						{ label: 'Wait for pull request checks', slug: 'guide/checks' },
+						{ label: 'Update text files', slug: 'guide/files' },
+						{ label: 'Receive webhooks', slug: 'guide/webhooks' },
+					],
+				},
+				{
+					label: 'Connect applications',
+					items: [
+						{ label: 'Use a GitHub App', slug: 'guide/apps' },
+						{ label: 'Sign in with OAuth', slug: 'guide/oauth' },
+						{ label: 'Connect to GitHub Enterprise', slug: 'guide/enterprise' },
+					],
+				},
+				{
+					label: 'Reference',
+					items: [
+						{ label: 'Client API', slug: 'guide/public-api' },
+						{ label: 'REST operations', slug: 'guide/upstream/rest' },
 					],
 				},
 			],

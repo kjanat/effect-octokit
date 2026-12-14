@@ -9,7 +9,7 @@ Run these commands from the repository root with Bun.
 | `bun run build`                | The distributable JavaScript modules and declarations.                                               |
 | `bun tools/measure-bundles.ts` | The size of bundled entry points.                                                                    |
 
-The [release guide](../docs/releasing.md) covers package verification. The [documentation site](../site/README.md) describes how to preview the guides and render the intro.
+The [release guide](../CONTRIBUTING.md#publishing-a-release) covers package verification. The [documentation site](../site/README.md) describes how to preview the guides and render the intro.
 
 ## Regenerate the REST definitions
 

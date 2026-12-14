@@ -1,10 +1,14 @@
-# Publishing a release
+# Contributing to effect-octokit
+
+Run `bun install --frozen-lockfile` from the repository root. See the [source layout](src/README.md), [tests](test/README.md), [development tools](tools/README.md) and [documentation site](site/README.md) for task-specific commands.
+
+## Publishing a release
 
 The root package is distributed as an npm tarball. Bun resolves the workspace catalogs first, then npm packs the resulting manifest and distribution files. CI publishes from the unpacked directory to a loopback registry and compares the uploaded bytes with the tarball. The site and research workspaces stay private.
 
-Beepboop prepares the version, pushes the `v<version>` tag and starts the [release workflow](../.github/workflows/release.yml). The workflow builds and tests the packed tarball, publishes it to npm through Beepboop and attaches it to the GitHub Release. The publish job uses [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/): npm exchanges the GitHub Actions OIDC identity from the `npm` environment for a short-lived publish token. Beepboop does not supply an npm credential.
+Beepboop [prepares the version](.github/workflows/prepare-release.yml) and [pushes the version tag](.github/workflows/release-main.yml). The [release workflow](.github/workflows/release.yml) builds and tests the tarball, publishes it to npm and attaches it to the GitHub Release. With [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/), npm exchanges the GitHub Actions OIDC identity from the `npm` environment for a short-lived publish token.
 
-Configure the trusted publisher on `@kjanat/effect-octokit` for GitHub Actions: owner `kjanat`, repository `effect-octokit`, workflow filename `release.yml`, environment `npm`. Under **Allowed actions**, enable direct `npm publish`; staged publishing alone is not enough for this workflow. Keep `id-token: write` on the publish job and do not supply `NODE_AUTH_TOKEN`.
+Configure the GitHub Actions trusted publisher on `@kjanat/effect-octokit` for owner `kjanat`, repository `effect-octokit`, workflow filename `release.yml` and environment `npm`. Under **Allowed actions**, enable direct `npm publish`. Keep `id-token: write` on the publish job and leave `NODE_AUTH_TOKEN` unset.
 
 Complete the first successful publish within two days of creating the trusted publisher. If it expires before validation, delete it and recreate it before retrying.
 
