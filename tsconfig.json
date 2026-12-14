@@ -53,6 +53,7 @@
 					"effect/graphql/GraphQL#Operation",
 					"effect/graphql/GraphQL#Result",
 					"effect/graphql/GraphQL#Variables",
+					"effect/graphql/GraphQL#mutation",
 					"effect/graphql/GraphQL#query",
 					"effect/graphql/GraphQLClient#make",
 					"effect/graphql/GraphQLClientError#GraphQLClientError",

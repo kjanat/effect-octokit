@@ -8,11 +8,13 @@ Describe the fields your query returns with Effect Schema. A GraphQL failure inc
 import { GitHub } from '@kjanat/effect-octokit';
 import { graphql } from '@kjanat/effect-octokit/graphql';
 import { Effect, Schema } from 'effect';
+import { GraphQL } from 'effect/graphql';
 
-const viewer = graphql(
-  'query { viewer { login } }',
-  Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
-);
+const Viewer = GraphQL.query('Viewer', {
+  document: 'query Viewer { viewer { login } }',
+  result: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
+});
+const viewer = graphql(Viewer, {});
 const { viewer: user } = await Effect.runPromise(viewer.pipe(Effect.provide(GitHub.layerConfig())));
 console.log(user.login);
 ```
@@ -62,4 +64,24 @@ The client passes `endCursor` as `$cursor` on the next request. Set `cursorVaria
 
 A missing or repeated cursor when another page is due fails the stream with `GitHubGraphQLError`. GitHub can also return errors alongside data. Treat `partialData` as unknown until you decode it. An unexpected response shape can produce a `SchemaError`. [HTTP failures](failures.md) produce a `GitHubError`.
 
-Use `graphql(document, resultSchema, variables, operationName)` for a named mutation. Running the Effect again sends the mutation again. To share independent queries, use [batched reads](reads.md).
+Define a write with `GraphQL.mutation` and call `graphql(operation, variables)`. Both queries and mutations encode variables with the operation schema and decode results with its result schema. The name must match the operation in the document. The client sends the document as written. It does not parse it or run operation middleware.
+
+```ts
+import { graphql } from '@kjanat/effect-octokit/graphql';
+import { Schema } from 'effect';
+import { GraphQL } from 'effect/graphql';
+
+const Star = GraphQL.mutation('Star', {
+  document: `mutation Star($id: ID!) {
+    addStar(input: { starrableId: $id }) { clientMutationId }
+  }`,
+  variables: { id: Schema.String },
+  result: Schema.Struct({
+    addStar: Schema.NullOr(Schema.Struct({ clientMutationId: Schema.NullOr(Schema.String) })),
+  }),
+});
+
+const star = (id: string) => graphql(Star, { id });
+```
+
+The string overload `graphql(document, resultSchema, variables, operationName)` remains available. Running the Effect again sends the mutation again. To share independent queries, use [batched reads](reads.md).

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { Effect, Schema, Stream } from 'effect';
+import { GraphQL } from 'effect/graphql';
 import { graphql, graphqlPages, PageInfoBackward, PageInfoForward } from '../../src/graphql.ts';
 import { GitHub } from '../../src/index.ts';
 
@@ -108,4 +109,55 @@ test('backward pagination follows startCursor and rejects missing and repeated c
 			'GitHubGraphQLError',
 		);
 	}
+});
+
+test('named operations encode variables, select their document operation and decode results', async () => {
+	const Star = GraphQL.mutation('Star', {
+		document: 'mutation Star($id: ID!) { addStar(input: { starrableId: $id }) { clientMutationId } }',
+		variables: { id: Schema.FiniteFromString },
+		result: Schema.Struct({ addStar: Schema.Struct({ clientMutationId: Schema.FiniteFromString }) }),
+	});
+	const requests: unknown[] = [];
+	const layer = GitHub.layer({
+		fetch: async (_, init) => {
+			requests.push(await new Response(init.body).json());
+			return Response.json({ data: { addStar: { clientMutationId: '42' } } });
+		},
+	});
+	const request = graphql(Star, { id: 7 }).pipe(Effect.provide(layer));
+	expect(requests).toHaveLength(0);
+	const id: number = (await Effect.runPromise(request)).addStar.clientMutationId;
+	expect(id).toBe(42);
+	// @ts-expect-error The operation accepts a decoded number, not its wire representation.
+	const invalid = graphql(Star, { id: '7' });
+	expect((await Effect.runPromise(invalid.pipe(Effect.provide(layer), Effect.flip)))._tag).toBe(
+		'SchemaError',
+	);
+	expect(requests).toEqual([{ query: Star.document, operationName: 'Star', variables: { id: '7' } }]);
+});
+
+test('typed queries preserve partial errors and mutations are never automatically replayed', async () => {
+	const viewer = GraphQL.query('Viewer', { document: viewerQuery, result: Viewer });
+	const star = GraphQL.mutation('Star', {
+		document: 'mutation Star { addStar(input: { starrableId: "repo" }) { clientMutationId } }',
+		result: Schema.Struct({ addStar: Schema.Struct({ clientMutationId: Schema.NullOr(Schema.String) }) }),
+	});
+	let calls = 0;
+	const layer = GitHub.layer({
+		retries: 2,
+		fetch: async () =>
+			++calls === 1
+				? Response.json({ data: { viewer: null }, errors: [{ message: 'private' }] })
+				: new Response(null, { status: 503 }),
+	});
+	expect(await Effect.runPromise(graphql(viewer, {}).pipe(Effect.provide(layer), Effect.flip))).toMatchObject(
+		{
+			_tag: 'GitHubGraphQLError',
+			partialData: { viewer: null },
+		},
+	);
+	expect(await Effect.runPromise(graphql(star, {}).pipe(Effect.provide(layer), Effect.flip))).toMatchObject({
+		status: 503,
+	});
+	expect(calls).toBe(2);
 });
