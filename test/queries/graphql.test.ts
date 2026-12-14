@@ -112,9 +112,10 @@ test('backward pagination follows startCursor and rejects missing and repeated c
 });
 
 test('named operations encode variables, select their document operation and decode results', async () => {
+	const idSchema: Schema.Codec<number, string, unknown> = Schema.FiniteFromString;
 	const Star = GraphQL.mutation('Star', {
 		document: 'mutation Star($id: ID!) { addStar(input: { starrableId: $id }) { clientMutationId } }',
-		variables: { id: Schema.FiniteFromString },
+		variables: { id: idSchema },
 		result: Schema.Struct({ addStar: Schema.Struct({ clientMutationId: Schema.FiniteFromString }) }),
 	});
 	const requests: unknown[] = [];
@@ -137,7 +138,8 @@ test('named operations encode variables, select their document operation and dec
 });
 
 test('typed queries preserve partial errors and mutations are never automatically replayed', async () => {
-	const viewer = GraphQL.query('Viewer', { document: viewerQuery, result: Viewer });
+	const result: Schema.Decoder<typeof Viewer.Type> = Viewer;
+	const viewer = GraphQL.query('Viewer', { document: viewerQuery, result });
 	const star = GraphQL.mutation('Star', {
 		document: 'mutation Star { addStar(input: { starrableId: "repo" }) { clientMutationId } }',
 		result: Schema.Struct({ addStar: Schema.Struct({ clientMutationId: Schema.NullOr(Schema.String) }) }),

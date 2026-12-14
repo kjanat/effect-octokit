@@ -29,8 +29,12 @@ export class GitHubGraphQLError extends Schema.TaggedError<
 type Variables = Readonly<Record<string, unknown>>;
 type GraphQLFailure = GitHubGraphQLError | GitHubError | Schema.SchemaError;
 
-type Codec = Schema.Codec<unknown, unknown>;
-export type GitHubOperation = GraphQL.Operation<'query' | 'mutation', string, Codec, Codec>;
+export type GitHubOperation = GraphQL.Operation<
+	'query' | 'mutation',
+	string,
+	Schema.Encoder<unknown>,
+	Schema.Decoder<unknown>
+>;
 
 export function graphql<Op extends GitHubOperation>(
 	operation: Op,
