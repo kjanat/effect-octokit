@@ -23,6 +23,7 @@ export default defineConfig({
 		'rest/pulls': 'src/rest/pulls.ts',
 		'rest/repos': 'src/rest/repos.ts',
 		'rest/webhooks': 'src/rest/webhooks.ts',
+		transport: 'src/transport.ts',
 		webhooks: 'src/webhooks.ts',
 	},
 	tsconfig: 'tsconfig.build.json',

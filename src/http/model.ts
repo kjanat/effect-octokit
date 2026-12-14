@@ -74,8 +74,10 @@ export interface GitHubOptions {
 	readonly retries?: number;
 	/** Follow redirects for GET/HEAD requests (default true). Mutations never follow redirects. */
 	readonly followRedirects?: boolean;
-	/** Limit diagnostic bodies without limiting successful downloads. */
-	readonly errorBody?: { readonly maxBytes: number; readonly timeout?: Duration.Input };
+	/** Override HTTP error-body decoding without affecting successful downloads. */
+	readonly decodeErrorBody?: (
+		response: HttpClientResponse.HttpClientResponse,
+	) => Effect.Effect<unknown, unknown>;
 	readonly minRequestInterval?: Duration.Input;
 	readonly beforeRequest?: (
 		request: HttpClientRequest.HttpClientRequest,

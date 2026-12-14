@@ -37,36 +37,6 @@ function readBody(
 	return response.arrayBuffer;
 }
 
-function readErrorBody(
-	response: HttpClientResponse.HttpClientResponse,
-	options: NonNullable<GitHubOptions['errorBody']>,
-) {
-	if (options.maxBytes === 0) return Effect.undefined;
-	const text = response.stream.pipe(
-		Stream.mapAccum(
-			() => options.maxBytes,
-			(remaining, chunk) => {
-				const size = Math.min(remaining, chunk.byteLength);
-				return [remaining - size, [{ bytes: chunk.subarray(0, size), done: size === remaining }]];
-			},
-		),
-		Stream.takeUntil(({ done }) => done),
-		Stream.map(({ bytes }) => bytes),
-		Stream.decodeText(),
-		Stream.mkString,
-	);
-	return (options.timeout === undefined ? text : text.pipe(Effect.timeout(options.timeout))).pipe(
-		Effect.map((body): unknown => {
-			if (body === '') return undefined;
-			try {
-				return JSON.parse(body);
-			} catch {
-				return body;
-			}
-		}),
-	);
-}
-
 function milliseconds(seconds: string | undefined) {
 	if (!seconds || !/^\d+$/.test(seconds)) return;
 	const value = Number(seconds) * 1000;
@@ -136,7 +106,7 @@ function createClient(
 			if (restored) return { response, restored };
 		}
 		if (status < 200 || status >= 300) {
-			const diagnostic = options.errorBody ? readErrorBody(response, options.errorBody) : readBody(response);
+			const diagnostic = options.decodeErrorBody ? options.decodeErrorBody(response) : readBody(response);
 			const data: unknown = yield* diagnostic.pipe(Effect.orElseSucceed(() => undefined));
 			const primary = (status === 403 || status === 429) && headers['x-ratelimit-remaining'] === '0';
 			const limited =
@@ -211,11 +181,6 @@ function createClient(
 export const makeGitHub = Effect.fn('GitHub.make')(function* (options: GitHubOptions = {}) {
 	if (options.retries !== undefined && (!Number.isSafeInteger(options.retries) || options.retries < 0))
 		return yield* new GitHubError({ message: 'Invalid retry count' });
-	if (
-		options.errorBody &&
-		(!Number.isSafeInteger(options.errorBody.maxBytes) || options.errorBody.maxBytes < 0)
-	)
-		return yield* new GitHubError({ message: 'Invalid error body limit' });
 	const baseUrl = yield* Effect.try({
 		try: () => normalizeBaseUrl(options.baseUrl ?? 'https://api.github.com'),
 		catch: invalidRequest,

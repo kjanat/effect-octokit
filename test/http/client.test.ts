@@ -4,6 +4,7 @@ import { Config, Effect, Exit, Fiber, Redacted, Stream, Tracer } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { GitHub, makeGitHub, safeDiagnostic } from '../../src/index.ts';
+import { boundedErrorBody } from '../../src/transport.ts';
 
 const run = Effect.runPromise;
 const repo = { owner: 'alice', repo: 'example' };
@@ -145,7 +146,7 @@ test('error body limits retain complete JSON diagnostics and stop reading oversi
 	let cancelled = false;
 	const github = await run(
 		makeGitHub({
-			errorBody: { maxBytes: 32, timeout: '2 seconds' },
+			decodeErrorBody: boundedErrorBody({ maxBytes: 32, timeout: '2 seconds' }),
 			fetch: async (url) =>
 				url.endsWith('/small')
 					? Response.json({ message: 'missing' }, { status: 404 })

@@ -43,6 +43,7 @@
 		"./rest/pulls": "./dist/rest/pulls.mjs",
 		"./rest/repos": "./dist/rest/repos.mjs",
 		"./rest/webhooks": "./dist/rest/webhooks.mjs",
+		"./transport": "./dist/transport.mjs",
 		"./webhooks": "./dist/webhooks.mjs",
 		"./package.json": "./package.json"
 	},
