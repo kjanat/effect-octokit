@@ -4,7 +4,12 @@ A 404 response can mean a repository is missing or private. This program returns
 
 ```ts
 import { GitHub, safeDiagnostic } from '@kjanat/effect-octokit';
+import { boundedErrorBody } from '@kjanat/effect-octokit/transport';
 import { Console, Effect } from 'effect';
+
+const layer = GitHub.layer({
+  decodeErrorBody: boundedErrorBody({ maxBytes: 8192, timeout: '2 seconds' }),
+});
 
 const lookup = Effect.gen(function* () {
   const github = yield* GitHub;
@@ -22,7 +27,7 @@ const lookup = Effect.gen(function* () {
       Effect.tapError((error) => Console.error(safeDiagnostic(error))),
     );
 });
-console.log(await Effect.runPromise(lookup.pipe(Effect.provide(GitHub.layer()))));
+console.log(await Effect.runPromise(lookup.pipe(Effect.provide(layer))));
 ```
 
 ## Diagnose the failure
@@ -31,16 +36,7 @@ console.log(await Effect.runPromise(lookup.pipe(Effect.provide(GitHub.layer())))
 
 ## Limit error bodies
 
-Use the optional decoder to limit how much of a failed response the client reads. Successful downloads are unaffected.
-
-```ts
-import { GitHub } from '@kjanat/effect-octokit';
-import { boundedErrorBody } from '@kjanat/effect-octokit/transport';
-
-const layer = GitHub.layer({
-  decodeErrorBody: boundedErrorBody({ maxBytes: 8192, timeout: '2 seconds' }),
-});
-```
+The example uses `boundedErrorBody` to read up to 8 KiB of a failed response within two seconds. Successful downloads are unaffected.
 
 The decoder parses JSON when the stream ends before the limit. At the exact limit it returns text, since waiting for another chunk to confirm completion could stall the request. A zero limit, timeout or read failure leaves it undefined. Status and headers remain available. A 403 without rate limit headers can only be recognized as throttling if the retained message contains the relevant phrase.
 

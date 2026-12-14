@@ -21,7 +21,12 @@ runMain(
 			join(temp, 'tsconfig.json'),
 			JSON.stringify({
 				extends: '../../tsconfig.json',
-				compilerOptions: { paths: { '@kjanat/effect-octokit': ['../../src/index.ts'] } },
+				compilerOptions: {
+					paths: {
+						'@kjanat/effect-octokit': ['../../src/index.ts'],
+						'@kjanat/effect-octokit/transport': ['../../src/transport.ts'],
+					},
+				},
 				include: ['./*.ts'],
 			}),
 		);
