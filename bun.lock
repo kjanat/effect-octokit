@@ -10,7 +10,7 @@
       "devDependencies": {
         "@biomejs/biome": "catalog:",
         "@effect/tsgo": "catalog:",
-        "@kprint/kprint": "^0.66.0",
+        "@kprint/kprint": "latest",
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
         "oxlint": "catalog:",
