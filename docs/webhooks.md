@@ -6,7 +6,7 @@ Pass the original request body to the handler so it can verify GitHub’s signat
 
 ```ts
 import { webhooksHandler } from '@kjanat/effect-octokit/middleware/web';
-import { webhookSchema } from '@kjanat/effect-octokit/rest';
+import { webhookSchema } from '@kjanat/effect-octokit/rest/webhooks';
 import { makeWebhooks } from '@kjanat/effect-octokit/webhooks';
 import { Config, Console, Effect } from 'effect';
 

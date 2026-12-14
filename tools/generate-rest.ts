@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Schema } from 'effect';
+import { generateRestDomains } from './generate-rest-domains.ts';
 import type { Definition, Specification } from './rest-types.ts';
 import { generateEndpoints, keyOfReference, operationSchemas, readOperations } from './rest-types.ts';
 
@@ -90,15 +91,17 @@ const operations = Object.fromEntries(
 		return [r.route, { parameters: compact(parameters), response: compact(response) }];
 	}),
 );
-await writeFile(
-	join(output, 'schemas.json'),
-	`${JSON.stringify({ components, operations, webhookReferences }, null, 2)}\n`,
+await generateRestDomains(
+	join(output, 'rest'),
+	banner,
+	operationRoutes,
+	operations,
+	components,
+	webhookReferences,
 );
 execFileSync(process.execPath, [
 	'fmt',
 	'--no-script',
 	'--ignore-path=/dev/null',
-	...['endpoints.ts', 'routes.ts', 'webhook-names.ts', 'transport.ts', 'schemas.json'].map((f) =>
-		join(output, f),
-	),
+	...['endpoints.ts', 'routes.ts', 'webhook-names.ts', 'transport.ts'].map((f) => join(output, f)),
 ]);

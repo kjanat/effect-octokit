@@ -13,6 +13,9 @@ export interface GitHubResponse<A> {
 	readonly url: string;
 }
 
+export type GitHubErrorKind =
+	'PrimaryRateLimit' | 'SecondaryRateLimit' | 'PermissionDenied' | 'Http' | 'Transport' | 'Other';
+
 export class GitHubError extends Data.TaggedError('GitHubError')<{
 	readonly message: string;
 	readonly status?: number;
@@ -20,7 +23,31 @@ export class GitHubError extends Data.TaggedError('GitHubError')<{
 	readonly cause?: unknown;
 	readonly data?: unknown;
 	readonly retryable?: boolean;
+	readonly serverDelayMs?: number;
 }> {
+	get kind(): GitHubErrorKind {
+		if (this.status === 403 || this.status === 429) {
+			if (this.headers?.['x-ratelimit-remaining'] === '0') return 'PrimaryRateLimit';
+			return this.isRetryable ? 'SecondaryRateLimit' : 'PermissionDenied';
+		}
+		if (this.status !== undefined) return 'Http';
+		return this.isRetryable ? 'Transport' : 'Other';
+	}
+	get isRetryable() {
+		return this.retryable === true;
+	}
+	get retryAfterMs() {
+		if (!this.isRetryable) return undefined;
+		return this.serverDelayMs ?? (this.status === 403 || this.status === 429 ? 60_000 : 1000);
+	}
+	toWorkflowFailure() {
+		return {
+			...safeDiagnostic(this),
+			kind: this.kind,
+			isRetryable: this.isRetryable,
+			retryAfterMs: this.retryAfterMs,
+		};
+	}
 	[Symbol.for('nodejs.util.inspect.custom')]() {
 		return safeDiagnostic(this);
 	}
@@ -30,6 +57,7 @@ export class GitHubError extends Data.TaggedError('GitHubError')<{
 }
 
 export interface GitHubOptions {
+	readonly etagCache?: import('../etag.ts').ETagCache;
 	readonly baseUrl?: string;
 	readonly auth?: Secret;
 	readonly token?: Effect.Effect<Secret | undefined, GitHubError>;

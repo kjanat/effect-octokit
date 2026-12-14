@@ -16,3 +16,5 @@ export const makeActionsClient = Effect.fn('GitHub.makeActionsClient')(function*
 });
 
 export const actionsLayer = (options?: GitHubOptions) => Layer.effect(GitHub, makeActionsClient(options));
+
+export * from './actions/oidc.ts';

@@ -24,6 +24,7 @@
 		"./auth": "./dist/auth.mjs",
 		"./checks": "./dist/checks.mjs",
 		"./enterprise": "./dist/enterprise.mjs",
+		"./etag": "./dist/etag.mjs",
 		"./files": "./dist/files.mjs",
 		"./graphql": "./dist/graphql.mjs",
 		"./middleware/lambda": "./dist/middleware/lambda.mjs",
@@ -32,6 +33,12 @@
 		"./oauth": "./dist/oauth.mjs",
 		"./reads": "./dist/reads.mjs",
 		"./rest": "./dist/rest.mjs",
+		"./rest/actions": "./dist/rest/actions.mjs",
+		"./rest/checks": "./dist/rest/checks.mjs",
+		"./rest/git": "./dist/rest/git.mjs",
+		"./rest/pulls": "./dist/rest/pulls.mjs",
+		"./rest/repos": "./dist/rest/repos.mjs",
+		"./rest/webhooks": "./dist/rest/webhooks.mjs",
 		"./webhooks": "./dist/webhooks.mjs",
 		"./package.json": "./package.json"
 	},
@@ -62,21 +69,25 @@
 		"test": "bun test test",
 		"typecheck": "tsrs --project tsconfig.json"
 	},
-	"dependencies": {
-		"graphql": "catalog:"
-	},
 	"devDependencies": {
 		"@biomejs/biome": "catalog:",
 		"@effect/tsgo": "catalog:",
 		"@kprint/kprint": "latest",
 		"@types/bun": "catalog:",
 		"@types/node": "catalog:",
+		"graphql": "catalog:",
 		"oxlint": "catalog:",
 		"tsdown": "catalog:",
 		"tsrs": "catalog:"
 	},
 	"peerDependencies": {
-		"effect": "catalog:"
+		"effect": "catalog:",
+		"graphql": "catalog:"
+	},
+	"peerDependenciesMeta": {
+		"graphql": {
+			"optional": true
+		}
 	},
 	"packageManager": "bun@1.4.5",
 	"publishConfig": {

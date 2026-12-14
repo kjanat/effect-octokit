@@ -33,7 +33,7 @@ const { data } = await Effect.runPromise(repository.pipe(Effect.provide(GitHub.l
 console.log(data.full_name);
 ```
 
-Running the Effect starts the request. Interrupting its fiber cancels the active fetch. If you also need runtime validation, use [`operation('repos/get')`](https://effect-octokit.kjanat.dev/guide/upstream/rest/#validate-a-rest-operation). Only the `/rest` import loads the full REST and webhook schemas.
+Running the Effect starts the request. Interrupting its fiber cancels the active fetch. If you also need runtime validation, use [`operation('repos/get')`](https://effect-octokit.kjanat.dev/guide/upstream/rest/#validate-a-rest-operation). Import `operation` from `@kjanat/effect-octokit/rest/repos` to load only the schemas needed for repository operations.
 
 ## Authenticate
 
@@ -73,4 +73,7 @@ console.log(Array.from(await Effect.runPromise(titles.pipe(Effect.provide(GitHub
 - [Batch related reads](https://effect-octokit.kjanat.dev/guide/reads/)
 - [Update a text file](https://effect-octokit.kjanat.dev/guide/files/)
 - [Run in GitHub Actions](https://effect-octokit.kjanat.dev/guide/authentication/#run-in-github-actions)
+- [Verify a GitHub Actions OIDC token](https://effect-octokit.kjanat.dev/guide/oidc/)
+- [Poll with ETags](https://effect-octokit.kjanat.dev/guide/conditional-requests/)
+- [Use Cloudflare Workers and Workflows](https://effect-octokit.kjanat.dev/guide/workers/)
 - [Receive a signed webhook](https://effect-octokit.kjanat.dev/guide/webhooks/)

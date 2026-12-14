@@ -1,0 +1,7 @@
+{
+	"organization-actions-secret": {"type":"object","required":["name","created_at","updated_at","visibility"],"properties":{"name":{"type":"string"},"created_at":{"type":"string"},"updated_at":{"type":"string"},"visibility":{"type":"string","enum":["all","private","selected"]},"selected_repositories_url":{"type":"string"}}},
+	"actions-public-key": {"type":"object","required":["key_id","key"],"properties":{"key_id":{"type":"string"},"key":{"type":"string"},"id":{"type":"integer"},"url":{"type":"string"},"title":{"type":"string"},"created_at":{"type":"string"}}},
+	"organization-actions-variable": {"type":"object","required":["name","value","created_at","updated_at","visibility"],"properties":{"name":{"type":"string"},"value":{"type":"string"},"created_at":{"type":"string"},"updated_at":{"type":"string"},"visibility":{"type":"string","enum":["all","private","selected"]},"selected_repositories_url":{"type":"string"}}},
+	"actions-secret": {"type":"object","required":["name","created_at","updated_at"],"properties":{"name":{"type":"string"},"created_at":{"type":"string"},"updated_at":{"type":"string"}}},
+	"actions-variable": {"type":"object","required":["name","value","created_at","updated_at"],"properties":{"name":{"type":"string"},"value":{"type":"string"},"created_at":{"type":"string"},"updated_at":{"type":"string"}}}
+}

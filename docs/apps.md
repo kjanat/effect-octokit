@@ -32,3 +32,39 @@ After receiving a [verified webhook](webhooks.md), pass the event to `app.client
 Create the App once per process and reuse it across requests. Clients from the same App share a token for the same installation and scope. To restrict access, pass a scope such as `{ repositories: ['docs'], permissions: { contents: 'read' } }` as the second argument to `app.installation`.
 
 The cache expires tokens one minute before GitHub’s expiry time. After revocation, run `app.invalidateInstallationToken(id, scope)` with the same scope so the next request fetches a fresh token.
+
+## Share tokens between Workers
+
+Provide `InstallationTokenStore` when you create the App to reuse tokens across isolates. The following adapter accepts a Durable Object storage binding with `get`, `put` and `delete` methods.
+
+```ts
+import { InstallationTokenStore, makeApp } from '@kjanat/effect-octokit/app';
+import type { AppCredentials, StoredInstallationToken } from '@kjanat/effect-octokit/app';
+import { Effect } from 'effect';
+
+interface Storage {
+  get(key: string): Promise<unknown>;
+  put(key: string, value: StoredInstallationToken): Promise<void>;
+  delete(key: string): Promise<boolean>;
+}
+
+export function createApp(credentials: AppCredentials, storage: Storage) {
+  return makeApp(credentials).pipe(
+    Effect.provideService(InstallationTokenStore, {
+      get: (key) => Effect.tryPromise(() => storage.get(key)),
+      put: (key, value) => Effect.tryPromise(() => storage.put(key, value)),
+      delete: (key) => Effect.asVoid(Effect.tryPromise(() => storage.delete(key))),
+    }),
+  );
+}
+```
+
+The client hashes the API base URL, App ID, installation ID and sorted scope into the storage key. Only share a store between trusted clients. Records contain a plaintext bearer token and an `expiresAt` timestamp in Unix milliseconds. Restrict access, keep records out of logs and expire them at that timestamp. For Workers KV, serialize each record as JSON and return the decoded object on lookup. Return `null` or `undefined` for a miss.
+
+Each lookup consults the store. Concurrent calls on one App share the pending lookup. A storage failure produces a `GitHubError`. Invalidation deletes the shared record. With eventually consistent storage, another client can briefly read the old value.
+
+If you supply a custom `jwt` Effect, also supply its stable `appId` to enable shared storage. Clients with an injected `httpClient`, a `beforeRequest` hook or an explicit authorization header keep tokens local. A custom `fetch` can still use shared storage. If it replaces credentials, provide a separate store for each identity.
+
+## Reuse a signing key
+
+Pass an RSA private `CryptoKey` for RS256 directly as `privateKey`, or use `yield* importAppPrivateKey(pem)` from `@kjanat/effect-octokit/app`. The client also imports PEM keys lazily and keeps up to 16 non-extractable signing keys per isolate. The token store never receives the private key.

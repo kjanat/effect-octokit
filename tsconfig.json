@@ -41,6 +41,7 @@
 					"effect/http/HttpClientRequest#make",
 					"effect/http/HttpClientRequest#setBody",
 					"effect/http/HttpClientRequest#setHeader",
+					"effect/http/HttpClientRequest#toUrl",
 					"effect/http/HttpClientResponse#HttpClientResponse",
 					"effect/http/HttpClientResponse#fromWeb",
 					"effect/http/HttpMethod#isHttpMethod",

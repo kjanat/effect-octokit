@@ -38,6 +38,12 @@ A missing object fails with `ReadNotFound`. A field error reaches callers that s
 
 ## Bring a typed GraphQL query
 
+Install the optional GraphQL parser to use `read.query`. Without it, this method fails with `InvalidRead` before sending a request. The repository, issue and pull request reads above and the [GraphQL client](graphql.md) work with Effect alone.
+
+```sh
+npm install graphql@^17
+```
+
 Use `read.query(Operation, variables)` for data beyond those three projections, including organizations, projects and nested connections. It accepts Effect query operations with self-contained variable and result schemas. Define the operation once in a module.
 
 With a fixed token, concurrent uses of a compatible template share a POST, and equal variable sets share a result. Templates emitted by `@effect/graphql-generator` work directly. Plain documents and templates that Effect cannot alias execute individually. Pagination still requires requesting the next cursor.

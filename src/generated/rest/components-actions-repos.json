@@ -1,0 +1,3 @@
+{
+	"deployment-reviewer-type": {"type":"string","enum":["User","Team"]}
+}

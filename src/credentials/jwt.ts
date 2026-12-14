@@ -1,11 +1,11 @@
-import { Clock, Effect, Redacted, Result } from 'effect';
+import { Clock, Effect, Predicate, Redacted, Result } from 'effect';
 import { Base64, Base64Url } from 'effect/encoding';
 import type { Secret } from '../index.ts';
 import { GitHubError } from '../index.ts';
 
 export interface AppCredentials {
 	readonly appId: number | string;
-	readonly privateKey: Secret;
+	readonly privateKey: Secret | CryptoKey;
 }
 
 // Web Crypto imports PKCS#8. GitHub also supplies PKCS#1 RSA keys.
@@ -28,22 +28,45 @@ function privateKeyInfo(pem: string): Uint8Array<ArrayBuffer> {
 const algorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
 const header = Base64Url.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
 
+// Keep only resolved keys in isolate memory. In-flight promises can belong to another Worker request.
+const signingKeys = new Map<string, CryptoKey>();
+const signingFailure = () => new GitHubError({ message: 'Could not sign the GitHub App JWT' });
+
+export const importAppPrivateKey = (pem: Secret) =>
+	Effect.tryPromise({
+		try: async () => {
+			const bytes = privateKeyInfo(typeof pem === 'string' ? pem : Redacted.value(pem));
+			const fingerprint = Base64Url.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+			const cached = signingKeys.get(fingerprint);
+			if (cached) return cached;
+			const key = await crypto.subtle.importKey('pkcs8', bytes, algorithm, false, ['sign']);
+			const oldest = signingKeys.keys().next();
+			if (signingKeys.size >= 16 && !oldest.done) signingKeys.delete(oldest.value);
+			signingKeys.set(fingerprint, key);
+			return key;
+		},
+		catch: signingFailure,
+	});
+
 export const appJwt = Effect.fn('GitHub.appJwt')(function* ({ appId, privateKey }: AppCredentials) {
+	const key =
+		typeof privateKey === 'string' || Redacted.isRedacted(privateKey)
+			? yield* importAppPrivateKey(privateKey)
+			: privateKey;
 	const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
 	const payload = Base64Url.encode(JSON.stringify({ iat: now - 60, exp: now + 540, iss: appId }));
 	const signingInput = `${header}.${payload}`;
 	return yield* Effect.tryPromise({
 		try: async () => {
-			const key = await crypto.subtle.importKey(
-				'pkcs8',
-				privateKeyInfo(typeof privateKey === 'string' ? privateKey : Redacted.value(privateKey)),
-				algorithm,
-				false,
-				['sign'],
-			);
+			if (
+				!('hash' in key.algorithm) ||
+				!Predicate.hasProperty(key.algorithm.hash, 'name') ||
+				key.algorithm.hash.name !== 'SHA-256'
+			)
+				throw new Error('Expected an RS256 signing key');
 			const signature = await crypto.subtle.sign(algorithm, key, new TextEncoder().encode(signingInput));
 			return Redacted.make(`${signingInput}.${Base64Url.encode(new Uint8Array(signature))}`);
 		},
-		catch: () => new GitHubError({ message: 'Could not sign the GitHub App JWT' }),
+		catch: signingFailure,
 	});
 });

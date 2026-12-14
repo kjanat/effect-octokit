@@ -35,4 +35,23 @@ The default client makes one attempt. Use `GitHub.layer({ retries: 2 })` for up 
 
 Writes, GraphQL POST requests and `bodyStream` downloads bypass automatic retries. If a write loses its response, check the remote state before repeating it. To space out request starts across one client, set `minRequestInterval`, for example `GitHub.layer({ minRequestInterval: '1 second' })`.
 
+## Decide when to retry a read
+
+Read `error.kind`, `error.isRetryable` and `error.retryAfterMs` when you control the retry loop. The delay uses milliseconds and describes the first retry. A terminal failure has no retry delay.
+
+| Kind                 | How the client recognizes it                                                                     | Delay                                                                                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PrimaryRateLimit`   | HTTP 403 or 429 with `x-ratelimit-remaining: 0`                                                  | Wait until `x-ratelimit-reset` (Unix seconds) or the end of `retry-after`, whichever is later. If neither header provides a usable delay, wait one minute. |
+| `SecondaryRateLimit` | Other 429 responses, or a 403 with `retry-after` or a secondary limit or abuse detection message | Use `retry-after` in seconds if valid. Otherwise wait at least one minute.                                                                                 |
+| `PermissionDenied`   | Other 403 responses                                                                              | Check the credential and its permissions before trying again.                                                                                              |
+| `Transport`          | The HTTP exchange failed                                                                         | Wait one second.                                                                                                                                           |
+| `Http`               | Other HTTP responses                                                                             | Server errors use `retry-after` or one second. A 401, 404 or 422 ends the retry loop.                                                                      |
+| `Other`              | Local failures such as an invalid base URL                                                       | Correct the input.                                                                                                                                         |
+
+`isRetryable` describes the failure. A write can still have taken effect on GitHub. For repeated [rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit), limit attempts and increase the fallback delay exponentially.
+
+## Save a failure in a workflow
+
+`error.toWorkflowFailure()` returns a plain object with the three diagnostic fields plus `kind`, `isRetryable` and `retryAfterMs`. You can pass it to `structuredClone` even if the original error contains a function or a symbol. Use the [Worker example](workers.md) to stop terminal failures with `NonRetryableError` and schedule the next read with `step.sleep()`.
+
 [Make a request](start.md) · [Read multiple pages](pagination.md)

@@ -1,0 +1,3 @@
+{
+	"verification": {"type":"object","required":["verified","reason","payload","signature","verified_at"],"properties":{"verified":{"type":"boolean"},"reason":{"type":"string"},"payload":{"type":"string","nullable":true},"signature":{"type":"string","nullable":true},"verified_at":{"type":"string","nullable":true}}}
+}

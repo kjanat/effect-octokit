@@ -1,0 +1,219 @@
+import { expect, test } from 'bun:test';
+import { Effect, Stream } from 'effect';
+import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http';
+import { makeETagCache, makeInMemoryETagCache } from '../../src/etag.ts';
+import { makeGitHub } from '../../src/index.ts';
+
+const run = Effect.runPromise;
+const etag = 'W/"abc"';
+const modified = () => Response.json({ id: 1 }, { headers: { etag } });
+const unchanged = (headers?: Record<string, string>) => new Response(null, { status: 304, headers });
+const validator = (init: RequestInit) => new Headers(init.headers).get('if-none-match');
+
+test('revalidation preserves data and page links, refreshes headers and isolates callers from mutations', async () => {
+	const statuses: number[] = [];
+	const calls: (string | null)[] = [];
+	const github = await run(
+		makeGitHub({
+			etagCache: makeInMemoryETagCache(),
+			fetch: async (url, init) => {
+				calls.push(validator(init));
+				if (url.endsWith('page=2')) return Response.json([{ id: 2 }]);
+				if (validator(init)) return unchanged({ 'x-ratelimit-remaining': '99' });
+				return Response.json([{ id: 1 }], {
+					headers: { etag, link: '<?page=2>; rel="next"', 'x-ratelimit-remaining': '100' },
+				});
+			},
+			afterResponse: ({ status }) =>
+				Effect.sync(() => {
+					statuses.push(status);
+				}),
+		}),
+	);
+	const first = await run(github.raw<{ id: number }[]>('GET /users'));
+	first.data[0].id = 999;
+	const second = await run(github.raw('GET /users'));
+	expect(second.data).toEqual([{ id: 1 }]);
+	expect(second.status).toBe(200);
+	expect(second.headers['x-ratelimit-remaining']).toBe('99');
+	expect<unknown>(await run(Stream.runCollect(github.items('GET /users')))).toEqual([{ id: 1 }, { id: 2 }]);
+	expect(calls).toEqual([null, etag, etag, null]);
+	expect(statuses).toEqual([200, 304, 304, 200]);
+});
+
+test('the opaque key includes the effective token, headers, host, query and version', async () => {
+	const keys = new Map<string, string>();
+	const cache = makeETagCache({
+		get: (key) => Effect.sync(() => keys.get(key)),
+		set: (key, value) =>
+			Effect.sync(() => {
+				keys.set(key, value);
+			}),
+		remove: (key) =>
+			Effect.sync(() => {
+				keys.delete(key);
+			}),
+	});
+	const calls: (string | null)[] = [];
+	let token = 'secret';
+	let tenant = 'private';
+	const options = {
+		etagCache: cache,
+		token: Effect.sync(() => token),
+		beforeRequest: (request: HttpClientRequest.HttpClientRequest) =>
+			Effect.succeed(HttpClientRequest.setHeader(request, 'x-tenant', tenant)),
+		fetch: async (_url: string, init: RequestInit) => {
+			calls.push(validator(init));
+			return validator(init) ? unchanged() : modified();
+		},
+	};
+	const github = await run(makeGitHub(options));
+	await run(github.raw('GET /user'));
+	token = 'other';
+	await run(github.raw('GET /user'));
+	tenant = 'second';
+	await run(github.raw('GET /user'));
+	await run(github.raw('GET /user', { page: 2 }));
+	await run(github.raw('GET /user', { headers: { accept: 'text/plain' } }));
+	for (const overrides of [{ apiVersion: 'other' }, { baseUrl: 'https://example.com/api/v3' }, {}]) {
+		await run((await run(makeGitHub({ ...options, ...overrides }))).raw('GET /user'));
+	}
+	expect(calls).toEqual([null, null, null, null, null, null, null, etag]);
+	expect(keys.size).toBe(7);
+	for (const key of keys.keys()) expect(key).toMatch(/^etag:[\w-]{43}$/);
+});
+
+test('explicit conditions, ranges, no-store requests, injected clients, streams and writes bypass the cache', async () => {
+	const calls: (string | null)[] = [];
+	const etagCache = makeInMemoryETagCache();
+	const github = await run(
+		makeGitHub({
+			etagCache,
+			fetch: async (_, init) => {
+				calls.push(validator(init));
+				return validator(init) === '"manual"' ? unchanged() : modified();
+			},
+		}),
+	);
+	await run(github.raw('GET /user'));
+	expect(
+		(await run(Effect.flip(github.raw('GET /user', { headers: { 'if-none-match': '"manual"' } })))).status,
+	).toBe(304);
+	for (const headers of [
+		{ 'if-modified-since': 'yesterday' },
+		{ range: 'bytes=0-1' },
+		{ 'cache-control': 'no-store' },
+	])
+		await run(github.raw('GET /user', { headers }));
+	await run(Stream.runDrain(github.bodyStream('GET /user')));
+	await run(github.raw('POST /user'));
+	const injected = await run(
+		makeGitHub({
+			etagCache,
+			httpClient: HttpClient.make((request) => {
+				calls.push(request.headers['if-none-match'] ?? null);
+				return Effect.succeed(HttpClientResponse.fromWeb(request, modified()));
+			}),
+		}),
+	);
+	await run(injected.raw('GET /user'));
+	expect(calls).toEqual([null, '"manual"', null, null, null, null, null, null]);
+});
+
+test('new validators replace older ones and uncacheable responses evict the entry', async () => {
+	const cases: Record<string, string>[] = [
+		{ 'cache-control': 'private, no-store', etag },
+		{ vary: '*', etag },
+		{ 'set-cookie': 'session', etag },
+		{},
+	];
+	for (const headers of cases) {
+		const calls: (string | null)[] = [];
+		const github = await run(
+			makeGitHub({
+				etagCache: makeInMemoryETagCache(),
+				fetch: async (_, init) => {
+					calls.push(validator(init));
+					if (calls.length === 1) return modified();
+					if (calls.length === 2) return Response.json(2, { headers: { etag: '"def"' } });
+					return Response.json(3, { headers });
+				},
+			}),
+		);
+		for (let i = 0; i < 4; i++) await run(github.raw('GET /x'));
+		expect(calls).toEqual([null, etag, '"def"', null]);
+	}
+});
+
+test('a redirect can neither forward the validator nor restore a body from another resource', async () => {
+	const calls: (string | null)[] = [];
+	const github = await run(
+		makeGitHub({
+			etagCache: makeInMemoryETagCache(),
+			fetch: async (url, init) => {
+				calls.push(validator(init));
+				if (calls.length === 1) return modified();
+				return url.endsWith('/user') ? Response.redirect('https://cdn.example/archive') : unchanged();
+			},
+		}),
+	);
+	await run(github.raw('GET /user'));
+	expect((await run(Effect.flip(github.raw('GET /user')))).status).toBe(304);
+	expect(calls).toEqual([null, etag, null]);
+});
+
+test('invalid storage, failed reads and writes leave the network path usable', async () => {
+	for (const value of [
+		Effect.succeed('bad json'),
+		Effect.fail('offline'),
+		Effect.succeed(JSON.stringify({ key: 'other', headers: { etag }, data: 999 })),
+	]) {
+		const cache = makeETagCache({
+			get: () => value,
+			set: () => Effect.fail('offline'),
+			remove: () => Effect.fail('offline'),
+		});
+		const github = await run(
+			makeGitHub({
+				etagCache: cache,
+				fetch: async (_, init) => (validator(init) ? unchanged() : modified()),
+			}),
+		);
+		expect((await run(github.raw('GET /user'))).data).toEqual({ id: 1 });
+	}
+});
+
+test('an unrelated 304 ETag fails closed and clears the old validator', async () => {
+	const calls: (string | null)[] = [];
+	const github = await run(
+		makeGitHub({
+			etagCache: makeInMemoryETagCache(),
+			fetch: async (_, init) => {
+				calls.push(validator(init));
+				return validator(init) ? unchanged({ etag: '"another"' }) : modified();
+			},
+		}),
+	);
+	await run(github.raw('GET /user'));
+	expect((await run(Effect.flip(github.raw('GET /user')))).status).toBe(304);
+	await run(github.raw('GET /user'));
+	expect(calls).toEqual([null, etag, null]);
+});
+
+test('memory stores stay bounded and disabled clients never use validators', async () => {
+	expect(() => makeInMemoryETagCache(0)).toThrow();
+	for (const etagCache of [undefined, makeInMemoryETagCache(1)]) {
+		const calls: (string | null)[] = [];
+		const github = await run(
+			makeGitHub({
+				etagCache,
+				fetch: async (_, init) => {
+					calls.push(validator(init));
+					return modified();
+				},
+			}),
+		);
+		for (const path of ['/a', '/b', '/a', '/a']) await run(github.raw(`GET ${path}`));
+		expect(calls).toEqual([null, null, null, etagCache ? etag : null]);
+	}
+});

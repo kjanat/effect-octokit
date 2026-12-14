@@ -6,6 +6,6 @@
 			"@kjanat/effect-octokit/*": ["../../src/*.ts", "../../src/*/index.ts"]
 		}
 	},
-	"include": ["native.ts"],
+	"include": ["*.ts"],
 	"exclude": []
 }

@@ -4,22 +4,24 @@
   "workspaces": {
     "": {
       "name": "@kjanat/effect-octokit",
-      "dependencies": {
-        "graphql": "catalog:",
-      },
       "devDependencies": {
         "@biomejs/biome": "catalog:",
         "@effect/tsgo": "catalog:",
         "@kprint/kprint": "latest",
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
+        "graphql": "catalog:",
         "oxlint": "catalog:",
         "tsdown": "catalog:",
         "tsrs": "catalog:",
       },
       "peerDependencies": {
         "effect": "catalog:",
+        "graphql": "catalog:",
       },
+      "optionalPeers": [
+        "graphql",
+      ],
     },
     "site": {
       "name": "@kjanat/effect-octokit-docs",

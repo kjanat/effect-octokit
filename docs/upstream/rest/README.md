@@ -26,9 +26,11 @@ This reference follows [GitHub’s REST API description](https://github.com/gith
 
 Use `operation` for runtime checks at both ends of a request. It decodes parameters before sending the request and decodes the response body before returning. A decoding failure produces a `SchemaError`.
 
+For a Worker that only calls repository operations, import `operation` from `@kjanat/effect-octokit/rest/repos`. TypeScript restricts the operation ID to that resource, and the bundle includes only its routes and the schemas they use.
+
 ```ts
 import { GitHub } from '@kjanat/effect-octokit';
-import { operation } from '@kjanat/effect-octokit/rest';
+import { operation } from '@kjanat/effect-octokit/rest/repos';
 import { Effect } from 'effect';
 
 const getRepo = operation('repos/get');
@@ -39,3 +41,9 @@ console.log(data.full_name);
 ```
 
 Each operation exposes its `route`, `parameters` schema and `response` schema. Use the latter to decode a saved response offline.
+
+## Choose a validation import
+
+The `/rest/actions`, `/rest/checks`, `/rest/git`, `/rest/pulls` and `/rest/repos` entry points each export `operation` and `routes`. For example, `routes['repos/get']` gives you the route for `github.request`. Import `webhookSchema` from `@kjanat/effect-octokit/rest/webhooks` to validate [webhook deliveries](../../webhooks.md) separately.
+
+Use `@kjanat/effect-octokit/rest` for the complete catalog. If you only need TypeScript inference, `github.request` accepts typed routes directly and skips runtime schema validation.
