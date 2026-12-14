@@ -1,7 +1,10 @@
-# Design records
+# GitHub for Effect
 
-The [upstream inventory](upstream/README.md) records observed behavior and the exact packages used to establish it. The [roadmap](roadmap/README.md) orders implementation work and defines completion. Put public decisions in the relevant source directory's contract. Keep release-specific facts and catalogues here so upgrading Octokit produces a reviewable diff.
+[Make your first request](start.md) to read a public repository, then [stream multiple pages](pagination.md) or [handle a failed request](failures.md).
 
-The [compatibility report](compatibility.md) records the locked baseline and the boundaries that still need host verification.
+## Choose an API
 
-The [public API contract](public-api.md) defines what callers see. The [acceptance criteria](../test/README.md) specify how to verify each guarantee. Avoid executable fixtures, generated clients and build configuration in the research records.
+- [REST operations](upstream/rest/README.md) lists the routes and operation IDs you can call.
+- [GitHub workflows](native-workflows.md) shows how to validate responses, batch reads, query GraphQL, wait for checks, sign users in and receive webhooks.
+- [SDK API](public-api.md) lists imports and explains how to [migrate from 0.2 or 0.1](public-api.md#migrate-from-02-or-01).
+- [Feature coverage](compatibility.md) describes the scope of each feature and how to verify it.

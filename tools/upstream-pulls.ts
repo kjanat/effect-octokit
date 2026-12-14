@@ -1,19 +1,12 @@
-import { Octokit } from '@octokit/core';
-import { paginateRest } from '@octokit/plugin-paginate-rest';
 import { Console, Effect, Stream } from 'effect';
 import type { GitHubOptions } from '../src/index.ts';
-import { classifyError, fromOctokit } from '../src/index.ts';
+import { makeGitHub } from '../src/index.ts';
 import { runMain } from './runtime.ts';
-
-const PaginatedOctokit = Octokit.plugin(paginateRest);
 
 export function openPulls(owner: string, repo: string, limit: number, options: GitHubOptions = {}) {
 	return Stream.unwrap(
 		Effect.gen(function* () {
-			const client = yield* Effect.try({
-				try: () => fromOctokit(new PaginatedOctokit(options)),
-				catch: classifyError,
-			});
+			const client = yield* makeGitHub(options);
 			return client
 				.items('GET /repos/{owner}/{repo}/pulls', {
 					owner,
@@ -32,7 +25,7 @@ export function openPulls(owner: string, repo: string, limit: number, options: G
 if (import.meta.main) {
 	runMain(
 		Effect.gen(function* () {
-			const [repository = 'octokit/octokit.js', count = '10', ...extra] = process.argv.slice(2);
+			const [repository = 'Effect-TS/effect', count = '10', ...extra] = process.argv.slice(2);
 			const match = /^([\w.-]+)\/([\w.-]+)$/.exec(repository);
 			const limit = Number(count);
 			if (!match || !/^\d+$/.test(count) || !Number.isSafeInteger(limit) || limit < 1 || extra.length) {

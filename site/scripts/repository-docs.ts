@@ -4,6 +4,8 @@ import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import type { AstroIntegration } from 'astro';
 import type { PlatformError } from 'effect';
 import { Effect, FileSystem } from 'effect';
+import { routes as restOperations } from '../../src/generated/routes.ts';
+import { restIndex } from './rest-index.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const output = join(root, 'site/src/content/docs');
@@ -40,6 +42,19 @@ const syncDocs = Effect.fn('docs.sync')(function* (base: string) {
 		return yield* Effect.fail(Error('Duplicate documentation route'));
 	}
 	const keep = new Set();
+	const reference = restIndex(restOperations, base);
+	const writePage = Effect.fnUntraced(function* (slug: string, title: string, body: string) {
+		const dest = join(output, `${slug}.md`);
+		const content = `---\ntitle: ${JSON.stringify(title)}\n---\n\n${body}`;
+		keep.add(dest);
+		if (!(yield* fs.exists(dest)) || (yield* fs.readFileString(dest)) !== content) {
+			yield* fs.makeDirectory(dirname(dest), { recursive: true });
+			yield* fs.writeFileString(dest, content);
+		}
+	});
+	for (const [slug, body] of reference.pages) {
+		yield* writePage(slug, `REST operations for ${posix.basename(slug)}`, body);
+	}
 	for (const [file, slug] of routes) {
 		const raw = yield* fs.readFileString(join(root, file));
 		const [, title, body] = /^# ([^\n]+)\n+([\s\S]*)$/.exec(raw) ?? [];
@@ -59,16 +74,11 @@ const syncDocs = Effect.fn('docs.sync')(function* (base: string) {
 						}),
 			)
 			.join('');
-		const dest = join(output, `${slug}.md`);
-		const note = /^(?:src|test)\//.test(file)
-			? `> **Adapter design.** This page specifies the unpublished adapter. [Run a request with Octokit and Effect](${base}guide/start/).\n\n`
-			: '';
-		const content = `---\ntitle: ${JSON.stringify(title)}\n---\n\n${note}${linked}`;
-		keep.add(dest);
-		if (!(yield* fs.exists(dest)) || (yield* fs.readFileString(dest)) !== content) {
-			yield* fs.makeDirectory(dirname(dest), { recursive: true });
-			yield* fs.writeFileString(dest, content);
-		}
+		yield* writePage(
+			slug,
+			title,
+			slug === 'guide/upstream/rest' ? `${linked}\n${reference.contents}` : linked,
+		);
 	}
 	for (const file of yield* markdownFiles('site/src/content/docs')) {
 		const path = join(root, file);

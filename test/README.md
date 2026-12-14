@@ -1,9 +1,5 @@
-# Compatibility and acceptance
+# SDK tests
 
-Use the public entry points. The oracle is the same configured Octokit version, given the same inputs and a recording fake fetch. Run side-by-side with independent clients so state or exhausted request bodies cannot leak across comparisons. Use real SDK hooks, pagination and auth strategies where their behavior is under test. Use synthetic payloads and credentials.
+Run `bun test test` from the repository root. The test suites use local responses to exercise requests, authentication, pagination and event handlers. See the [feature checklist](../docs/compatibility.md) for coverage.
 
-| Suite                                     | Responsibility                                                                       |
-| ----------------------------------------- | ------------------------------------------------------------------------------------ |
-| [Type contracts](types/README.md)         | Endpoint, capability, environment, error, callback and stream inference              |
-| [Runtime parity](runtime/README.md)       | Match real SDK requests, results, failures, event dispatch, middleware and lifetimes |
-| [Distribution matrix](profiles/README.md) | Compare package exports, supported hosts, optional dependencies and drift            |
+The package check compiles the consumer in `test/consumer` and the [workflow examples](../docs/native-workflows.md) against the packed distribution. [Host checks](host/README.md) cover runtime behavior.

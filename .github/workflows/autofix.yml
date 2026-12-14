@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      - run: bun install
-      - run: bun run fmt
+      - run: bun install --lockfile-only
+      - uses: kjanat/actions@fmt
       - run: git restore .github 2>/dev/null
       - uses: autofix-ci/action@v1

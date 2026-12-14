@@ -1,0 +1,20 @@
+#:schema https://raw.githubusercontent.com/kjanat/kjanat/refs/heads/master/schemas/dprint.schema.json
+#:tombi toml-version = "v1.1.0"
+
+plugins  = [
+  "https://plugins.dprint.dev/kjanat/svg-v0.4.1.wasm",
+  "https://plugins.dprint.dev/kjanat/tombi-0.2.1.wasm",
+]
+excludes = ["node_modules"]
+
+toml.configFile = "https://raw.githubusercontent.com/kjanat/kjanat/refs/heads/master/configs/tombi.toml"
+
+[exec]
+cwd      = "${configDir}"
+commands = [
+  {
+    command       = "bun fmt --no-script --stdin-filepath={{file_path}}",
+    exts          = ["json", "js", "ts", "mjs", "mts", "yaml", "yml", "md"],
+    cacheKeyFiles = ["bunfig.toml"],
+  }
+]

@@ -21,10 +21,9 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       - run: bun install --no-frozen-lockfile --ignore-scripts
-      - run: bun run research:update
       - id: patch
         run: |
-          git add -A -- bun.lock docs/upstream/ src/octokit/plugins/enterprise-catalog.ts
+          git add -A -- bun.lock
           git diff --cached --binary > "${RUNNER_TEMP}/catalog.patch"
           if [[ -s "${RUNNER_TEMP}/catalog.patch" ]]; then
             echo 'changed=true' >> "${GITHUB_OUTPUT}"
@@ -55,10 +54,10 @@ jobs:
           PR_BRANCH: ${{ github.head_ref }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          git apply --index --include=bun.lock --include='docs/upstream/*.md' --include=src/octokit/plugins/enterprise-catalog.ts "${RUNNER_TEMP}/generated/catalog.patch"
+          git apply --index --include=bun.lock "${RUNNER_TEMP}/generated/catalog.patch"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Refresh the Bun lockfile and upstream catalogues'
+          git commit -m 'Refresh the Bun lockfile'
           git push origin "HEAD:refs/heads/${PR_BRANCH}"
           # A push with GITHUB_TOKEN does not trigger another pull_request run.
           gh workflow run ci.yml --ref "${PR_BRANCH}"

@@ -1,6 +1,6 @@
 import { Schema, Struct } from 'effect';
 import type { GraphQLClientError } from 'effect/graphql/GraphQLClientError';
-import type { OctokitError } from '../effect/errors/index.ts';
+import type { GitHubError } from '../index.ts';
 
 interface ReadFieldDescriptor<FieldSchema extends Schema.Top> {
 	readonly schema: FieldSchema;
@@ -145,7 +145,7 @@ export class ReadNotFound extends Schema.TaggedError<ReadNotFound, { readonly br
 	},
 ) {}
 export type ReadFailure =
-	ReadNotFound | InvalidRead | ReadResponseError | OctokitError | GraphQLClientError | Schema.SchemaError;
+	ReadNotFound | InvalidRead | ReadResponseError | GitHubError | GraphQLClientError | Schema.SchemaError;
 
 export function readFieldDescriptor(kind: Kind, fieldName: string) {
 	const descriptorsOfKind: Readonly<Record<string, ReadFieldDescriptor<Schema.Top>>> =
