@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from 'effect';
-import { Base64Url } from 'effect/encoding';
 import type { HttpClientResponse } from 'effect/http';
 import { HttpClient, HttpClientRequest } from 'effect/http';
+import { sha256CacheKey } from './cache-key.ts';
 import type { GitHubResponse, RequestHeaders } from './http/model.ts';
 
 export interface ETagStore<E = never> {
@@ -60,11 +60,11 @@ export function makeETagCache<E>(store: ETagStore<E>) {
 				.sort()
 				.map((name) => [name, headers[name]]),
 		]);
-		const digest = yield* Effect.tryPromise(() =>
-			crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)),
-		).pipe(Effect.orElseSucceed(() => undefined));
+		const digest = yield* Effect.tryPromise(() => sha256CacheKey(identity)).pipe(
+			Effect.orElseSucceed(() => undefined),
+		);
 		if (!digest) return undefined;
-		const key = `etag:${Base64Url.encode(new Uint8Array(digest))}`;
+		const key = `etag:${digest}`;
 		const raw = yield* store.get(key).pipe(Effect.orElseSucceed(() => undefined));
 		const entry = Option.getOrUndefined(decodeEntry(raw));
 		const cached = entry?.key === key && cacheable(entry.headers) ? entry : undefined;

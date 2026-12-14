@@ -10,8 +10,8 @@ const decodeManifest = Schema.decodeUnknownEffect(
 			name: Schema.String,
 			version: Schema.String,
 			exports: Schema.Record(Schema.String, Schema.Unknown),
-			dependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-			peerDependenciesMeta: Schema.Struct({ graphql: optionalPeer, micro509: optionalPeer }),
+			dependencies: Schema.Record(Schema.String, Schema.String),
+			peerDependenciesMeta: Schema.Struct({ graphql: optionalPeer }),
 			peerDependencies: Schema.Record(Schema.String, Schema.String),
 			devDependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 			optionalDependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
@@ -58,13 +58,15 @@ runMain(
 				}
 			}
 		}
+		if (
+			!packed.dependencies.micro509 ||
+			packed.peerDependencies.micro509 ||
+			packed.optionalDependencies?.micro509
+		)
+			return yield* new ToolValidationError({ message: 'Expected micro509 as a runtime dependency' });
 		const optionalPeers = Object.keys(packed.peerDependenciesMeta);
 		for (const name of optionalPeers) {
-			if (
-				!packed.peerDependencies[name] ||
-				packed.dependencies?.[name] ||
-				packed.optionalDependencies?.[name]
-			)
+			if (!packed.peerDependencies[name] || packed.dependencies[name] || packed.optionalDependencies?.[name])
 				return yield* new ToolValidationError({ message: `Expected ${name} as an optional peer only` });
 		}
 		const packageDirectory = join(temporary, 'node_modules', packed.name);
@@ -77,7 +79,7 @@ runMain(
 		});
 		for (const name of Object.keys(packed.peerDependencies)) yield* link(name);
 		yield* fs.writeFileString(join(temporary, 'package.json'), '{"private":true,"type":"module"}');
-		for (const name of Object.keys(packed.dependencies ?? {})) {
+		for (const name of Object.keys(packed.dependencies)) {
 			if (!(name in packed.peerDependencies)) yield* link(name, packageDirectory);
 		}
 		yield* link('@types/node');
@@ -156,7 +158,7 @@ runMain(
 		});
 		yield* runCommand('node', ['native.ts'], { cwd: temporary });
 		yield* runCommand('node', ['reads.ts', 'with-graphql'], { cwd: temporary });
-		yield* runCommand('node', ['jose.ts', 'with-micro509'], { cwd: temporary });
+		yield* runCommand('node', ['jose.ts'], { cwd: temporary });
 		yield* runCommand('node', ['imports.ts'], { cwd: temporary });
 		yield* Console.log(
 			`Packed consumer verified ${imports.length} exports and ${exampleFiles.length} README and guide examples`,
@@ -193,17 +195,17 @@ runMain(
 		});
 		yield* runCommand('node', ['native.ts'], { cwd: installed });
 		yield* runCommand('node', ['reads.ts', 'without-graphql'], { cwd: installed });
-		yield* runCommand('node', ['jose.ts', 'without-micro509'], { cwd: installed });
+		yield* runCommand('node', ['jose.ts'], { cwd: installed });
 		const bundle = yield* Effect.promise(() =>
 			Bun.build({
-				entrypoints: ['reads', 'actions', 'app'].map((name) =>
+				entrypoints: ['reads', 'actions', 'app', 'oauth', 'etag', 'webhooks'].map((name) =>
 					join(installed, 'node_modules', packed.name, 'dist', `${name}.mjs`),
 				),
 				target: 'browser',
 				external: ['effect', 'effect/*'],
 			}),
 		);
-		if (!bundle.success) return yield* Effect.fail(new AggregateError(bundle.logs, 'optional peers'));
+		if (!bundle.success) return yield* Effect.fail(new AggregateError(bundle.logs, 'clean install bundle'));
 		yield* runCommand('node', ['imports.ts'], { cwd: installed });
 		yield* Console.log(`Verified clean npm install, declarations and runtime with Effect ${minimumEffect}`);
 	}),

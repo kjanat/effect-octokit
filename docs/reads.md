@@ -38,7 +38,7 @@ A missing object fails with `ReadNotFound`. A field error reaches callers that s
 
 ## Bring a typed GraphQL query
 
-Install the optional GraphQL parser to use `read.query`. Without it, this method fails with `InvalidRead` before sending a request. The repository, issue and pull request reads above and the [GraphQL client](graphql.md) work with Effect alone.
+Install the optional GraphQL parser to use `read.query`. Without it, this method fails with `InvalidRead` before sending a request. The repository, issue and pull request reads above and the [GraphQL client](graphql.md) work without the parser.
 
 ```sh
 npm install graphql@^17

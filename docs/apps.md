@@ -1,6 +1,6 @@
 # Read repositories as a GitHub App
 
-Install the optional peer with `npm install micro509@^0.20.0` to import private keys and sign GitHub App JWTs. If another service signs your tokens, pass a `jwt` Effect to `makeApp` and skip this dependency.
+Use `makeApp` to sign GitHub App JWTs with your private key. If another service signs your tokens, pass a `jwt` Effect to `makeApp` instead.
 
 Set `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY` and `GITHUB_INSTALLATION_ID` to your App ID, PEM private key and the numeric installation ID you want to query. This example reads at most five repositories visible to that installation.
 

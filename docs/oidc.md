@@ -24,8 +24,6 @@ The helper reads `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TO
 
 ## Check the caller on a Worker
 
-Install the optional peer with `npm install micro509@^0.20.0` in the service that verifies tokens. If the peer is missing, `makeActionsOidcVerifier` fails with `ActionsOidcError` and reason `MissingDependency`. The runner can request tokens with Effect alone.
-
 Create one verifier per trust policy at module scope. Replace the repository name, numeric repository ID, branch and workflow path with your trusted values. Keep those values in server configuration. Any workflow with OIDC permissions can request the same audience.
 
 ```ts

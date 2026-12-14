@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { Clock, Duration, Effect, Fiber, Redacted } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import { TestClock } from 'effect/testing';
@@ -28,6 +28,34 @@ const grant = () =>
 		refresh_token: 'refresh',
 		expires_in: 1234,
 	});
+
+test('authorization generates fresh independent 32-byte state and verifier values', async () => {
+	const app = await Effect.runPromise(makeOAuthApp(credentials));
+	const authorize = app.authorizationUrl();
+	const first = await Effect.runPromise(authorize);
+	const second = await Effect.runPromise(authorize);
+	const values = [first.state, second.state, Redacted.value(first.verifier), Redacted.value(second.verifier)];
+	expect(new Set(values).size).toBe(4);
+	for (const value of values) {
+		expect(value).toMatch(/^[a-zA-Z0-9_-]{43}$/);
+		expect(Buffer.from(value, 'base64url')).toHaveLength(32);
+	}
+	const supplied = await Effect.runPromise(app.authorizationUrl({ state: 'explicit' }));
+	expect(new URL(supplied.url).searchParams.get('state')).toBe('explicit');
+});
+
+test('authorization reports a typed error when PKCE hashing fails', async () => {
+	const app = await Effect.runPromise(makeOAuthApp(credentials));
+	const failure = spyOn(crypto.subtle, 'digest').mockRejectedValueOnce(new Error('provider failed'));
+	try {
+		expect(await Effect.runPromise(Effect.flip(app.authorizationUrl()))).toMatchObject({
+			_tag: 'OAuthError',
+			code: 'authorization_url_failed',
+		});
+	} finally {
+		failure.mockRestore();
+	}
+});
 
 test('web flow binds the callback to its initiating browser and exchanges the PKCE verifier once', async () => {
 	const { calls, httpClient } = mock(grant());

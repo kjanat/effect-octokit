@@ -1,5 +1,6 @@
 import { Clock, Config, Data, Effect, Redacted, Schema } from 'effect';
 import type { VerifyJwtErrorCode } from 'micro509/jose';
+import { createRemoteJwksKeyResolver, verifyJwt } from 'micro509/jose';
 import type { GitHubOptions, Secret } from '../index.ts';
 
 const issuer = 'https://token.actions.githubusercontent.com';
@@ -8,7 +9,6 @@ type Transport = Pick<GitHubOptions, 'fetch'>;
 export class ActionsOidcError extends Data.TaggedError('ActionsOidcError')<{
 	readonly reason:
 		| 'InvalidConfiguration'
-		| 'MissingDependency'
 		| 'TokenRequestFailed'
 		| 'KeyRequestFailed'
 		| 'UnknownKey'
@@ -65,8 +65,6 @@ export const requestActionsOidcToken = Effect.fn('GitHub.requestActionsOidcToken
 });
 
 const Header = Schema.Struct({
-	alg: Schema.Literal('RS256'),
-	typ: Schema.optional(Schema.Literal('JWT')),
 	kid: Schema.NonEmptyString,
 	crit: Schema.optional(Schema.Never),
 	b64: Schema.optional(Schema.Never),
@@ -129,10 +127,8 @@ export const makeActionsOidcVerifier = Effect.fn('GitHub.makeActionsOidcVerifier
 	options: ActionsOidcVerifierOptions,
 ) {
 	if (!options.audience.trim() || !options.repository.trim()) return yield* invalidConfiguration();
-	const jose = yield* Effect.promise(() => import('micro509/jose').catch(() => undefined));
-	if (!jose) return yield* new ActionsOidcError({ reason: 'MissingDependency' });
 	const clock = yield* Clock.Clock;
-	const key = jose.createRemoteJwksKeyResolver({
+	const key = createRemoteJwksKeyResolver({
 		url: `${issuer}/.well-known/jwks`,
 		transport: options.fetch,
 		now: () => clock.currentTimeMillisUnsafe(),
@@ -143,11 +139,10 @@ export const makeActionsOidcVerifier = Effect.fn('GitHub.makeActionsOidcVerifier
 	return Effect.fn('GitHub.verifyActionsOidcToken')(function* (token: Secret) {
 		const verified = yield* Effect.tryPromise({
 			try: (signal) =>
-				jose.verifyJwt(typeof token === 'string' ? token : Redacted.value(token), {
+				verifyJwt(typeof token === 'string' ? token : Redacted.value(token), {
 					algorithms: ['RS256'],
 					key,
-					// GitHub may omit typ. Header requires exactly JWT when present.
-					tokenType: { unchecked: true },
+					tokenType: { ifPresent: 'JWT', match: 'exact' },
 					claims: {
 						issuer,
 						audience: options.audience,

@@ -59,6 +59,8 @@ test('the opaque key includes the effective token, headers, host, query and vers
 	let tenant = 'private';
 	const options = {
 		etagCache: cache,
+		apiVersion: '2026-03-10',
+		userAgent: 'effect-github',
 		token: Effect.sync(() => token),
 		beforeRequest: (request: HttpClientRequest.HttpClientRequest) =>
 			Effect.succeed(HttpClientRequest.setHeader(request, 'x-tenant', tenant)),
@@ -69,6 +71,7 @@ test('the opaque key includes the effective token, headers, host, query and vers
 	};
 	const github = await run(makeGitHub(options));
 	await run(github.raw('GET /user'));
+	expect([...keys.keys()]).toEqual(['etag:NGdHwbkZJ6_Fh8KjNbSsoinjbsw2esDKSBrdQrv1nDs']);
 	token = 'other';
 	await run(github.raw('GET /user'));
 	tenant = 'second';

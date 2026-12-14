@@ -1,5 +1,5 @@
 import { Clock, Context, Effect, Option, Redacted, Schema } from 'effect';
-import { Base64Url } from 'effect/encoding';
+import { sha256CacheKey } from '../cache-key.ts';
 import { GitHubError } from '../index.ts';
 
 export interface StoredInstallationToken {
@@ -37,9 +37,8 @@ export const installationTokenStorage = Effect.fnUntraced(function* (
 	const storageKey = (key: string) =>
 		Effect.tryPromise({
 			try: async () => {
-				const bytes = new TextEncoder().encode(JSON.stringify([baseUrl, String(appId), key]));
-				const digest = await crypto.subtle.digest('SHA-256', bytes);
-				return `github:installation:v1:${Base64Url.encode(new Uint8Array(digest))}`;
+				const digest = await sha256CacheKey(JSON.stringify([baseUrl, String(appId), key]));
+				return `github:installation:v1:${digest}`;
 			},
 			catch: storeError,
 		});

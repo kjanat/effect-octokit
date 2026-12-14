@@ -45,8 +45,9 @@ test('the store reuses a token across clients, coalesces exchanges and honors de
 			const read = first.installationToken(5, scope);
 			const pair = yield* Effect.all([read, read], { concurrency: 2 });
 			expect(pair.map((token) => Redacted.value(token))).toEqual(['secret-1', 'secret-1']);
-			expect([...records.keys()]).toHaveLength(1);
-			expect([...records.keys()][0]).toMatch(/^github:installation:v1:[\w-]{43}$/);
+			expect([...records.keys()]).toEqual([
+				'github:installation:v1:X-cYuH9mtOodY_Bb_i_N-A5lRwuDChFrHXIEpsiAhkg',
+			]);
 			expect([...records.values()][0].expiresAt).toBe(59 * 60_000);
 			const lookup = second.installationToken(5, {
 				repositories: ['other', 'private'],

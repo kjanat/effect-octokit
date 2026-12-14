@@ -1,4 +1,4 @@
-import { expect, expectTypeOf, test } from 'bun:test';
+import { expect, expectTypeOf, spyOn, test } from 'bun:test';
 import { Context, Effect, Exit, Redacted, Scope } from 'effect';
 import { webhookSchema } from '../../src/rest.ts';
 import { makeWebhooks, sign, verify } from '../../src/webhooks.ts';
@@ -24,6 +24,31 @@ test('HMAC uses the published SHA-256 vector and verifies the original bytes wit
 	expect(await run(makeWebhooks({ secret: '' }).pipe(Effect.flip))).toMatchObject({
 		reason: 'InvalidSecret',
 	});
+});
+test('HMAC signs only the payload view and distinguishes invalid tags from invalid secrets', async () => {
+	const bytes = new TextEncoder().encode(`[${ping.payload}]`);
+	const payload = bytes.subarray(1, bytes.length - 1);
+	const signature = await run(sign('secret', payload));
+	expect(signature).toBe(await run(sign('secret', ping.payload)));
+	expect(await run(verify('secret', payload, signature.toUpperCase()))).toBe(true);
+	expect(await run(verify('secret', bytes, signature))).toBe(false);
+	expect(await run(verify('secret', payload, `sha256=${'z'.repeat(64)}`))).toBe(false);
+	expect(await run(Effect.flip(sign('', payload)))).toMatchObject({ reason: 'InvalidSecret' });
+});
+test('HMAC provider failures surface as typed errors even during verification', async () => {
+	const signature = await run(sign('secret', ping.payload));
+	for (const operation of ['importKey', 'sign', 'verify'] as const) {
+		const failure = spyOn(crypto.subtle, operation).mockRejectedValueOnce(new Error('provider failed'));
+		try {
+			const result =
+				operation === 'verify'
+					? await run(Effect.flip(verify('secret', ping.payload, signature)))
+					: await run(Effect.flip(sign('secret', ping.payload)));
+			expect(result).toMatchObject({ _tag: 'WebhookError', reason: 'CryptoFailure' });
+		} finally {
+			failure.mockRestore();
+		}
+	}
 });
 test('strict validation uses the declared GitHub action and rejects wrong payload shapes', async () => {
 	const hooks = await run(makeWebhooks({ secret: 's', schema: webhookSchema }));

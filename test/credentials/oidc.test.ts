@@ -131,6 +131,31 @@ test('uses the pinned JWKS, shares concurrent fetches, throttles unknown keys an
 	);
 });
 
+test('rejects invalid typ before fetching keys and accepts absent typ or exact JWT', async () => {
+	let requests = 0;
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const verify = yield* makeActionsOidcVerifier({
+				...policy,
+				fetch: async () => {
+					requests++;
+					return Response.json({ keys: [jwk] });
+				},
+			});
+			for (const typ of ['other', 'jwt', 'application/JWT', 'JWT ', null]) {
+				const jwt = token({}, { typ });
+				const error = yield* Effect.flip(verify(jwt));
+				expect(error.reason).toBe('InvalidToken');
+				expect(JSON.stringify(error)).not.toContain(jwt);
+			}
+			expect(requests).toBe(0);
+			expect(yield* verify(token({}, { typ: undefined }))).toEqual(claims);
+			expect(yield* verify(token({}, { typ: 'JWT' }))).toEqual(claims);
+			expect(requests).toBe(1);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});
+
 test('checks signatures, signed claims, times and policy on every call', async () => {
 	await Effect.runPromise(
 		Effect.gen(function* () {
@@ -149,7 +174,6 @@ test('checks signatures, signed claims, times and policy on every call', async (
 				token({ run_id: 1 }),
 				token({}, { alg: 'none' }),
 				token({}, { alg: 'RS384' }),
-				token({}, { typ: 'other' }),
 				token({}, { kid: undefined }),
 				token({}, { b64: true }),
 				token({ aud: [audience] }),
@@ -172,7 +196,6 @@ test('checks signatures, signed claims, times and policy on every call', async (
 				expect((yield* Effect.flip(verify(token(mismatch)))).reason).toBe('ClaimMismatch');
 			}
 			expect((yield* verify(original)).repository).toBe(policy.repository);
-			expect(yield* verify(token({}, { typ: undefined }))).toEqual(claims);
 			yield* TestClock.adjust('10 minutes');
 			expect((yield* Effect.flip(verify(original))).reason).toBe('ClaimMismatch');
 		}).pipe(Effect.provide(TestClock.layer())),

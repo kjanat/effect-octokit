@@ -73,6 +73,9 @@
 		"test": "bun test test",
 		"typecheck": "tsrs --project tsconfig.json"
 	},
+	"dependencies": {
+		"micro509": "catalog:"
+	},
 	"devDependencies": {
 		"@biomejs/biome": "catalog:",
 		"@effect/tsgo": "catalog:",
@@ -80,21 +83,16 @@
 		"@types/bun": "catalog:",
 		"@types/node": "catalog:",
 		"graphql": "catalog:",
-		"micro509": "catalog:",
 		"oxlint": "catalog:",
 		"tsdown": "catalog:",
 		"tsrs": "catalog:"
 	},
 	"peerDependencies": {
 		"effect": "catalog:",
-		"graphql": "catalog:",
-		"micro509": "catalog:"
+		"graphql": "catalog:"
 	},
 	"peerDependenciesMeta": {
 		"graphql": {
-			"optional": true
-		},
-		"micro509": {
 			"optional": true
 		}
 	},
@@ -120,7 +118,7 @@
 		"tsdown": "^0.23.7",
 		"tsrs": "7.1.0-rc.4",
 		"graphql": "^17.0.0",
-		"micro509": "^0.20.0"
+		"micro509": "^0.21.0"
 	},
 	"catalogs": {
 		"research": {

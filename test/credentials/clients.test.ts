@@ -52,6 +52,7 @@ test('App signing bounds PEM input and rejects RSA keys under 2048 bits', async 
 	expect(Redacted.isRedacted(await Effect.runPromise(sign(pem)))).toBe(true);
 	for (const invalid of [pem.padEnd(8193), exportPem(1024)]) {
 		const failure = await Effect.runPromise(Effect.flip(sign(invalid)));
+		expect(failure._tag).toBe('GitHubError');
 		expect(failure.message).toBe('Could not sign the GitHub App JWT');
 	}
 });
