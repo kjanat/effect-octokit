@@ -24,7 +24,7 @@ Let the Workflow own the retry schedule. Keep the client’s `retries` at zero a
 import { GitHub } from '@kjanat/effect-octokit';
 import { Effect } from 'effect';
 
-export function readDefaultBranch(token: string) {
+export function readDefaultBranch(token: string, attempt: number) {
   return Effect.runPromise(
     Effect.gen(function* () {
       const github = yield* GitHub;
@@ -36,24 +36,28 @@ export function readDefaultBranch(token: string) {
       Effect.provide(GitHub.layerToken(token)),
       Effect.match({
         onSuccess: ({ data }) => ({ branch: data.default_branch }),
-        onFailure: (error) => ({ failure: error.toWorkflowFailure() }),
+        onFailure: (error) => ({ failure: error.toWorkflowFailure(attempt) }),
       }),
     ),
   );
 }
 ```
 
-In your Workflow module, import `readDefaultBranch` from `./repository` and `NonRetryableError` from `cloudflare:workflows`. Put this loop inside `run(event, step)`. It handles up to three read results and stops immediately on a permission error.
+In your Workflow module, import `readDefaultBranch` from `./repository` and `NonRetryableError` from `cloudflare:workflows`. Put this loop inside `run(event, step)`. Set the step retry limit to zero so only this loop retries typed failures. Exceptions and timeouts end the step. The client doubles fallback delays after each failed attempt and honors explicit server delays unchanged.
 
 ```js
 for (let attempt = 1; attempt <= 3; attempt++) {
-  const result = await step.do(`Read repository ${attempt}`, async () => {
-    const response = await readDefaultBranch(this.env.GITHUB_TOKEN);
-    if ('failure' in response && (!response.failure.isRetryable || attempt === 3)) {
-      throw new NonRetryableError(response.failure.kind);
-    }
-    return response;
-  });
+  const result = await step.do(
+    `Read repository ${attempt}`,
+    { retries: { limit: 0, delay: '1 second' } },
+    async () => {
+      const response = await readDefaultBranch(this.env.GITHUB_TOKEN, attempt);
+      if ('failure' in response && (!response.failure.isRetryable || attempt === 3)) {
+        throw new NonRetryableError(response.failure.kind);
+      }
+      return response;
+    },
+  );
   if ('branch' in result) return result.branch;
   await step.sleep(`Wait for GitHub ${attempt}`, result.failure.retryAfterMs ?? 1000);
 }

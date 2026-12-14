@@ -37,15 +37,19 @@ export class GitHubError extends Data.TaggedError('GitHubError')<{
 		return this.retryable === true;
 	}
 	get retryAfterMs() {
-		if (!this.isRetryable) return undefined;
-		return this.serverDelayMs ?? (this.status === 403 || this.status === 429 ? 60_000 : 1000);
+		return this.retryDelayMs(1);
 	}
-	toWorkflowFailure() {
+	retryDelayMs(attempt: number) {
+		if (!this.isRetryable) return undefined;
+		const fallback = this.status === 403 || this.status === 429 ? 60_000 : 1000;
+		return this.serverDelayMs ?? fallback * 2 ** (attempt - 1);
+	}
+	toWorkflowFailure(attempt = 1) {
 		return {
 			...safeDiagnostic(this),
 			kind: this.kind,
 			isRetryable: this.isRetryable,
-			retryAfterMs: this.retryAfterMs,
+			retryAfterMs: this.retryDelayMs(attempt),
 		};
 	}
 	[Symbol.for('nodejs.util.inspect.custom')]() {

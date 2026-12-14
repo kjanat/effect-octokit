@@ -220,3 +220,90 @@ test('memory stores stay bounded and disabled clients never use validators', asy
 		expect(calls).toEqual([null, null, null, etagCache ? etag : null]);
 	}
 });
+
+for (const evict of [false, true]) {
+	test(`a late 304 cannot undo a newer ${evict ? 'no-store response' : 'cache entry'}`, async () => {
+		const started = Promise.withResolvers<void>();
+		const delayed = Promise.withResolvers<Response>();
+		const validators: (string | null)[] = [];
+		const github = await run(
+			makeGitHub({
+				etagCache: makeInMemoryETagCache(),
+				fetch: async (_, init) => {
+					validators.push(validator(init));
+					if (validators.length === 1) return modified();
+					if (validators.length === 2) {
+						started.resolve();
+						return delayed.promise;
+					}
+					return Response.json(
+						{ id: 2 },
+						{ headers: { etag: '"new"', 'cache-control': evict ? 'no-store' : 'private' } },
+					);
+				},
+			}),
+		);
+		const read = () => run(github.raw('GET /user'));
+		await read();
+		const older = read();
+		await started.promise;
+		await read();
+		delayed.resolve(unchanged());
+		expect((await older).data).toEqual({ id: 1 });
+		await read();
+		expect(validators).toEqual([null, etag, etag, evict ? null : '"new"']);
+	});
+}
+
+for (const evict of [false, true]) {
+	test(`interrupting a 304 ${evict ? 'removal' : 'write'} cannot undo another cache's newer entry`, async () => {
+		const started = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const fetched = Promise.withResolvers<void>();
+		let value: string | undefined;
+		let aborted = false;
+		let mutations = 0;
+		const mutate = (next?: string) =>
+			Effect.promise(async (signal) => {
+				if (++mutations === 2) {
+					started.resolve();
+					await release.promise;
+					aborted = signal.aborted;
+				}
+				value = next;
+			});
+		const store = {
+			get: () => Effect.sync(() => value),
+			set: (_key: string, next: string) => mutate(next),
+			remove: () => mutate(),
+		};
+		const first = await run(
+			makeGitHub({
+				etagCache: makeETagCache(store),
+				fetch: async (_, init) =>
+					validator(init) ? unchanged(evict ? { 'cache-control': 'no-store' } : {}) : modified(),
+			}),
+		);
+		const second = await run(
+			makeGitHub({
+				etagCache: makeETagCache(store),
+				fetch: async () => {
+					fetched.resolve();
+					return Response.json({ id: 2 }, { headers: { etag: '"new"' } });
+				},
+			}),
+		);
+		await run(first.raw('GET /user'));
+		const controller = new AbortController();
+		const older = Effect.runPromiseExit(first.raw('GET /user'), { signal: controller.signal });
+		await started.promise;
+		controller.abort();
+		const newer = run(second.raw('GET /user'));
+		await fetched.promise;
+		release.resolve();
+		const [exit] = await Promise.all([older, newer]);
+		expect(exit._tag).toBe('Failure');
+		expect(aborted).toBe(false);
+		expect(JSON.parse(value ?? 'null')?.data).toEqual({ id: 2 });
+	});
+}

@@ -5,10 +5,11 @@ import { makeInMemoryETagCache } from '@kjanat/effect-octokit/etag';
 import { operation } from '@kjanat/effect-octokit/rest/repos';
 import { Effect, Result, Schema } from 'effect';
 import { Base64, Base64Url } from 'effect/encoding';
+import { TestClock } from 'effect/testing';
 
 const run = Effect.runPromise;
 
-async function verifyWorkerCrypto() {
+async function fixture(now: number) {
 	const algorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
 	const pair = await crypto.subtle.generateKey(
 		{ ...algorithm, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) },
@@ -21,7 +22,6 @@ async function verifyWorkerCrypto() {
 	await run(appJwt({ appId: 1, privateKey }));
 
 	const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
-	const now = Math.floor(Date.now() / 1000);
 	const claims = {
 		iss: 'https://token.actions.githubusercontent.com',
 		sub: 'repo:org/repo:ref:refs/heads/main',
@@ -44,20 +44,77 @@ async function verifyWorkerCrypto() {
 	const header = Base64Url.encode(JSON.stringify({ alg: 'RS256', kid: 'local' }));
 	const input = `${header}.${Base64Url.encode(JSON.stringify(claims))}`;
 	const signature = await crypto.subtle.sign(algorithm, privateKey, new TextEncoder().encode(input));
-	const verify = await run(
-		makeActionsOidcVerifier({
-			audience: claims.aud,
-			repository: claims.repository,
-			fetch: async () => Response.json({ keys: [{ ...jwk, kid: 'local' }] }),
-		}),
-	);
-	const verified = await run(verify(`${input}.${Base64Url.encode(new Uint8Array(signature))}`));
-	if (verified.run_id !== claims.run_id) throw Error('OIDC claims mismatch');
+	return {
+		token: `${input}.${Base64Url.encode(new Uint8Array(signature))}`,
+		claims,
+		keys: [{ ...jwk, kid: 'local' }],
+	};
 }
 
+type Env = { keys: { fetch(request: Request): Promise<Response> } };
+
+type Verification = {
+	verify: Effect.Success<ReturnType<typeof makeActionsOidcVerifier>>;
+	token: string;
+};
+
+async function prepare(env: Env, refresh: boolean) {
+	const { token, claims, keys } = await fixture(0);
+	return run(
+		Effect.gen(function* (): Effect.fn.Return<Verification, Error> {
+			let warm = refresh;
+			const verify = yield* makeActionsOidcVerifier({
+				audience: claims.aud,
+				repository: claims.repository,
+				fetch: async () =>
+					env.keys.fetch(
+						new Request(warm ? 'http://local/warm' : 'http://local/delay', {
+							method: 'POST',
+							body: JSON.stringify({ keys }),
+						}),
+					),
+			});
+			if (refresh) {
+				yield* verify(token);
+				warm = false;
+				yield* TestClock.adjust('31 seconds');
+			}
+			return { verify, token };
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+}
+
+let verification: Verification | undefined;
 export default {
+	async fetch(request: Request, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }) {
+		const second = request.headers.has('second');
+		if (!second) {
+			request.signal.addEventListener(
+				'abort',
+				() => {
+					ctx.waitUntil(env.keys.fetch(new Request('http://local/disconnected')));
+				},
+				{ once: true },
+			);
+			verification = await prepare(env, new URL(request.url).pathname === '/refresh');
+		}
+		if (!verification) throw Error('Missing first request');
+		const result = run(verification.verify(verification.token));
+		ctx.waitUntil(result);
+		if (second) await env.keys.fetch(new Request('http://local/join'));
+		if ((await result).run_id !== '3') throw Error('OIDC claims mismatch');
+		return new Response('verified');
+	},
 	async test() {
-		await verifyWorkerCrypto();
+		const { token, claims, keys } = await fixture(Math.floor(Date.now() / 1000));
+		const verify = await run(
+			makeActionsOidcVerifier({
+				audience: claims.aud,
+				repository: claims.repository,
+				fetch: async () => Response.json({ keys }),
+			}),
+		);
+		if ((await run(verify(token))).run_id !== claims.run_id) throw Error('OIDC claims mismatch');
 		const repo = operation('repos/get');
 		const params = Schema.decodeSync(repo.parameters)({ owner: 'org', repo: 'repo' });
 		const github = await run(

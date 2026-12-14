@@ -97,34 +97,37 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 		client.baseUrl,
 		overridesIdentity ? undefined : options.appId,
 	);
+	const lookup = Effect.fnUntraced(function* (key: string) {
+		const { id, scope } = yield* decodeCacheKey(key).pipe(
+			Effect.mapError(() => new GitHubError({ message: 'Invalid GitHub installation or scope' })),
+		);
+		const sharedKey = yield* storage ? storage.storageKey(key) : Effect.undefined;
+		if (storage && sharedKey) {
+			const token = yield* storage.read(sharedKey);
+			if (token) return { token, ttl: 0 };
+		}
+		const { data } = yield* client.raw('POST /app/installations/{installation_id}/access_tokens', {
+			installation_id: id,
+			data: scope,
+		});
+		const parsed = yield* decodeToken(data).pipe(
+			Effect.mapError(() => new GitHubError({ message: 'Invalid GitHub installation token' })),
+		);
+		const now = yield* Clock.currentTimeMillis;
+		const remaining = DateTime.toEpochMillis(parsed.expires_at) - now;
+		if (remaining <= 0)
+			return yield* new GitHubError({ message: 'GitHub returned an expired installation token' });
+		const ttl = Math.max(0, remaining - 60_000);
+		if (storage && sharedKey && ttl > 0) {
+			// A Promise-backed write can outlive cancellation and undo a later invalidation.
+			yield* Effect.uninterruptible(storage.write(sharedKey, parsed.token, now + Math.min(ttl, 59 * 60_000)));
+		}
+		return { token: parsed.token, ttl: storage ? 0 : ttl };
+	});
 	const tokens = yield* Cache.makeWith(
-		Effect.fnUntraced(function* (key: string) {
-			const { id, scope } = yield* decodeCacheKey(key).pipe(
-				Effect.mapError(() => new GitHubError({ message: 'Invalid GitHub installation or scope' })),
-			);
-			const sharedKey = yield* storage ? storage.storageKey(key) : Effect.undefined;
-			if (storage && sharedKey) {
-				const token = yield* storage.read(sharedKey);
-				if (token) return { token, ttl: 0 };
-			}
-			const { data } = yield* client.raw('POST /app/installations/{installation_id}/access_tokens', {
-				installation_id: id,
-				data: scope,
-			});
-			const parsed = yield* decodeToken(data).pipe(
-				Effect.mapError(() => new GitHubError({ message: 'Invalid GitHub installation token' })),
-			);
-			const now = yield* Clock.currentTimeMillis;
-			const remaining = DateTime.toEpochMillis(parsed.expires_at) - now;
-			if (remaining <= 0)
-				return yield* new GitHubError({ message: 'GitHub returned an expired installation token' });
-			const ttl = Math.max(0, remaining - 60_000);
-			if (storage && sharedKey && ttl > 0)
-				yield* storage.write(sharedKey, parsed.token, now + Math.min(ttl, 59 * 60_000));
-			return { token: parsed.token, ttl: storage ? 0 : ttl };
-		}),
+		(key: string) => (storage ? storage.exclusive(key, lookup(key)) : lookup(key)),
 		{
-			// Shared entries have zero TTL. Evicting a pending lookup would hide its write from invalidation.
+			// Shared entries expire on completion. Coalesce all pending requests within this App.
 			capacity: storage ? Number.POSITIVE_INFINITY : 1000,
 			timeToLive: (result) => (Exit.isSuccess(result) ? result.value.ttl : 0),
 		},
@@ -137,8 +140,7 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 	) {
 		const key = cacheKey(id, scope);
 		if (storage) {
-			yield* Cache.getOption(tokens, key).pipe(Effect.ignore);
-			yield* storage.remove(yield* storage.storageKey(key));
+			yield* storage.exclusive(key, Effect.flatMap(storage.storageKey(key), storage.remove));
 		}
 		yield* Cache.invalidate(tokens, key);
 	});

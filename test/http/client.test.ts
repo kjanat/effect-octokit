@@ -168,7 +168,7 @@ test('HTTP diagnostics redact payloads and transport errors', async () => {
 test('throttling honors retry limits and never replays mutations', async () => {
 	for (const [status, headers] of [
 		[429, { 'retry-after': '0' }],
-		[403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1' }],
+		[403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1', 'retry-after': '0' }],
 		[503, { 'retry-after': '0' }],
 	] as const) {
 		let calls = 0;

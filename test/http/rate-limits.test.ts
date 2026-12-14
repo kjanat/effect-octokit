@@ -145,3 +145,32 @@ test('a hook that turns a read into a write prevents retries on that attempt', a
 	expect(error.isRetryable).toBe(true);
 	expect(methods).toEqual(['POST']);
 });
+
+test('elapsed resets use increasing fallback delays for the client and Workflow', async () => {
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const headers = { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1' };
+			yield* TestClock.adjust('1 second');
+			let calls = 0;
+			const github = yield* makeGitHub({
+				retries: 2,
+				fetch: async () => {
+					calls++;
+					return new Response(null, { status: 403, headers });
+				},
+			});
+			const work = yield* Effect.forkChild(Effect.flip(github.raw('GET /user')), { startImmediately: true });
+			yield* TestClock.adjust('59999 millis');
+			expect(calls).toBe(1);
+			yield* TestClock.adjust('120 seconds');
+			expect(calls).toBe(2);
+			yield* TestClock.adjust('1 millis');
+			const error = yield* Fiber.join(work);
+			expect(calls).toBe(3);
+			expect(error.toWorkflowFailure().retryAfterMs).toBe(60_000);
+			expect(error.toWorkflowFailure(2).retryAfterMs).toBe(120_000);
+			const explicit = yield* failureFor(429, { ...headers, 'retry-after': '3' });
+			expect(explicit.toWorkflowFailure(2).retryAfterMs).toBe(3000);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});

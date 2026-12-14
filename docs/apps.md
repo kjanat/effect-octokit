@@ -50,20 +50,20 @@ interface Storage {
   delete(key: string): Promise<boolean>;
 }
 
-export function createApp(credentials: AppCredentials, storage: Storage) {
-  return makeApp(credentials).pipe(
-    Effect.provideService(InstallationTokenStore, {
-      get: (key) => Effect.tryPromise(() => storage.get(key)),
-      put: (key, value) => Effect.tryPromise(() => storage.put(key, value)),
-      delete: (key) => Effect.asVoid(Effect.tryPromise(() => storage.delete(key))),
-    }),
-  );
+export function appFactory(storage: Storage) {
+  const store = InstallationTokenStore.of({
+    get: (key) => Effect.tryPromise(() => storage.get(key)),
+    put: (key, value) => Effect.tryPromise(() => storage.put(key, value)),
+    delete: (key) => Effect.asVoid(Effect.tryPromise(() => storage.delete(key))),
+  });
+  return (credentials: AppCredentials) =>
+    makeApp(credentials).pipe(Effect.provideService(InstallationTokenStore, store));
 }
 ```
 
 The client hashes the API base URL, App ID, installation ID and sorted scope into the storage key. Only share a store between trusted clients. Records contain a plaintext bearer token and an `expiresAt` timestamp in Unix milliseconds. Restrict access, keep records out of logs and expire them at that timestamp. For Workers KV, serialize each record as JSON and return the decoded object on lookup. Return `null` or `undefined` for a miss.
 
-Each lookup consults the store. Concurrent calls on one App share the pending lookup. A storage failure produces a `GitHubError`. Invalidation deletes the shared record. With eventually consistent storage, another client can briefly read the old value.
+Each lookup consults the store. Concurrent calls on one App share the pending lookup. A storage failure produces a `GitHubError`. Invalidation deletes the shared record. Create the factory once per storage owner. Apps using the same store object in one runtime serialize reads, minting, writes and invalidation per installation and scope. Different adapters and isolates have separate queues. Route all operations for each key through one Durable Object instance when multiple Workers share tokens. Storage consistency alone cannot order a pending write against deletion.
 
 If you supply a custom `jwt` Effect, also supply its stable `appId` to enable shared storage. Clients with an injected `httpClient`, a `beforeRequest` hook or an explicit authorization header keep tokens local. A custom `fetch` can still use shared storage. If it replaces credentials, provide a separate store for each identity.
 
