@@ -36,6 +36,7 @@
 		"./middleware/web": "./dist/middleware/web.mjs",
 		"./oauth": "./dist/oauth.mjs",
 		"./reads": "./dist/reads.mjs",
+		"./refs": "./dist/refs.mjs",
 		"./rest": "./dist/rest.mjs",
 		"./rest/actions": "./dist/rest/actions.mjs",
 		"./rest/checks": "./dist/rest/checks.mjs",
@@ -75,6 +76,7 @@
 		"typecheck": "tsrs --project tsconfig.json"
 	},
 	"dependencies": {
+		"git-remote-refs": "^0.2.0",
 		"micro509": "catalog:"
 	},
 	"devDependencies": {
