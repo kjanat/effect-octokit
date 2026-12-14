@@ -24,7 +24,7 @@ The helper reads `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TO
 
 ## Check the caller on a Worker
 
-Create one verifier per trust policy at module scope. Replace the repository name, numeric repository ID, branch and workflow path with your trusted values. Keep those values in server configuration. Any workflow with OIDC permissions can request the same audience.
+Create one verifier per trust policy at module scope. Replace the repository name, numeric repository ID, branch and workflow path with your trusted values. Store those values in server configuration. Any workflow with OIDC permissions can request the same audience.
 
 ```ts
 import { makeActionsOidcVerifier } from '@kjanat/effect-octokit/actions';
@@ -41,10 +41,10 @@ const verify = await Effect.runPromise(
 );
 
 export default {
-  async fetch(request: Request) {
+  async fetch(request: Request, _env: unknown, ctx: ExecutionContext) {
     const header = request.headers.get('authorization');
     if (!header?.startsWith('Bearer ')) return new Response(null, { status: 401 });
-    return Effect.runPromise(
+    const result = Effect.runPromise(
       verify(header.slice(7)).pipe(
         Effect.match({
           onFailure: (error) =>
@@ -56,12 +56,20 @@ export default {
         }),
       ),
     );
+    ctx.waitUntil(result);
+    return result;
   },
 };
 ```
 
 The verifier checks the RS256 signature against [GitHub’s published keys](https://token.actions.githubusercontent.com/.well-known/openid-configuration), issuer, audience, timestamps and repository. It enforces exact matches for each optional constraint you set. `workflowRef` matches `workflow_ref`. For a reusable workflow, also check `job_workflow_ref` in the verified claims.
 
+Cloudflare ties network I/O to the request that starts it. Register verification with [`ctx.waitUntil`](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil) before returning the response promise. This gives a shared key fetch time to finish if the initiating caller disconnects while another request is waiting.
+
 Each verifier shares concurrent key requests and caches GitHub’s keys for up to five minutes. It respects shorter cache lifetimes and refuses redirects. The resolver waits at least 30 seconds between request starts, including after a failed request or when a new key ID appears. An unknown key during this interval produces `UnknownKey` while the cached set is fresh. An unavailable or expired set produces `KeyRequestFailed` when a refresh cannot run. Both helpers accept a custom `fetch` function for testing.
 
-An ID token can be presented multiple times before expiry. For a single-use callback, match the expected run, attempt and SHA and atomically record the token’s `jti` until `exp` before performing the action.
+## Handle retries and replay
+
+Match the expected run, attempt and SHA. For single-use tokens, atomically record `jti` until `exp` and reject reuse. A retry with a fresh token has a different `jti` and may still request the same work.
+
+Deduplicate the callback separately with a stable key such as repository ID, run ID, operation and target. Include the attempt only if reruns should repeat the action. Commit local changes and the completion record in one transaction. For external work, claim a pending record with a lease and pass the key to the downstream service. Mark it complete only after success. On retry, return the saved result or reconcile an expired pending record with the downstream service before resuming. A failed attempt must not leave a permanent claim.
