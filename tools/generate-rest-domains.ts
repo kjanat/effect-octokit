@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { OperationDefinitions } from '../src/rest/operation.ts';
 import type { Definition } from './rest-types.ts';
@@ -94,5 +94,12 @@ export async function generateRestDomains(
 			lines.push('export const operations = definitions as unknown as OperationDefinitions;');
 		}
 		await writeFile(join(directory, `${domain}.ts`), `${banner}${lines.join('\n')}\n`);
+	}
+
+	// Only retire component chunks after all new imports and data have been written.
+	for (const file of await readdir(directory)) {
+		const group = /^components-([a-z-]+)\.json$/.exec(file)?.[1];
+		if (group && !chunks.has(group) && group.split('-').every((domain) => domains.includes(domain)))
+			await unlink(join(directory, file));
 	}
 }
