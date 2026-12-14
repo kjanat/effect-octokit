@@ -3,7 +3,7 @@ import { makeActionsOidcVerifier } from '@kjanat/effect-octokit/actions';
 import { appJwt, importAppPrivateKey } from '@kjanat/effect-octokit/app';
 import { makeInMemoryETagCache } from '@kjanat/effect-octokit/etag';
 import { operation } from '@kjanat/effect-octokit/rest/repos';
-import { Effect, Schema } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 import { Base64, Base64Url } from 'effect/encoding';
 
 const run = Effect.runPromise;
@@ -76,8 +76,9 @@ export default {
 		await run(read);
 		const restored = await run(read);
 		if (restored.data.id !== 1 || restored.headers['x-revalidated'] !== 'yes') throw Error('ETag mismatch');
-		const error = await run(Effect.flip(github.request('GET /user')));
-		const failure = structuredClone(error.toWorkflowFailure());
+		const result = await run(Effect.result(github.request('GET /user')));
+		if (Result.isSuccess(result)) throw Error('Expected a rate limit failure');
+		const failure = structuredClone(result.failure.toWorkflowFailure());
 		if (failure.kind !== 'SecondaryRateLimit' || failure.retryAfterMs !== 2000)
 			throw Error('Rate limit mismatch');
 	},
