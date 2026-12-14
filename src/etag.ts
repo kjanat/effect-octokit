@@ -79,10 +79,14 @@ export function makeETagCache<E>(store: ETagStore<E>) {
 					5,
 				)
 			: undefined;
+		// A Promise-backed mutation can outlive its caller. Hold the lock until it settles.
+		const remove = () => store.remove(key).pipe(Effect.ignore, Effect.uninterruptible);
 		const persist = (headers: RequestHeaders, data: unknown) => {
 			if (!cacheable(headers) || data instanceof ArrayBuffer || data === undefined)
-				return cached ? store.remove(key).pipe(Effect.ignore) : Effect.void;
-			return store.set(key, JSON.stringify({ key, headers: { ...headers }, data })).pipe(Effect.ignore);
+				return cached ? remove() : Effect.void;
+			return store
+				.set(key, JSON.stringify({ key, headers: { ...headers }, data }))
+				.pipe(Effect.ignore, Effect.uninterruptible);
 		};
 		const save = (response: Response, data: unknown) =>
 			withStoreLock(
@@ -90,7 +94,7 @@ export function makeETagCache<E>(store: ETagStore<E>) {
 				key,
 				Effect.suspend(() => {
 					if (response.request !== conditional || response.url !== url || response.status !== 200)
-						return cached ? store.remove(key).pipe(Effect.ignore) : Effect.void;
+						return cached ? remove() : Effect.void;
 					return persist(response.headers, data);
 				}),
 			);
@@ -110,7 +114,7 @@ export function makeETagCache<E>(store: ETagStore<E>) {
 				);
 			const fresh = response.headers;
 			if (fresh.etag && fresh.etag.replace(/^W\//, '') !== cached.headers.etag.replace(/^W\//, '')) {
-				yield* commit(() => store.remove(key).pipe(Effect.ignore));
+				yield* commit(remove);
 				return undefined;
 			}
 			const headers = { ...cached.headers, ...fresh };

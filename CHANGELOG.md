@@ -5,7 +5,7 @@
 ### Fixed
 
 - Apps sharing an installation token store now finish pending writes before invalidating the same token, even if the caller cancels the lookup.
-- A delayed HTTP 304 response can no longer overwrite a newer entry in the same shared cache.
+- A delayed HTTP 304 response can no longer overwrite a newer entry in the same shared cache, even if the caller cancels a pending write or removal.
 - Retries now back off when GitHub returns an expired rate limit reset time. Workflow failures report the delay for the requested attempt.
 - The REST generator removes obsolete component files when regenerating a domain.
 
