@@ -2,7 +2,7 @@
 
 [![NPM Version](https://img.shields.io/npm/v/@kjanat/effect-octokit?logo=npm&labelColor=CB3837&color=black)](https://npm.im/@kjanat/effect-octokit)
 
-Use GitHub’s REST and GraphQL APIs from Effect. The SDK infers response types from the route, streams paginated results and cancels in-flight requests when you interrupt a fiber.
+Call GitHub from Effect with one `GitHub` service. A REST route tells TypeScript which parameters you can pass and what GitHub returns. The same service can stream pages, run GraphQL queries and wait for a pull request’s checks.
 
 [Documentation](https://effect-octokit.kjanat.dev/)
 
@@ -10,10 +10,10 @@ Use GitHub’s REST and GraphQL APIs from Effect. The SDK infers response types 
 
 ## Make your first request
 
-Install the client and Effect together.
+Install the client with Effect 4.1.5 or later in the 4.x series. The client uses Effect HTTP directly.
 
 ```sh
-npm install @kjanat/effect-octokit effect
+npm install @kjanat/effect-octokit effect@^4.1.5
 ```
 
 Save this example as `request.ts` and run `bun request.ts`. It prints `Effect-TS/effect` without a token.
@@ -33,11 +33,11 @@ const { data } = await Effect.runPromise(repository.pipe(Effect.provide(GitHub.l
 console.log(data.full_name);
 ```
 
-The route tells TypeScript which parameters the request accepts and which fields you can read from `data`. The request starts when you run the Effect.
+Running the Effect starts the request. Interrupting its fiber cancels the active fetch. If you also need runtime validation, use [`operation('repos/get')`](https://effect-octokit.kjanat.dev/guide/upstream/rest/#validate-a-rest-operation). Only the `/rest` import loads the full REST and webhook schemas.
 
 ## Authenticate
 
-Replace `GitHub.layer()` with `GitHub.layerConfig()` to read `GITHUB_TOKEN` from the environment. If your application already has a token, pass it to `GitHub.layerToken(token)`.
+Replace `GitHub.layer()` with `GitHub.layerConfig()` to read `GITHUB_TOKEN` from the environment. If your application already has a token, pass it to `GitHub.layerToken(token)`. Provide the layer once around your program to share credentials and request pacing across calls.
 
 ## Stream pull requests
 
@@ -69,5 +69,8 @@ console.log(Array.from(await Effect.runPromise(titles.pipe(Effect.provide(GitHub
 
 - [Find a REST endpoint](https://effect-octokit.kjanat.dev/guide/upstream/rest/)
 - [Handle a failed request](https://effect-octokit.kjanat.dev/guide/failures/)
-- [Batch reads, check pull requests and work with GitHub Apps](https://effect-octokit.kjanat.dev/guide/native-workflows/)
-- [Migrate from 0.2 or 0.1](https://effect-octokit.kjanat.dev/guide/public-api/#migrate-from-02-or-01)
+- [Choose a client and configure the transport](https://effect-octokit.kjanat.dev/guide/public-api/)
+- [Batch related reads](https://effect-octokit.kjanat.dev/guide/reads/)
+- [Update a text file](https://effect-octokit.kjanat.dev/guide/files/)
+- [Run in GitHub Actions](https://effect-octokit.kjanat.dev/guide/authentication/#run-in-github-actions)
+- [Receive a signed webhook](https://effect-octokit.kjanat.dev/guide/webhooks/)

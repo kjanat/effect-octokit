@@ -108,19 +108,22 @@ runMain(
 		yield* fs.copyFile(join(root, 'test/consumer/native.ts'), join(temporary, 'consumer.ts'));
 		yield* fs.writeFileString(join(temporary, 'imports.ts'), imports.join('\n'));
 		const exampleFiles: string[] = [];
-		for (const [prefix, path] of [
-			['readme', join(packageDirectory, 'README.md')],
-			['workflows', join(root, 'docs/native-workflows.md')],
-		]) {
-			const markdown = yield* fs.readFileString(path);
-			const examples = Array.from(markdown.matchAll(/^```(?:ts|typescript)\r?\n([\s\S]*?)\r?\n```\r?$/gm));
-			if (!examples.length)
-				return yield* new ToolValidationError({ message: `Expected TypeScript examples in ${path}` });
-			for (const [index, example] of examples.entries()) {
-				const name = `example-${prefix}-${index + 1}.ts`;
-				exampleFiles.push(name);
-				yield* fs.writeFileString(join(temporary, name), example[1]);
+		for (const [directory, pattern] of [
+			[packageDirectory, 'README.md'],
+			[root, 'docs/**/*.md'],
+		] as const) {
+			const before = exampleFiles.length;
+			for (const path of yield* fs.glob(pattern, { root: directory })) {
+				const markdown = yield* fs.readFileString(join(directory, path));
+				const examples = markdown.matchAll(/^```(?:ts|typescript)\r?\n([\s\S]*?)\r?\n```\r?$/gm);
+				for (const example of examples) {
+					const name = `example-${exampleFiles.length + 1}-${path.replaceAll(/[\\/]/g, '-')}.ts`;
+					exampleFiles.push(name);
+					yield* fs.writeFileString(join(temporary, name), example[1]);
+				}
 			}
+			if (exampleFiles.length === before)
+				return yield* new ToolValidationError({ message: `Expected TypeScript examples in ${pattern}` });
 		}
 		const compilerOptions = {
 			target: 'ES2022',
@@ -141,7 +144,7 @@ runMain(
 		yield* runCommand('node', ['consumer.ts'], { cwd: temporary });
 		yield* runCommand('node', ['imports.ts'], { cwd: temporary });
 		yield* Console.log(
-			`Packed consumer verified ${imports.length} exports and ${exampleFiles.length} README and workflow examples`,
+			`Packed consumer verified ${imports.length} exports and ${exampleFiles.length} README and guide examples`,
 		);
 		const minimumEffect = /^\^(\d+\.\d+\.\d+)$/.exec(packed.peerDependencies.effect)?.[1];
 		if (!minimumEffect)

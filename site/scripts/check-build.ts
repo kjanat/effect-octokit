@@ -14,7 +14,7 @@ const checkBuild = Effect.gen(function* () {
 	const isFile = Effect.fnUntraced(function* (path: string) {
 		return (yield* fs.exists(path)) && (yield* fs.stat(path)).type === 'File';
 	});
-	for (const file of ['index.html', 'pagefind/pagefind.js']) {
+	for (const file of ['index.html', 'pagefind/pagefind.js', 'pagefind/pagefind-entry.json']) {
 		if (!(yield* isFile(join(dist, file)))) return yield* Effect.fail(Error(`Missing ${file}`));
 	}
 	const targets = new Map<string, Set<string>>();
@@ -46,8 +46,18 @@ const checkBuild = Effect.gen(function* () {
 		}
 	}
 	const pages = yield* fs.glob('**/*.html', { root: dist });
-	for (const page of pages) visit(parse(yield* fs.readFileString(join(dist, page))), page);
 	const errors: string[] = [];
+	const retiredPages = ['architecture/', 'tools/', 'test/', 'guide/releasing/', 'guide/compatibility/'];
+	for (const page of pages) {
+		if (retiredPages.some((prefix) => page.startsWith(prefix))) {
+			errors.push(`Unexpected page in the public documentation: ${page}`);
+		}
+		visit(parse(yield* fs.readFileString(join(dist, page))), page);
+	}
+	const fragments = yield* fs.glob('pagefind/fragment/*.pf_fragment', { root: dist });
+	if (fragments.length < pages.filter((page) => page.startsWith('guide/')).length) {
+		errors.push('The search index contains fewer entries than the number of guides');
+	}
 	for (const [id, route] of Object.entries(routes)) {
 		if (references.get(id) !== route) errors.push(`Missing REST operation ${id} ${route}`);
 	}
