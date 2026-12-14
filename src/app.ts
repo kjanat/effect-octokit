@@ -118,8 +118,10 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 		if (remaining <= 0)
 			return yield* new GitHubError({ message: 'GitHub returned an expired installation token' });
 		const ttl = Math.max(0, remaining - 60_000);
-		if (storage && sharedKey && ttl > 0)
-			yield* storage.write(sharedKey, parsed.token, now + Math.min(ttl, 59 * 60_000));
+		if (storage && sharedKey && ttl > 0) {
+			// A Promise-backed write can outlive cancellation and undo a later invalidation.
+			yield* Effect.uninterruptible(storage.write(sharedKey, parsed.token, now + Math.min(ttl, 59 * 60_000)));
+		}
 		return { token: parsed.token, ttl: storage ? 0 : ttl };
 	});
 	const tokens = yield* Cache.makeWith(

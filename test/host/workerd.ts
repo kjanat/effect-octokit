@@ -88,7 +88,16 @@ let verification: Verification | undefined;
 export default {
 	async fetch(request: Request, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }) {
 		const second = request.headers.has('second');
-		if (!second) verification = await prepare(env, new URL(request.url).pathname === '/refresh');
+		if (!second) {
+			request.signal.addEventListener(
+				'abort',
+				() => {
+					ctx.waitUntil(env.keys.fetch(new Request('http://local/disconnected')));
+				},
+				{ once: true },
+			);
+			verification = await prepare(env, new URL(request.url).pathname === '/refresh');
+		}
 		if (!verification) throw Error('Missing first request');
 		const result = run(verification.verify(verification.token));
 		ctx.waitUntil(result);

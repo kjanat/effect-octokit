@@ -5,6 +5,7 @@ const config :Workerd.Config = (
   services = [
     (name = "sdk", worker = (
       compatibilityDate = "2026-03-10",
+      compatibilityFlags = ["enable_request_signal"],
       modules = [(name = "worker.mjs", esModule = embed "dist/worker.mjs")],
       bindings = [(name = "keys", service = "jwks")]
     )),

@@ -22,10 +22,12 @@ try {
 	for (const phase of ['cold', 'refresh']) {
 		const started = Promise.withResolvers<void>();
 		const joined = Promise.withResolvers<void>();
+		const disconnected = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		let delayed = 0;
 		jwks.on('request', async (request, response) => {
 			const body = await text(request);
+			if (request.url === '/disconnected') disconnected.resolve();
 			if (request.url === '/join') joined.resolve();
 			if (request.url === '/delay') {
 				delayed++;
@@ -45,6 +47,7 @@ try {
 			await Promise.race([joined.promise, second.then(() => assert.fail('second request did not join'))]);
 			disconnect.abort();
 			await assert.rejects(first, { name: 'AbortError' });
+			await Promise.race([disconnected.promise, second.then(() => assert.fail('missing disconnect'))]);
 			release.resolve();
 			assert.equal(await (await second).text(), 'verified');
 			assert.equal(delayed, 1);
