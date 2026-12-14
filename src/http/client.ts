@@ -68,11 +68,14 @@ function createClient(
 	const fetch = options.fetch;
 	const transport =
 		fetch &&
-		Object.assign(
-			(input: RequestInfo | URL, init?: RequestInit) =>
-				fetch(input instanceof Request ? input.url : String(input), init ?? {}),
-			globalThis.fetch,
-		);
+		Object.assign((input: RequestInfo | URL, init: RequestInit = {}) => {
+			const url = input instanceof Request ? input.url : String(input);
+			if (!(init.body instanceof Blob)) return fetch(url, init);
+			// FetchHttpClient removes Content-Length. Injected transports need the upload size.
+			const headers = new Headers(init.headers);
+			headers.set('content-length', String(init.body.size));
+			return fetch(url, { ...init, headers });
+		}, globalThis.fetch);
 	const execute = Effect.fnUntraced(function* (
 		route: string,
 		parameters: Record<string, unknown>,

@@ -1,6 +1,7 @@
 import type { Duration } from 'effect';
 import { Effect, Pull, Scope, Stream } from 'effect';
 import type { HttpClientResponse } from 'effect/http';
+import { GitHubError } from './http/model.ts';
 
 /** Parse JSON on EOF. At the byte limit, return text without waiting for another chunk. */
 export function boundedErrorBody(options: { readonly maxBytes: number; readonly timeout?: Duration.Input }) {
@@ -131,4 +132,20 @@ export const scopedFetch = Effect.fnUntraced(function* (
 			response,
 		);
 	};
+});
+
+/** Fetch the storage URL from a GitHub download redirect without forwarding API headers. */
+export const signedDownload = Effect.fnUntraced(function* (
+	fetch: NonNullable<import('./http/model.ts').GitHubOptions['fetch']>,
+	location: string,
+) {
+	const url = URL.parse(location);
+	if (url?.protocol !== 'https:' || url.username || url.password) {
+		return yield* new GitHubError({ message: 'Invalid signed download URL' });
+	}
+	const request = yield* scopedFetch(fetch, 60_000);
+	return yield* Effect.tryPromise({
+		try: (signal) => request(url.href, { signal, redirect: 'error' }),
+		catch: () => new GitHubError({ message: 'Signed download failed', retryable: true }),
+	});
 });
