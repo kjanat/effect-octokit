@@ -1,15 +1,16 @@
-import { Effect, Option, Stream } from 'effect';
+import { Effect, Option, Redacted, Stream } from 'effect';
 import type { RemoteOptions } from 'git-remote-refs';
-import { getObject, getRef, listRefs, peel, resolve } from 'git-remote-refs';
+import * as git from 'git-remote-refs';
 import type { GitHubOptions } from './index.ts';
 import { GitHubError, makeGitHub } from './index.ts';
 import { scopedFetch } from './transport.ts';
 
-export interface PublicRepository {
+export interface GitRepository {
 	readonly owner: string;
 	readonly repo: string;
 	readonly fetch: NonNullable<GitHubOptions['fetch']>;
 	readonly userAgent?: string;
+	readonly auth?: GitHubOptions['auth'];
 }
 
 const shaPattern = /^[0-9a-f]{40}$/;
@@ -20,7 +21,7 @@ const contentsLimit = 1_048_576;
 // Public reads must not spend an installation's API quota. Git smart HTTP
 // and the raw content CDN use different origins and have no REST routes.
 const publicBytes = Effect.fnUntraced(function* (
-	repository: PublicRepository,
+	repository: GitRepository,
 	baseUrl: string,
 	route: string,
 	parameters: Record<string, unknown>,
@@ -58,7 +59,7 @@ const publicBytes = Effect.fnUntraced(function* (
 });
 
 export const publicFileAtCommit = Effect.fnUntraced(
-	function* (repository: PublicRepository, commit: string, path: string) {
+	function* (repository: GitRepository, commit: string, path: string) {
 		if (!shaPattern.test(commit)) return Option.none<string>();
 		const bytes = yield* publicBytes(
 			repository,
@@ -80,45 +81,53 @@ export const publicFileAtCommit = Effect.fnUntraced(
 );
 
 const segment = /^[\w.-]+$/;
-function remote<A>(repository: PublicRepository, read: (url: string, options: RemoteOptions) => Promise<A>) {
+function remote<A>(repository: GitRepository, read: (url: string, options: RemoteOptions) => Promise<A>) {
 	return Effect.tryPromise({
 		try: (signal) => {
 			const { owner, repo, userAgent } = repository;
 			if (![owner, repo].every((part) => segment.test(part) && part !== '.' && part !== '..'))
 				throw new Error('Invalid GitHub repository');
-			return read(`${githubWebOrigin}/${owner}/${repo}.git`, {
+			const base = `${githubWebOrigin}/${owner}/${repo}.git`;
+			return read(base, {
 				signal,
 				maxResponseBytes: 4194304,
 				fetch: (url, init) => {
+					if (url !== `${base}/info/refs?service=git-upload-pack` && url !== `${base}/git-upload-pack`)
+						throw new Error('Unexpected Git endpoint');
 					const headers = new Headers(init.headers);
+					const auth = repository.auth;
+					if (auth) {
+						const token = typeof auth === 'string' ? auth : Redacted.value(auth);
+						headers.set('authorization', `Basic ${btoa(`x-access-token:${token}`)}`);
+					}
 					if (userAgent) headers.set('user-agent', userAgent);
 					return repository.fetch(url, { ...init, headers, credentials: 'omit', redirect: 'error' });
 				},
 			});
 		},
-		catch: (cause) => new GitHubError({ message: 'Public Git read failed', cause }),
+		catch: () => new GitHubError({ message: 'Git read failed' }),
 	}).pipe(
 		Effect.timeoutOrElse({
 			duration: '10 seconds',
-			orElse: () => Effect.fail(new GitHubError({ message: 'Public Git read timed out' })),
+			orElse: () => Effect.fail(new GitHubError({ message: 'Git read timed out' })),
 		}),
 	);
 }
 
-export function publicRefs(repository: PublicRepository, prefixes: readonly string[] = []) {
-	return remote(repository, (url, options) => listRefs(url, { ...options, prefixes: [...prefixes] }));
+export function listRefs(repository: GitRepository, prefixes: readonly string[] = []) {
+	return remote(repository, (url, options) => git.listRefs(url, { ...options, prefixes: [...prefixes] }));
 }
 
-export function publicGitRef(repository: PublicRepository, name: string) {
-	return remote(repository, (url, options) => getRef(url, name, options));
+export function getRef(repository: GitRepository, name: string) {
+	return remote(repository, (url, options) => git.getRef(url, name, options));
 }
 
-export function publicBranchExists(repository: PublicRepository, branch: string) {
-	return publicGitRef(repository, `refs/heads/${branch}`).pipe(Effect.map((ref) => ref !== undefined));
+export function branchExists(repository: GitRepository, branch: string) {
+	return getRef(repository, `refs/heads/${branch}`).pipe(Effect.map((ref) => ref !== undefined));
 }
 
-export function publicDefaultBranch(repository: PublicRepository) {
-	return publicRefs(repository, ['HEAD']).pipe(
+export function defaultBranch(repository: GitRepository) {
+	return listRefs(repository, ['HEAD']).pipe(
 		Effect.map(({ refs, unborn }) => {
 			const target = refs.get('HEAD')?.symrefTarget ?? unborn.get('HEAD');
 			return target?.startsWith('refs/heads/') ? target.slice('refs/heads/'.length) : undefined;
@@ -126,23 +135,23 @@ export function publicDefaultBranch(repository: PublicRepository) {
 	);
 }
 
-export function publicGitObject(repository: PublicRepository, oid: string) {
-	return remote(repository, (url, options) => getObject(url, oid, options));
+export function getObject(repository: GitRepository, oid: string) {
+	return remote(repository, (url, options) => git.getObject(url, oid, options));
 }
 
-export function publicPeel(repository: PublicRepository, oid: string) {
-	return remote(repository, (url, options) => peel(url, oid, options));
+export function peel(repository: GitRepository, oid: string) {
+	return remote(repository, (url, options) => git.peel(url, oid, options));
 }
 
-export function publicResolve(repository: PublicRepository, name: string) {
-	return remote(repository, (url, options) => resolve(url, name, options));
+export function resolve(repository: GitRepository, name: string) {
+	return remote(repository, (url, options) => git.resolve(url, name, options));
 }
 
 /** Best-effort commit for a raw content read. Ambiguous names require GitHub's resolution. */
-export const publicRefCommit = Effect.fnUntraced(
-	function* (repository: PublicRepository, name = 'HEAD') {
+export const refCommit = Effect.fnUntraced(
+	function* (repository: GitRepository, name = 'HEAD') {
 		if (shaPattern.test(name)) return Option.some(name);
-		const result = yield* publicResolve(repository, name);
+		const result = yield* resolve(repository, name);
 		if (result.kind !== 'ref' || result.others.length > 0) return Option.none<string>();
 		return Option.some(result.ref.peeled ?? result.ref.oid);
 	},
