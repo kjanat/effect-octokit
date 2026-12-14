@@ -566,3 +566,36 @@ test('an exact byte boundary cancels a stalled diagnostic without probing for EO
 	expect((await run(Effect.flip(github.raw('GET /error')))).data).toBe('123');
 	expect(cancelled).toBe(true);
 });
+
+test('byte and time limits start cancellation without waiting for it to settle', async () => {
+	for (const capped of [true, false]) {
+		let cancelled = false;
+		const pending = Promise.withResolvers<void>();
+		try {
+			const github = await run(
+				makeGitHub({
+					decodeErrorBody: boundedErrorBody({ maxBytes: 3, timeout: capped ? undefined : '50 millis' }),
+					fetch: async () =>
+						new Response(
+							new ReadableStream<Uint8Array>({
+								start(controller) {
+									controller.enqueue(new TextEncoder().encode(capped ? 'abcdef' : 'a'));
+								},
+								cancel() {
+									cancelled = true;
+									return pending.promise;
+								},
+							}),
+							{ status: 503 },
+						),
+				}),
+			);
+			const failure = await run(Effect.flip(github.raw('GET /error')).pipe(Effect.timeout('1 second')));
+			expect(cancelled).toBe(true);
+			expect(failure.status).toBe(503);
+			expect(failure.data).toBe(capped ? 'abc' : undefined);
+		} finally {
+			pending.resolve();
+		}
+	}
+}, 2500);

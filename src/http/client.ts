@@ -37,14 +37,13 @@ function readBody(
 	return response.arrayBuffer;
 }
 
-function secondaryLimit(data: unknown, customDecoder: boolean) {
+function secondaryLimit(data: unknown, decoder: GitHubOptions['decodeErrorBody']) {
 	// A bounded decoder may return the JSON prefix before the rest of the object arrives.
-	const message =
-		customDecoder && Predicate.isString(data)
-			? /^\s*\{\s*"message"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(data)?.[1]
-			: Predicate.hasProperty(data, 'message')
-				? data.message
-				: undefined;
+	const message = Predicate.isString(data)
+		? decoder?.prefixMessage?.(data)
+		: Predicate.hasProperty(data, 'message')
+			? data.message
+			: undefined;
 	return Predicate.isString(message) && /secondary rate limit|abuse detection/i.test(message);
 }
 
@@ -125,8 +124,7 @@ function createClient(
 				primary ||
 				status === 429 ||
 				(status === 403 &&
-					(headers['retry-after'] !== undefined ||
-						secondaryLimit(data, options.decodeErrorBody !== undefined)));
+					(headers['retry-after'] !== undefined || secondaryLimit(data, options.decodeErrorBody)));
 			const reset = primary ? milliseconds(headers['x-ratelimit-reset']) : undefined;
 			const untilReset = reset === undefined ? undefined : reset - (yield* Clock.currentTimeMillis);
 			const delay = milliseconds(headers['retry-after']);

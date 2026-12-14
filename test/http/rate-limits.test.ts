@@ -195,3 +195,24 @@ test('truncated 403 diagnostics distinguish rate limits from unrelated fields', 
 		expect(error.isRetryable).toBe(kind === 'SecondaryRateLimit');
 	}
 });
+
+test('bounded 403 classification reads only the top-level message, in any order', async () => {
+	for (const [prefix, limited] of [
+		['{"documentation_url":"https://example.org","message":"Exceeded secondary rate limit"', true],
+		[String.raw`{"errors":[{"message":"denied"}],"message":"secondary\u0020rate limit"`, true],
+		[String.raw`{"detail":"} \"message\":","message":"abuse detection"`, true],
+		['{"errors":[{"message":"secondary rate limit"}],"message":"Forbidden"', false],
+		['{"detail":"secondary rate limit","message":"Forbidden"', false],
+		['{"detail":{"message":"abuse detection"}', false],
+	] as const) {
+		const github = await Effect.runPromise(
+			makeGitHub({
+				decodeErrorBody: boundedErrorBody({ maxBytes: 128 }),
+				fetch: async () => new Response(`${prefix},"padding":"${'x'.repeat(160)}"}`, { status: 403 }),
+			}),
+		);
+		const error = await Effect.runPromise(Effect.flip(github.raw('GET /user')));
+		expect(error.kind).toBe(limited ? 'SecondaryRateLimit' : 'PermissionDenied');
+		expect(error.isRetryable).toBe(limited);
+	}
+});

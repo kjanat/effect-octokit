@@ -1,0 +1,26 @@
+name: pkg.pr.new
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: pkg-pr-new-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  publish:
+    name: Publish preview
+    if: github.repository == 'kjanat/effect-octokit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: kjanat/mise-action@v6
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bunx pkg-pr-new@0.0.95 publish --bun --comment=update --packageManager=bun,npm

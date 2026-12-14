@@ -80,7 +80,11 @@ export interface GitHubOptions {
 	/** Follow redirects for GET/HEAD requests (default true). Mutations never follow redirects. */
 	readonly followRedirects?: boolean;
 	/** Override error diagnostics. Return undefined when a diagnostic is unavailable. */
-	readonly decodeErrorBody?: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<unknown>;
+	readonly decodeErrorBody?: {
+		(response: HttpClientResponse.HttpClientResponse): Effect.Effect<unknown>;
+		/** Recover a message from a text prefix without changing the diagnostic. */
+		readonly prefixMessage?: (prefix: string) => string | undefined;
+	};
 	readonly minRequestInterval?: Duration.Input;
 	readonly beforeRequest?: (
 		request: HttpClientRequest.HttpClientRequest,
