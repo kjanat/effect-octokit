@@ -33,7 +33,7 @@ bun tools/check-publication.ts /tmp/effect-octokit.tgz
 
 ### Verify a recovered release
 
-Run `bash tools/check-release-observation.sh 0.8.0 49351413258` or `bash tools/check-release-observation.sh 0.1.1 48884117990` with signed-in GitHub and Beepboop CLIs. This checks both published destinations on that run and the absence of a repository bootstrap grant. Check issuer-side token retirement in npm separately.
+Check both destinations in Beepboop’s execution history. The [Beepboop observation check](https://github.com/kjanat/beepboop/blob/master/scripts/check-release-observation.sh) accepts the repository, version and GitHub run ID.
 
 The release job verifies the Sigstore certificate, workflow, tag ref, source commit and SHA-512 before obtaining a write token. Only tag runs can publish a missing npm version. For a missing version, retry the original tag job. A recovery dispatch can repair GitHub assets from an already published, tag-attested npm version.
 

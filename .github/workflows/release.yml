@@ -29,8 +29,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: read, id-token: write }
     steps:
-      - name: Require a stable version tag
-        run: '[[ "$BEEPBOOP_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]'
       - &begin
         uses: kjanat/beepboop/actions/begin@v1
         id: beepboop
@@ -43,33 +41,13 @@ jobs:
         with:
           ref: ${{ fromJSON(steps.beepboop.outputs.context).sourceSha }}
           persist-credentials: false
-      - name: Verify the tag and recover immutable npm bytes when available
+      - uses: kjanat/beepboop/actions/npm-release-artifact@v1
         id: identity
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ fromJSON(steps.beepboop.outputs.context).version }}
-          BALLS: &balls ${{ runner.temp }}/npm
-          BALL: &ball ${{ runner.temp }}/npm/effect-octokit-${{ fromJSON(steps.beepboop.outputs.context).version }}.tgz
-        run: |
-          [[ "$BEEPBOOP_RELEASE_TAG" == "v$VERSION" && "$(jq -r .version package.json)" == "$VERSION" ]]
-          object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$BEEPBOOP_RELEASE_TAG" --jq .object.sha)
-          commit=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq 'select(.verification.verified) | .object | select(.type == "commit") | .sha')
-          [[ "$commit" == "$(git rev-parse HEAD)" ]]
-          echo "tag=$object" >> "$GITHUB_OUTPUT"
-          echo "source=$commit" >> "$GITHUB_OUTPUT"
-          mkdir -p "$BALLS"
-          status=$(curl -sS --retry 3 -o "$RUNNER_TEMP/dist.json" -w '%{http_code}' "https://registry.npmjs.org/@kjanat%2feffect-octokit/$VERSION")
-          case "$status" in
-            404)
-              [[ "$GITHUB_EVENT_NAME" == push ]] || { echo 'Retry the original tag workflow to publish with tag provenance.' >&2; exit 1; }
-              ;;
-            200)
-              curl -fsSL --retry 3 "https://registry.npmjs.org/@kjanat/effect-octokit/-/effect-octokit-$VERSION.tgz" -o "$BALL"
-              [[ "sha512-$(openssl dgst -sha512 -binary "$BALL" | openssl base64 -A)" == "$(jq -er .dist.integrity "$RUNNER_TEMP/dist.json")" ]]
-              echo 'existing=true' >> "$GITHUB_OUTPUT"
-              ;;
-            *) echo "Unexpected registry status $status" >&2; exit 1 ;;
-          esac
+        with:
+          package: &package '@kjanat/effect-octokit'
+          tag: &tag ${{ env.BEEPBOOP_RELEASE_TAG }}
+          version: ${{ fromJSON(steps.beepboop.outputs.context).version }}
+          directory: &balls ${{ runner.temp }}/npm
       - uses: kjanat/mise-action@v6
         if: steps.identity.outputs.existing != 'true'
       - run: bun install --frozen-lockfile
@@ -79,7 +57,7 @@ jobs:
       - name: Pack and verify the release tarball
         if: steps.identity.outputs.existing != 'true'
         env:
-          BALL: *ball
+          BALL: ${{ runner.temp }}/npm/effect-octokit-${{ fromJSON(steps.beepboop.outputs.context).version }}.tgz
         run: |
           bun tools/pack-release.ts "${BALL}"
           bun tools/check-package.ts "${BALL}"
@@ -104,14 +82,11 @@ jobs:
         with: { node-version: 26, package-manager-cache: false }
       - uses: actions/download-artifact@v8
         with: { name: npm-package, path: *balls }
-      - name: Check npm again before publishing a retried job
+      - uses: kjanat/beepboop/actions/npm-release-artifact@v1
         id: registry
-        run: |
-          status=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/@kjanat%2feffect-octokit/${BEEPBOOP_RELEASE_TAG#v}")
-          [[ "$status" == 200 || "$status" == 404 ]]
-          echo "status=$status" >> "$GITHUB_OUTPUT"
+        with: { package: *package, tag: *tag }
       - uses: kjanat/beepboop/actions/publish@v1
-        if: steps.registry.outputs.status == '404' && needs.package.outputs.existing != 'true' && github.event_name == 'push'
+        if: steps.registry.outputs.existing == 'false' && needs.package.outputs.existing != 'true' && github.event_name == 'push'
         with: { npm-tarballs: *balls }
   release:
     needs: [package, publish]
@@ -121,30 +96,14 @@ jobs:
       - *begin
       - uses: actions/download-artifact@v8
         with: { name: npm-package, path: *balls }
-      - uses: actions/checkout@v7
+      - uses: kjanat/beepboop/actions/publish-npm-release@v1
         with:
-          ref: ${{ github.sha }}
-          sparse-checkout: |
-            tools/reconcile-release.sh
-            tools/verify-provenance.sh
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Verify Sigstore identity, source commit and SHA-512
-        env:
-          SOURCE_SHA: ${{ needs.package.outputs.source }}
-        run: bash tools/verify-provenance.sh
-      - uses: kjanat/beepboop/actions/token@v1
-        id: recovery
-        with:
+          package: *package
+          directory: *balls
+          tag: *tag
+          tag-object: ${{ needs.package.outputs.tag }}
+          source: ${{ needs.package.outputs.source }}
           execution-id: ${{ steps.beepboop.outputs.execution-id }}
-          purpose: ${{ case(github.event_name == 'push', 'publish-tagged-release', '') }}
-          permission-contents: write
-      - name: Verify npm and reconcile the GitHub release
-        env:
-          GH_TOKEN: ${{ steps.recovery.outputs.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG_OBJECT: ${{ needs.package.outputs.tag }}
-        run: bash tools/reconcile-release.sh
 run-name: ${{ inputs.beepboop_title }}
 env:
   BEEPBOOP_RELEASE_TAG: ${{ inputs.beepboop_release_tag || github.ref_name }}

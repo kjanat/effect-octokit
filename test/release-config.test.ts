@@ -29,7 +29,7 @@ test('release keys bind the tag producer and both observed destinations to the c
 					begin,
 					expect.objectContaining({
 						uses: 'kjanat/beepboop/actions/publish@v1',
-						if: expect.stringContaining("steps.registry.outputs.status == '404'"),
+						if: expect.stringContaining("steps.registry.outputs.existing == 'false'"),
 					}),
 				]),
 			},
@@ -37,16 +37,14 @@ test('release keys bind the tag producer and both observed destinations to the c
 				needs: ['package', 'publish'],
 				steps: expect.arrayContaining([
 					begin,
-					expect.objectContaining({ run: 'bash tools/verify-provenance.sh' }),
 					expect.objectContaining({
-						uses: 'kjanat/beepboop/actions/token@v1',
+						uses: 'kjanat/beepboop/actions/publish-npm-release@v1',
 						with: expect.objectContaining({
-							purpose: expect.stringContaining(
-								"case(github.event_name == 'push', 'publish-tagged-release', '')",
-							),
+							package: '@kjanat/effect-octokit',
+							'tag-object': '${{ needs.package.outputs.tag }}',
+							source: '${{ needs.package.outputs.source }}',
 						}),
 					}),
-					expect.objectContaining({ run: 'bash tools/reconcile-release.sh' }),
 				]),
 			},
 		},
