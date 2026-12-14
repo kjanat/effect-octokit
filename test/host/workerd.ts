@@ -53,10 +53,15 @@ async function fixture(now: number) {
 
 type Env = { keys: { fetch(request: Request): Promise<Response> } };
 
+type Verification = {
+	verify: Effect.Success<ReturnType<typeof makeActionsOidcVerifier>>;
+	token: string;
+};
+
 async function prepare(env: Env, refresh: boolean) {
 	const { token, claims, keys } = await fixture(0);
 	return run(
-		Effect.gen(function* () {
+		Effect.gen(function* (): Effect.fn.Return<Verification, Error> {
 			let warm = refresh;
 			const verify = yield* makeActionsOidcVerifier({
 				audience: claims.aud,
@@ -79,7 +84,7 @@ async function prepare(env: Env, refresh: boolean) {
 	);
 }
 
-let verification: Awaited<ReturnType<typeof prepare>> | undefined;
+let verification: Verification | undefined;
 export default {
 	async fetch(request: Request, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }) {
 		const second = request.headers.has('second');
