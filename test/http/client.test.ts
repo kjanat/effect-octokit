@@ -4,7 +4,7 @@ import { Config, Effect, Exit, Fiber, Redacted, Stream, Tracer } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { GitHub, makeGitHub, safeDiagnostic } from '../../src/index.ts';
-import { boundedErrorBody } from '../../src/transport.ts';
+import { boundedErrorBody, scopedFetch } from '../../src/transport.ts';
 
 const run = Effect.runPromise;
 const repo = { owner: 'alice', repo: 'example' };
@@ -599,3 +599,37 @@ test('byte and time limits start cancellation without waiting for it to settle',
 		}
 	}
 }, 2500);
+
+test.each([200, 503])(
+	'scope closure rejects a partial HTTP %i body and releases its reader',
+	async (status) => {
+		const reading = Promise.withResolvers<void>();
+		let result: Promise<string> | undefined;
+		let cancelled = false;
+		const source = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new TextEncoder().encode('partial'));
+			},
+			pull() {
+				reading.resolve();
+			},
+			cancel() {
+				cancelled = true;
+			},
+		});
+		await run(
+			Effect.scoped(
+				Effect.gen(function* () {
+					const fetch = yield* scopedFetch(async () => new Response(source, { status }), 20000);
+					const response = yield* Effect.promise(() => fetch('https://api.github.com', {}));
+					expect(response.status).toBe(status);
+					result = response.text();
+					yield* Effect.promise(() => reading.promise);
+				}),
+			),
+		);
+		expect(await result?.catch((error: unknown) => error)).toEqual(new Error('GitHub request ended'));
+		expect(cancelled).toBe(true);
+		expect(source.locked).toBe(false);
+	},
+);
