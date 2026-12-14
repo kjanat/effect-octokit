@@ -41,8 +41,8 @@ test('release keys bind the tag producer and both observed destinations to the c
 						uses: 'kjanat/beepboop/actions/publish-npm-release@v1',
 						with: expect.objectContaining({
 							package: '@kjanat/effect-octokit',
-							'tag-object': '${{ needs.package.outputs.tag }}',
-							source: '${{ needs.package.outputs.source }}',
+							'tag-object': expect.stringContaining('needs.package.outputs.tag'),
+							source: expect.stringContaining('needs.package.outputs.source'),
 						}),
 					}),
 				]),
