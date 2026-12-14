@@ -1,4 +1,5 @@
 import { Effect, Option, Schema, Stream } from 'effect';
+import type { GraphQL } from 'effect/graphql';
 import type { GitHubError } from './index.ts';
 import { GitHub } from './index.ts';
 
@@ -28,12 +29,49 @@ export class GitHubGraphQLError extends Schema.TaggedError<
 type Variables = Readonly<Record<string, unknown>>;
 type GraphQLFailure = GitHubGraphQLError | GitHubError | Schema.SchemaError;
 
-export const graphql = Effect.fn('GitHub.graphql')(function* <A>(
+export type GitHubOperation = GraphQL.Operation<
+	'query' | 'mutation',
+	string,
+	Schema.Encoder<unknown>,
+	Schema.Decoder<unknown>
+>;
+
+export function graphql<Op extends GitHubOperation>(
+	operation: Op,
+	variables: GraphQL.Variables<Op>,
+): Effect.Effect<GraphQL.Result<Op>, GraphQLFailure, GitHub>;
+export function graphql<A>(
 	document: string,
 	resultSchema: Schema.Decoder<A>,
-	variables: Variables = {},
+	variables?: Variables,
 	operationName?: string,
-): Effect.fn.Return<A, GraphQLFailure, GitHub> {
+): Effect.Effect<A, GraphQLFailure, GitHub>;
+export function graphql(...args: GraphQLArguments) {
+	if (isDocumentCall(args)) return execute(...args);
+	const [op, input] = args;
+	if (op.middlewares.length || (op.kind !== 'query' && op.kind !== 'mutation')) {
+		return Effect.fail(
+			new GitHubGraphQLError({ message: 'Expected a query or mutation without middleware', errors: [] }),
+		);
+	}
+	return Schema.encodeUnknownEffect(op.variables)(input).pipe(
+		Effect.flatMap((variables) => execute(op.document, op.result, variables, op.name)),
+	);
+}
+
+type DocumentCall = [string, Schema.Decoder<unknown>, Variables?, string?];
+type GraphQLArguments = [GitHubOperation, unknown] | DocumentCall;
+
+function isDocumentCall(args: GraphQLArguments): args is DocumentCall {
+	return typeof args[0] === 'string';
+}
+
+const execute = Effect.fn('GitHub.graphql')(function* (
+	document: string,
+	resultSchema: Schema.Decoder<unknown>,
+	variables: unknown = {},
+	operationName?: string,
+) {
 	const github = yield* GitHub;
 	const response = yield* github.raw('POST /graphql', {
 		data: { query: document, variables, operationName },

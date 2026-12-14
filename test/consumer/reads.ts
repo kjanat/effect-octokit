@@ -22,7 +22,7 @@ const program = Effect.gen(function* () {
 	const reads = yield* GitHubReads;
 	const project = yield* reads.repository({ owner: 'example', repo: 'project' }, ['name']);
 	assert.equal(project.name, 'project');
-	const user = yield* graphql(viewer.document, viewer.result);
+	const user = yield* graphql(viewer, {});
 	assert.equal(user.viewer.login, 'example');
 	const lookup = reads.query(viewer, {});
 	if (withParser) {
