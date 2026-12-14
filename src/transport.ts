@@ -95,12 +95,6 @@ export const scopedFetch = Effect.fnUntraced(function* (
 			void body.cancel().catch(() => undefined);
 			throw new Error('GitHub request ended');
 		}
-		if (!response.ok) {
-			pending.add(() => {
-				if (!body.locked) void body.cancel().catch(() => undefined);
-			});
-			return response;
-		}
 		const reader = body.getReader();
 		function release() {
 			if (!pending.delete(cancel)) return;
@@ -118,8 +112,12 @@ export const scopedFetch = Effect.fnUntraced(function* (
 			new ReadableStream<Uint8Array>(
 				{
 					async pull(controller) {
-						const chunk = await reader.read();
+						const chunk = await reader.read().catch((error: unknown) => {
+							release();
+							throw error;
+						});
 						signal.throwIfAborted();
+						if (closed) throw new Error('GitHub request ended');
 						if (chunk.done) {
 							release();
 							controller.close();
