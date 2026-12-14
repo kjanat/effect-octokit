@@ -1,9 +1,8 @@
 import { Effect, Option, Stream } from 'effect';
 import type { RemoteOptions } from 'git-remote-refs';
 import { getObject, getRef, listRefs, peel, resolve } from 'git-remote-refs';
-import { makeGitHub } from './http/client.ts';
-import type { GitHubOptions } from './http/model.ts';
-import { GitHubError } from './http/model.ts';
+import type { GitHubOptions } from './index.ts';
+import { GitHubError, makeGitHub } from './index.ts';
 import { scopedFetch } from './transport.ts';
 
 export interface PublicRepository {
