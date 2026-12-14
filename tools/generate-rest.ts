@@ -26,11 +26,18 @@ const queryParametersByRoute = Object.fromEntries(
 		.filter((r) => r.method !== 'get' && r.method !== 'head' && r.parameters.some((p) => p.in === 'query'))
 		.map((r) => [r.route, r.parameters.filter((p) => p.in === 'query').map((p) => p.name)]),
 );
-const jsonBodyRoutes = routes.filter((r) => r.jsonBody).map((r) => r.route);
+const jsonBodyMethods: Record<string, string[]> = {};
+for (const { route, jsonBody } of routes) {
+	if (!jsonBody) continue;
+	const separator = route.indexOf(' ');
+	const path = route.slice(separator + 1);
+	jsonBodyMethods[path] ??= [];
+	jsonBodyMethods[path].push(route.slice(0, separator));
+}
 const directBodyRoutes = routes.filter((r) => r.directBody).map((r) => r.route);
 await write(
 	'transport.ts',
-	`export const queryParametersByRoute: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(queryParametersByRoute)};\nexport const jsonBodyRoutes: readonly string[] = ${JSON.stringify(jsonBodyRoutes)};\nexport const directBodyRoutes: readonly string[] = ${JSON.stringify(directBodyRoutes)};`,
+	`export const queryParametersByRoute: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(queryParametersByRoute)};\nexport const jsonBodyMethods: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(jsonBodyMethods)};\nexport const directBodyRoutes: readonly string[] = ${JSON.stringify(directBodyRoutes)};`,
 );
 const operationRoutes = Object.fromEntries(routes.map((r) => [r.op.operationId, r.route]));
 if (Object.keys(operationRoutes).length !== routes.length) throw Error('Duplicate operation ID');

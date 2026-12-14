@@ -4,7 +4,7 @@ import { Config, Effect, Exit, Fiber, Redacted, Stream, Tracer } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { GitHub, makeGitHub, safeDiagnostic } from '../../src/index.ts';
-import { boundedErrorBody, scopedFetch } from '../../src/transport.ts';
+import { boundedErrorBody, scopedFetch, signedDownload } from '../../src/transport.ts';
 
 const run = Effect.runPromise;
 const repo = { owner: 'alice', repo: 'example' };
@@ -633,3 +633,34 @@ test.each([200, 503])(
 		expect(source.locked).toBe(false);
 	},
 );
+
+test('release uploads pass the original Blob and its exact byte length', async () => {
+	const body = new Blob(['déjà']);
+	const github = await run(
+		makeGitHub({
+			fetch: async (_, init) => {
+				expect(init.body).toBe(body);
+				expect(new Headers(init.headers).get('content-length')).toBe(String(body.size));
+				return Response.json({ id: 42 });
+			},
+		}),
+	);
+	await run(github.request(upload, { ...repo, release_id: 42, name: 'demo', body }));
+});
+
+test('signed downloads only contact HTTPS storage directly, without API headers', async () => {
+	let requests = 0;
+	const fetch = async (_: string, init: RequestInit) => {
+		requests++;
+		expect(init.redirect).toBe('error');
+		expect(init.headers).toBeUndefined();
+		return new Response('asset');
+	};
+	for (const url of ['http://storage.test', 'https://user@storage.test']) {
+		expect(await run(Effect.scoped(Effect.flip(signedDownload(fetch, url))))).toMatchObject({
+			_tag: 'GitHubError',
+		});
+	}
+	await run(Effect.scoped(signedDownload(fetch, 'https://storage.test/file')));
+	expect(requests).toBe(1);
+});

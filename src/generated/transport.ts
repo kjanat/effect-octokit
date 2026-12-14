@@ -13,24 +13,22 @@ export const queryParametersByRoute: Readonly<Record<string, readonly string[]>>
 	'POST /users/{username}/attestations/bulk-list': ['per_page', 'before', 'after'],
 	'POST /users/{username}/packages/{package_type}/{package_name}/restore': ['token'],
 };
-export const jsonBodyRoutes: readonly string[] = [
-	'PATCH /orgs/{org}/actions/variables/{name}',
-	'PATCH /orgs/{org}/agents/variables/{name}',
-	'PUT /orgs/{org}/copilot/content_exclusion',
-	'PATCH /repos/{owner}/{repo}/actions/variables/{name}',
-	'PATCH /repos/{owner}/{repo}/agents/variables/{name}',
-	'POST /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts',
-	'PUT /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts',
-	'DELETE /repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts',
-	'POST /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams',
-	'PUT /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams',
-	'DELETE /repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams',
-	'PATCH /repos/{owner}/{repo}/environments/{environment_name}/variables/{name}',
-	'POST /repos/{owner}/{repo}/issues/{issue_number}/labels',
-	'PUT /repos/{owner}/{repo}/issues/{issue_number}/labels',
-	'POST /user/emails',
-	'DELETE /user/emails',
-];
+export const jsonBodyMethods: Readonly<Record<string, readonly string[]>> = {
+	'/orgs/{org}/actions/variables/{name}': ['PATCH'],
+	'/orgs/{org}/agents/variables/{name}': ['PATCH'],
+	'/orgs/{org}/copilot/content_exclusion': ['PUT'],
+	'/repos/{owner}/{repo}/actions/variables/{name}': ['PATCH'],
+	'/repos/{owner}/{repo}/agents/variables/{name}': ['PATCH'],
+	'/repos/{owner}/{repo}/branches/{branch}/protection/required_status_checks/contexts': [
+		'POST',
+		'PUT',
+		'DELETE',
+	],
+	'/repos/{owner}/{repo}/branches/{branch}/protection/restrictions/teams': ['POST', 'PUT', 'DELETE'],
+	'/repos/{owner}/{repo}/environments/{environment_name}/variables/{name}': ['PATCH'],
+	'/repos/{owner}/{repo}/issues/{issue_number}/labels': ['POST', 'PUT'],
+	'/user/emails': ['POST', 'DELETE'],
+};
 export const directBodyRoutes: readonly string[] = [
 	'POST /markdown/raw',
 	'POST /repos/{owner}/{repo}/releases/{release_id}/assets',

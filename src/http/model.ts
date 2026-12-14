@@ -96,7 +96,9 @@ export interface GitHubOptions {
 
 export type Route = keyof Endpoints;
 export type ResponseData<R extends Route> = Endpoints[R]['response']['data'];
-type ParametersOf<R extends Route> = Endpoints[R]['parameters'] & { readonly headers?: RequestHeaders };
+type ParametersOf<R extends Route> = (R extends 'POST /repos/{owner}/{repo}/releases/{release_id}/assets'
+	? Omit<Endpoints[R]['parameters'], 'body'> & { readonly body?: Uint8Array | Blob }
+	: Endpoints[R]['parameters']) & { readonly headers?: RequestHeaders };
 export type ArgumentsOf<R extends Route> =
 	Record<never, never> extends ParametersOf<R>
 		? [parameters?: ParametersOf<R>, options?: GitHubRequestOptions]

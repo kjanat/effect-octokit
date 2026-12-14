@@ -1,6 +1,6 @@
 import { Predicate, Schema } from 'effect';
 import { HttpBody, HttpClientRequest, HttpMethod } from 'effect/http';
-import { directBodyRoutes, jsonBodyRoutes, queryParametersByRoute } from '../generated/transport.ts';
+import { directBodyRoutes, jsonBodyMethods, queryParametersByRoute } from '../generated/transport.ts';
 import type { GitHubOptions } from './model.ts';
 import { GitHubError } from './model.ts';
 
@@ -71,7 +71,12 @@ function httpBody(value: unknown, contentType?: string) {
 	if (HttpBody.isHttpBody(value)) return value;
 	if (value instanceof Uint8Array) return HttpBody.uint8Array(value, contentType);
 	if (value instanceof ArrayBuffer) return HttpBody.uint8Array(new Uint8Array(value), contentType);
-	if (value instanceof Blob || value instanceof ReadableStream) return HttpBody.raw(value, { contentType });
+	if (value instanceof Blob)
+		return HttpBody.raw(value, {
+			contentType: contentType ?? (value.type || 'application/octet-stream'),
+			contentLength: value.size,
+		});
+	if (value instanceof ReadableStream) return HttpBody.raw(value, { contentType });
 	if (typeof value === 'string') return HttpBody.text(value, contentType);
 	return HttpBody.jsonUnsafe(value, contentType);
 }
@@ -137,7 +142,7 @@ export function prepare(
 	});
 	const contentType = request.headers['content-type'];
 	const body =
-		jsonBodyRoutes.includes(route) && fields.body !== undefined
+		jsonBodyMethods[route.slice(separator + 1)]?.includes(method) && fields.body !== undefined
 			? HttpBody.jsonUnsafe(fields.body, contentType)
 			: httpBody(data, contentType);
 	return body ? HttpClientRequest.setBody(request, body) : request;
