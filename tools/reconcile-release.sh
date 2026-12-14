@@ -18,6 +18,12 @@ fi
 echo "$name $actual"
 jq -er '.dist.attestations.provenance.predicateType' <<<"$metadata"
 
+# The initial 0.1.0 bootstrap predates trusted publishing.
+if [[ $version != 0.1.0 ]]; then
+  jq -e '._npmUser.trustedPublisher.id == "github"' <<<"$metadata" >/dev/null ||
+    { echo 'Expected npm GitHub Trusted Publishing.' >&2; exit 1; }
+fi
+
 ref=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)
 [[ $ref == "${TAG_OBJECT:?}" ]] || { echo 'Tag moved after packaging.' >&2; exit 1; }
 lookup() {

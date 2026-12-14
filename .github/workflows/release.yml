@@ -24,6 +24,8 @@ jobs:
   package:
     outputs:
       tag: ${{ steps.identity.outputs.tag }}
+      source: ${{ steps.identity.outputs.source }}
+      existing: ${{ steps.identity.outputs.existing }}
     runs-on: ubuntu-latest
     permissions: { contents: read, id-token: write }
     steps:
@@ -51,13 +53,16 @@ jobs:
         run: |
           [[ "$BEEPBOOP_RELEASE_TAG" == "v$VERSION" && "$(jq -r .version package.json)" == "$VERSION" ]]
           object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$BEEPBOOP_RELEASE_TAG" --jq .object.sha)
-          commit=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq '.object | select(.type == "commit") | .sha')
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq 'select(.verification.verified) | .object | select(.type == "commit") | .sha')
           [[ "$commit" == "$(git rev-parse HEAD)" ]]
           echo "tag=$object" >> "$GITHUB_OUTPUT"
+          echo "source=$commit" >> "$GITHUB_OUTPUT"
           mkdir -p "$BALLS"
           status=$(curl -sS --retry 3 -o "$RUNNER_TEMP/dist.json" -w '%{http_code}' "https://registry.npmjs.org/@kjanat%2feffect-octokit/$VERSION")
           case "$status" in
-            404) ;;
+            404)
+              [[ "$GITHUB_EVENT_NAME" == push ]] || { echo 'Retry the original tag workflow to publish with tag provenance.' >&2; exit 1; }
+              ;;
             200)
               curl -fsSL --retry 3 "https://registry.npmjs.org/@kjanat/effect-octokit/-/effect-octokit-$VERSION.tgz" -o "$BALL"
               [[ "sha512-$(openssl dgst -sha512 -binary "$BALL" | openssl base64 -A)" == "$(jq -er .dist.integrity "$RUNNER_TEMP/dist.json")" ]]
@@ -106,7 +111,7 @@ jobs:
           [[ "$status" == 200 || "$status" == 404 ]]
           echo "status=$status" >> "$GITHUB_OUTPUT"
       - uses: kjanat/beepboop/actions/publish@v1
-        if: steps.registry.outputs.status == '404'
+        if: steps.registry.outputs.status == '404' && needs.package.outputs.existing != 'true' && github.event_name == 'push'
         with: { npm-tarballs: *balls }
   release:
     needs: [package, publish]
@@ -119,13 +124,20 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-          sparse-checkout: tools/reconcile-release.sh
+          sparse-checkout: |
+            tools/reconcile-release.sh
+            tools/verify-provenance.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - name: Verify Sigstore identity, source commit and SHA-512
+        env:
+          SOURCE_SHA: ${{ needs.package.outputs.source }}
+        run: bash tools/verify-provenance.sh
       - uses: kjanat/beepboop/actions/token@v1
         id: recovery
         with:
           execution-id: ${{ steps.beepboop.outputs.execution-id }}
+          purpose: ${{ case(github.event_name == 'push', 'publish-tagged-release', '') }}
           permission-contents: write
       - name: Verify npm and reconcile the GitHub release
         env:
