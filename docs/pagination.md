@@ -7,19 +7,19 @@ import { GitHub } from '@kjanat/effect-octokit';
 import { Effect, Stream } from 'effect';
 
 const titles = Effect.gen(function* () {
-	const github = yield* GitHub;
-	return yield* github
-		.items('GET /repos/{owner}/{repo}/pulls', {
-			owner: 'Effect-TS',
-			repo: 'effect',
-			state: 'open',
-			per_page: 5,
-		})
-		.pipe(
-			Stream.take(10),
-			Stream.map((pr) => pr.title),
-			Stream.runCollect,
-		);
+  const github = yield* GitHub;
+  return yield* github
+    .items('GET /repos/{owner}/{repo}/pulls', {
+      owner: 'Effect-TS',
+      repo: 'effect',
+      state: 'open',
+      per_page: 5,
+    })
+    .pipe(
+      Stream.take(10),
+      Stream.map((pr) => pr.title),
+      Stream.runCollect,
+    );
 });
 console.log(Array.from(await Effect.runPromise(titles.pipe(Effect.provide(GitHub.layer())))));
 ```

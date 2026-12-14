@@ -13,11 +13,11 @@ import { GitHub } from '@kjanat/effect-octokit';
 import { Effect } from 'effect';
 
 const repository = Effect.gen(function* () {
-	const github = yield* GitHub;
-	return yield* github.request('GET /repos/{owner}/{repo}', {
-		owner: 'Effect-TS',
-		repo: 'effect',
-	});
+  const github = yield* GitHub;
+  return yield* github.request('GET /repos/{owner}/{repo}', {
+    owner: 'Effect-TS',
+    repo: 'effect',
+  });
 });
 const { data } = await Effect.runPromise(repository.pipe(Effect.provide(GitHub.layer())));
 console.log(data.full_name);
