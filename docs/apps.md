@@ -70,3 +70,5 @@ If you supply a custom `jwt` Effect, also supply its stable `appId` to enable sh
 ## Reuse a signing key
 
 Provide a single unencrypted PKCS#1 or PKCS#8 PEM of up to 8,192 characters. RS256 signing requires at least 2,048 bits. Pass an RSA private `CryptoKey` for RS256 directly as `privateKey`, or use `yield* importAppPrivateKey(pem)` from `@kjanat/effect-octokit/app`. The client also imports PEM keys lazily and keeps up to 16 non-extractable signing keys per isolate. The token store never receives the private key.
+
+Installation token adapters must bound their own I/O. Once a write or deletion begins, the shared lock waits for settlement even after interruption. Eventually consistent KV can still return stale data. Across isolates, route the entire lookup, mint, write and invalidation sequence for each key through one strongly consistent owner.

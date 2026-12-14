@@ -40,6 +40,9 @@ function cacheable(headers: RequestHeaders) {
 	);
 }
 
+// Share request ordering across clients using the same store. Only active keys are retained.
+const active = new WeakMap<object, Map<string, symbol>>();
+
 /** Revalidate buffered GETs against GitHub. Store failures leave the network result intact. */
 export function makeETagCache<E>(store: ETagStore<E>) {
 	return Effect.fnUntraced(function* (
@@ -66,6 +69,20 @@ export function makeETagCache<E>(store: ETagStore<E>) {
 		);
 		if (!digest) return undefined;
 		const key = `etag:${digest}`;
+		let revisions = active.get(store);
+		if (!revisions) {
+			revisions = new Map();
+			active.set(store, revisions);
+		}
+		const latest = revisions;
+		const revision = Symbol();
+		yield* Effect.acquireRelease(
+			Effect.sync(() => latest.set(key, revision)),
+			() =>
+				Effect.sync(() => {
+					if (latest.get(key) === revision) latest.delete(key);
+				}),
+		);
 		const raw = yield* store.get(key).pipe(Effect.orElseSucceed(() => undefined));
 		const entry = Option.getOrUndefined(decodeEntry(raw));
 		const cached = entry?.key === key && cacheable(entry.headers) ? entry : undefined;
@@ -85,37 +102,36 @@ export function makeETagCache<E>(store: ETagStore<E>) {
 				.set(key, JSON.stringify({ key, headers: { ...headers }, data }))
 				.pipe(Effect.ignore, Effect.uninterruptible);
 		};
-		const save = (response: Response, data: unknown) =>
+		const commit = (change: () => Effect.Effect<void>) =>
 			withStoreLock(
 				store,
 				key,
-				Effect.suspend(() => {
-					if (response.request !== conditional || response.url !== url || response.status !== 200)
-						return cached ? remove() : Effect.void;
-					return persist(response.headers, data);
-				}),
+				Effect.suspend(() => (latest.get(key) === revision ? change() : Effect.void)),
 			);
+		const save = (response: Response, data: unknown) =>
+			commit(() => {
+				if (response.request !== conditional || response.url !== url || response.status !== 200)
+					return cached ? remove() : Effect.void;
+				return persist(response.headers, data);
+			});
 		const restore = Effect.fnUntraced(function* (
 			response: Response,
 		): Effect.fn.Return<GitHubResponse<unknown> | undefined> {
 			if (!cached || response.request !== conditional || response.url !== url) return undefined;
-			// Revalidate the snapshot under the same lock as 200 writes, including eviction.
-			const commit = (change: () => Effect.Effect<void>) =>
-				withStoreLock(
-					store,
-					key,
-					Effect.flatMap(
-						Effect.suspend(() => store.get(key)),
-						(current) => (current === raw ? change() : Effect.void),
+			// An independent store writer or capacity eviction can also invalidate the snapshot.
+			const revalidate = (change: () => Effect.Effect<void>) =>
+				commit(() =>
+					Effect.flatMap(store.get(key), (current) =>
+						current === raw && latest.get(key) === revision ? change() : Effect.void,
 					).pipe(Effect.ignore),
 				);
 			const fresh = response.headers;
 			if (fresh.etag && fresh.etag.replace(/^W\//, '') !== cached.headers.etag.replace(/^W\//, '')) {
-				yield* commit(remove);
+				yield* revalidate(remove);
 				return undefined;
 			}
 			const headers = { ...cached.headers, ...fresh };
-			yield* commit(() => persist(headers, cached.data));
+			yield* revalidate(() => persist(headers, cached.data));
 			return { status: 200, headers, data: cached.data, url };
 		});
 		return { client, save, restore };

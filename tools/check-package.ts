@@ -84,7 +84,8 @@ runMain(
 		}
 		yield* link('@types/node');
 		for (const [name, exports, budget] of [
-			['root', '*', 12_000],
+			// Includes scoped cancellation and reader cleanup for injected fetch.
+			['root', '*', 13_500],
 			['diagnostic', '{ safeDiagnostic }', 1_000],
 		] as const) {
 			const entry = join(temporary, `${name}.ts`);

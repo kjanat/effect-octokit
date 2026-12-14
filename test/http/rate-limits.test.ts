@@ -216,3 +216,12 @@ test('bounded 403 classification reads only the top-level message, in any order'
 		expect(error.isRetryable).toBe(limited);
 	}
 });
+
+test('retry delays stay within the scheduler range', () => {
+	const error = new GitHubError({ message: 'busy', status: 429, retryable: true });
+	for (const attempt of [0, -1, 1.5, NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER]) {
+		const expected = attempt === Number.MAX_SAFE_INTEGER ? 2147483647 : 60000;
+		expect(error.retryDelayMs(attempt)).toBe(expected);
+		expect(error.toWorkflowFailure(attempt).retryAfterMs).toBe(expected);
+	}
+});

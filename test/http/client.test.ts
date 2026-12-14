@@ -606,17 +606,20 @@ test.each([200, 503])(
 		const reading = Promise.withResolvers<void>();
 		let result: Promise<string> | undefined;
 		let cancelled = false;
-		const source = new ReadableStream<Uint8Array>({
-			start(controller) {
-				controller.enqueue(new TextEncoder().encode('partial'));
+		const source = new ReadableStream<Uint8Array>(
+			{
+				start(controller) {
+					controller.enqueue(new TextEncoder().encode('partial'));
+				},
+				pull() {
+					reading.resolve();
+				},
+				cancel() {
+					cancelled = true;
+				},
 			},
-			pull() {
-				reading.resolve();
-			},
-			cancel() {
-				cancelled = true;
-			},
-		});
+			{ highWaterMark: 0 },
+		);
 		await run(
 			Effect.scoped(
 				Effect.gen(function* () {
@@ -628,7 +631,7 @@ test.each([200, 503])(
 				}),
 			),
 		);
-		expect(await result?.catch((error: unknown) => error)).toEqual(new Error('GitHub request ended'));
+		expect(await result?.catch((error: unknown) => error)).toHaveProperty('name', 'AbortError');
 		expect(cancelled).toBe(true);
 		expect(source.locked).toBe(false);
 	},
@@ -663,4 +666,167 @@ test('signed downloads only contact HTTPS storage directly, without API headers'
 	}
 	await run(Effect.scoped(signedDownload(fetch, 'https://storage.test/file')));
 	expect(requests).toBe(1);
+});
+
+for (const status of [200, 503])
+	for (const stream of [false, true]) {
+		test(`interrupting public HTTP ${status} releases the reader (stream=${stream})`, async () => {
+			const reading = Promise.withResolvers<void>();
+			let cancelled = false;
+			let pulls = 0;
+			const source = new ReadableStream<Uint8Array>(
+				{
+					pull(c) {
+						if (++pulls === 1) c.enqueue(new Uint8Array([65]));
+						else reading.resolve();
+					},
+					cancel() {
+						cancelled = true;
+						return new Promise<void>(() => {});
+					},
+				},
+				{ highWaterMark: 0 },
+			);
+			const github = await run(makeGitHub({ fetch: async () => new Response(source, { status }) }));
+			const controller = new AbortController();
+			const task = Effect.runPromiseExit(
+				stream
+					? Stream.runDrain(github.bodyStream('GET /user'))
+					: github.raw('GET /user').pipe(Effect.asVoid),
+				{ signal: controller.signal },
+			);
+			await reading.promise;
+			controller.abort();
+			expect((await task)._tag).toBe('Failure');
+			expect(cancelled).toBe(true);
+			expect(source.locked).toBe(false);
+		});
+	}
+
+test('closed fetch rejects new requests and cancels late responses even without a body', async () => {
+	for (const status of [200, 204]) {
+		let calls = 0;
+		let cancelled = false;
+		const late = Promise.withResolvers<Response>();
+		const { fetch, pending } = await run(
+			Effect.scoped(
+				Effect.gen(function* () {
+					const fetch = yield* scopedFetch(async () => {
+						calls++;
+						return late.promise;
+					}, 10000);
+					return { fetch, pending: fetch('https://example.org', {}).catch((e: unknown) => e) };
+				}),
+			),
+		);
+		expect(await pending).toHaveProperty('name', 'AbortError');
+		expect(await fetch('https://example.org', {}).catch((e: unknown) => e)).toHaveProperty(
+			'name',
+			'AbortError',
+		);
+		expect(calls).toBe(1);
+		late.resolve(
+			new Response(
+				status === 204
+					? null
+					: new ReadableStream({
+							cancel() {
+								cancelled = true;
+							},
+						}),
+				{ status },
+			),
+		);
+		await Bun.sleep(0);
+		expect(cancelled).toBe(status === 200);
+	}
+});
+
+test('manual redirects finish at headers and preserve the final URL', async () => {
+	let calls = 0;
+	const server = Bun.serve({
+		hostname: '127.0.0.1',
+		port: 0,
+		fetch() {
+			calls++;
+			return new Response(
+				new ReadableStream({
+					start(c) {
+						c.enqueue(new Uint8Array([65]));
+					},
+				}),
+				{ status: 302, headers: { location: '/next' } },
+			);
+		},
+	});
+	try {
+		const client = await run(
+			makeGitHub({ fetch: async (_, init) => fetch(server.url, init), followRedirects: false }),
+		);
+		const error = await run(Effect.flip(client.raw('GET /user')).pipe(Effect.timeout('2 seconds')));
+		expect(error.status).toBe(302);
+		expect(error.headers?.location).toBe('/next');
+		expect(calls).toBe(1);
+	} finally {
+		await server.stop(true);
+	}
+});
+
+test('a consumed diagnostic retains the HTTP failure and rate limit headers', async () => {
+	const client = await run(
+		makeGitHub({
+			fetch: async () => new Response('busy', { status: 403, headers: { 'retry-after': '2' } }),
+			afterResponse: (r) => r.text.pipe(Effect.ignore),
+			decodeErrorBody: boundedErrorBody({ maxBytes: 30 }),
+		}),
+	);
+	const error = await run(Effect.flip(client.raw('GET /user')));
+	expect(error.status).toBe(403);
+	expect(error.retryAfterMs).toBe(2000);
+});
+
+test('decorated bounded decoders preserve a throttling message before an incomplete escape', async () => {
+	const prefix = String.raw`{"message":"secondary rate \u006cimit \u02`;
+	const decode = boundedErrorBody({ maxBytes: prefix.length });
+	const client = await run(
+		makeGitHub({
+			fetch: async () => new Response(`${prefix}00"}`, { status: 403 }),
+			decodeErrorBody: (r) => decode(r),
+		}),
+	);
+	const error = await run(Effect.flip(client.raw('GET /user')));
+	expect(error.data).toBe(prefix);
+	expect(error.isRetryable).toBe(true);
+});
+
+test('caller abort and deadline stop an uncooperative fetch before headers', async () => {
+	for (const caller of [true, false]) {
+		const controller = new AbortController();
+		await run(
+			Effect.scoped(
+				Effect.gen(function* () {
+					const request = yield* scopedFetch(() => new Promise<Response>(() => {}), caller ? 10000 : 15);
+					const pending = request('https://example.org', { signal: controller.signal });
+					if (caller) controller.abort();
+					const error = yield* Effect.promise(() => pending.catch((e: unknown) => e));
+					expect(error).toHaveProperty('name', caller ? 'AbortError' : 'TimeoutError');
+				}),
+			),
+		);
+	}
+});
+
+test('scoped response preserves metadata and immutable headers after scope closure', async () => {
+	const original = Response.redirect('https://example.org');
+	const response = await run(
+		Effect.scoped(
+			Effect.gen(function* () {
+				const request = yield* scopedFetch(async () => original, 2000);
+				return yield* Effect.promise(() => request('https://example.org', {}));
+			}),
+		),
+	);
+	expect(response.headers).toBe(original.headers);
+	expect(response.type).toBe(original.type);
+	expect(response.url).toBe(original.url);
 });

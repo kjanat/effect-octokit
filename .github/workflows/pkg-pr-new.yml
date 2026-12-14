@@ -24,3 +24,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run build
       - run: bunx pkg-pr-new@0.0.95 publish --bun --comment=update --packageManager=bun,npm
+      - name: Smoke-test the published preview with Bun and npm
+        env:
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash tools/check-preview.sh "$REVISION"

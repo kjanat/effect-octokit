@@ -63,6 +63,10 @@ Read `error.kind`, `error.isRetryable` and `error.retryAfterMs` when you control
 
 ## Save a failure in a workflow
 
-`error.toWorkflowFailure()` returns a plain object with the three diagnostic fields plus `kind`, `isRetryable` and `retryAfterMs`. Pass the one-based attempt number to `error.toWorkflowFailure(attempt)` to double the fallback for each retry. Explicit server delays stay unchanged. You can pass the result to `structuredClone` even if the original error contains a function or a symbol. Use the [Worker example](workers.md) to stop terminal failures with `NonRetryableError` and schedule the next read with `step.sleep()`.
+`error.toWorkflowFailure()` returns a plain object with the three diagnostic fields plus `kind`, `isRetryable` and `retryAfterMs`. Pass the one-based attempt number to `error.toWorkflowFailure(attempt)` to double the fallback for each retry. Invalid attempt numbers (nonpositive, fractional, unsafe or non-finite) use attempt one. Delays are capped at 2,147,483,647 ms to avoid timer overflow. For longer server deadlines, reschedule only after the remaining delay. You can pass the result to `structuredClone` even if the original error contains a function or a symbol. Use the [Worker example](workers.md) to stop terminal failures with `NonRetryableError` and schedule the next read with `step.sleep()`.
 
 [Make a request](start.md) · [Read multiple pages](pagination.md)
+
+Each buffered attempt and stream owns its injected fetch until completion or interruption. Scope closure and caller abort reject the request even if the transport ignores cancellation. A scoped fetch deadline includes headers and body. Late bodies are cancelled on arrival. The wrapper releases its reader immediately and leaves asynchronous cancellation to the underlying transport. URL, response type, redirect state and the original headers are exposed on the wrapper. Treat response hooks as observers. Reading a body in a hook can consume its diagnostics.
+
+Manual redirects with a Location return an HTTP error from headers alone. Browsers can hide cross-origin redirect details behind an opaque response. A custom transport that follows redirects internally must enforce its own redirect policy.

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
+import { runInNewContext } from 'node:vm';
 import { Effect, Schema, Stream } from 'effect';
-import { GraphQL } from 'effect/graphql';
+import { GraphQL, GraphQLMiddleware } from 'effect/graphql';
 import { graphql, graphqlPages, PageInfoBackward, PageInfoForward } from '../../src/graphql.ts';
 import { GitHub } from '../../src/index.ts';
 
@@ -132,7 +133,7 @@ test('named operations encode variables, select their document operation and dec
 	// @ts-expect-error The operation accepts a decoded number, not its wire representation.
 	const invalid = graphql(Star, { id: '7' });
 	expect((await Effect.runPromise(invalid.pipe(Effect.provide(layer), Effect.flip)))._tag).toBe(
-		'SchemaError',
+		'GraphQLSchemaError',
 	);
 	expect(requests).toEqual([{ query: Star.document, operationName: 'Star', variables: { id: '7' } }]);
 });
@@ -162,4 +163,68 @@ test('typed queries preserve partial errors and mutations are never automaticall
 		status: 503,
 	});
 	expect(calls).toBe(2);
+});
+
+test('typed GraphQL separates local errors from writes with invalid responses', async () => {
+	class Auth extends GraphQLMiddleware.Service<Auth>()('test/Auth') {}
+	const config = {
+		document: 'mutation Increment($n:Int!){ increment(n:$n) }',
+		variables: { n: Schema.Finite },
+		result: Schema.String,
+	};
+	const op = GraphQL.mutation('Increment', config);
+	let writes = 0;
+	let calls = 0;
+	const layer = GitHub.layer({
+		retries: 2,
+		fetch: async () => {
+			calls++;
+			writes++;
+			return calls === 1 ? Response.json({ data: writes }) : new Response(null, { status: 503 });
+		},
+	});
+	const fail = <A, E>(effect: Effect.Effect<A, E, GitHub>) =>
+		Effect.runPromise(effect.pipe(Effect.provide(layer), Effect.flip));
+	expect(await fail(graphql(op, { n: NaN }))).toMatchObject({
+		stage: 'variables',
+		cause: { _tag: 'SchemaError' },
+	});
+	const scalar = GraphQL.query('Scalar', { ...config, variables: Schema.String });
+	expect(await fail(graphql(scalar, 'text'))).toHaveProperty('_tag', 'GitHubGraphQLError');
+	// @ts-expect-error Middleware is rejected for JavaScript callers too.
+	expect(await fail(graphql(op.middleware(Auth), { n: 1 }))).toHaveProperty('_tag', 'GitHubGraphQLError');
+	// @ts-expect-error Subscriptions are also rejected at runtime for JavaScript callers.
+	expect(await fail(graphql(GraphQL.subscription('Increment', config), { n: 1 }))).toHaveProperty(
+		'_tag',
+		'GitHubGraphQLError',
+	);
+	expect([calls, writes]).toEqual([0, 0]);
+	expect(await fail(graphql(op, { n: 1 }))).toMatchObject({
+		stage: 'response',
+		cause: { _tag: 'SchemaError' },
+	});
+	expect([calls, writes]).toEqual([1, 1]);
+	expect(await fail(graphql(GraphQL.query('Increment', config), { n: 1 }))).toHaveProperty('status', 503);
+	expect(calls).toBe(2);
+});
+
+test('variables maps can cross realms while arrays and class instances fail before dispatch', async () => {
+	const op = GraphQL.query('Viewer', { document: viewerQuery, variables: Schema.Unknown, result: Viewer });
+	const sent: unknown[] = [];
+	const layer = GitHub.layer({
+		fetch: async (_, init) => {
+			sent.push(await new Response(init.body).json());
+			return Response.json({ data: { viewer: { login: 'test' } } });
+		},
+	});
+	const execute = (input: unknown) => graphql(op, input).pipe(Effect.provide(layer));
+	for (const invalid of [[], new Date(), new Map(), null]) {
+		expect(await Effect.runPromise(Effect.flip(execute(invalid)))).toHaveProperty(
+			'_tag',
+			'GitHubGraphQLError',
+		);
+	}
+	const foreign: unknown = runInNewContext('({n:1})');
+	await Effect.runPromise(execute(foreign));
+	expect(sent).toEqual([{ query: viewerQuery, operationName: 'Viewer', variables: { n: 1 } }]);
 });
