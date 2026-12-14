@@ -74,10 +74,8 @@ export interface GitHubOptions {
 	readonly retries?: number;
 	/** Follow redirects for GET/HEAD requests (default true). Mutations never follow redirects. */
 	readonly followRedirects?: boolean;
-	/** Override HTTP error-body decoding without affecting successful downloads. */
-	readonly decodeErrorBody?: (
-		response: HttpClientResponse.HttpClientResponse,
-	) => Effect.Effect<unknown, unknown>;
+	/** Override error diagnostics. Return undefined when a diagnostic is unavailable. */
+	readonly decodeErrorBody?: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<unknown>;
 	readonly minRequestInterval?: Duration.Input;
 	readonly beforeRequest?: (
 		request: HttpClientRequest.HttpClientRequest,

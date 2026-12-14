@@ -6,7 +6,8 @@ import type { HttpClientResponse } from 'effect/http';
 export function boundedErrorBody(options: { readonly maxBytes: number; readonly timeout?: Duration.Input }) {
 	const { maxBytes, timeout } = options;
 	if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('Invalid error body limit');
-	return (response: HttpClientResponse.HttpClientResponse) => readErrorBody(response, { maxBytes, timeout });
+	return (response: HttpClientResponse.HttpClientResponse) =>
+		readErrorBody(response, { maxBytes, timeout }).pipe(Effect.orElseSucceed(() => undefined));
 }
 
 function readErrorBody(

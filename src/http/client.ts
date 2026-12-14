@@ -106,8 +106,8 @@ function createClient(
 			if (restored) return { response, restored };
 		}
 		if (status < 200 || status >= 300) {
-			const diagnostic = options.decodeErrorBody ? options.decodeErrorBody(response) : readBody(response);
-			const data: unknown = yield* diagnostic.pipe(Effect.orElseSucceed(() => undefined));
+			const data = yield* options.decodeErrorBody?.(response) ??
+				readBody(response).pipe(Effect.orElseSucceed(() => undefined));
 			const primary = (status === 403 || status === 429) && headers['x-ratelimit-remaining'] === '0';
 			const limited =
 				primary ||
