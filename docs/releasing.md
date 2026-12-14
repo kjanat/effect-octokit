@@ -8,7 +8,7 @@ Configure the trusted publisher on `@kjanat/effect-octokit` for GitHub Actions: 
 
 Complete the first successful publish within two days of creating the trusted publisher. If it expires before validation, delete it and recreate it before retrying.
 
-A retry uses the workflow from the original tag. It does not pick up a workflow change merged after that tag.
+On a tag push, Beepboop’s `publish-tagged-release` action creates the GitHub Release as the Beepboop App and attaches the same tarball published to npm. GitHub reruns use the workflow from the original tag. When Beepboop dispatches recovery on the default branch, the workflow uses an App token for that execution and publishes the original tag.
 
 ## Local release check
 
