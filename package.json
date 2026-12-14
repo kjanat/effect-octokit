@@ -1,6 +1,6 @@
 {
 	"name": "@kjanat/effect-octokit",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "An Effect-native GitHub client for REST, GraphQL, GitHub Apps and webhooks.",
 	"keywords": [
 		"effect",
