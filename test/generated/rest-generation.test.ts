@@ -26,12 +26,18 @@ test('regeneration retires a component chunk after its domain membership changes
 	try {
 		await generate('git');
 		expect(await readdir(directory)).toContain('components-git.json');
-		await writeFile(join(directory, 'notes.json'), '{}');
+		const preserved = [
+			'notes.json',
+			'components-repos-repos.json',
+			'components-repos-actions.json',
+			'components-unknown.json',
+		];
+		for (const name of preserved) await writeFile(join(directory, name), '{}');
 		await generate('repos');
 		const files = await readdir(directory);
 		expect(files).not.toContain('components-git.json');
 		expect(files).toContain('components-repos.json');
-		expect(files).toContain('notes.json');
+		for (const name of preserved) expect(files).toContain(name);
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}

@@ -35,7 +35,7 @@ The cache handles JSON and text, including individual [REST pages](pagination.md
 | `set(key, value)` | Save the opaque string with a retention period appropriate for the data. |
 | `remove(key)`     | Delete the stored entry.                                                 |
 
-A delayed 304 can return its original body to its caller. It updates stored metadata only if the original entry still matches. Cache instances sharing one store object serialize that check and write within a runtime. Once a write or removal starts, it holds the lock until the store operation settles, even if the caller cancels the request.
+A delayed 304 can return its original body to its caller. Only the latest lookup started for the key may begin a write or eviction, even after a miss or reinsertion of identical bytes. A newer failed lookup can therefore leave the cache cold. Cache instances sharing one store object serialize mutations within a runtime. Once a write or removal starts, it holds the lock until the store operation settles, even if the caller cancels the request.
 
 Across isolates, route the entire cache operation for a key through one owner. The owner must read the current entry, compare it with the original and apply the change under the same lock. Serializing individual `get`, `set` and `remove` calls leaves a gap between the comparison and the update.
 

@@ -332,3 +332,83 @@ test('conditional GETs respect both client and request redirect settings', async
 	expect(followed.data.id).toBe(2);
 	expect(calls).toEqual([null, etag, etag, null]);
 });
+
+for (const hit of [true, false])
+	for (const olderFirst of [true, false])
+		for (const evict of [true, false]) {
+			test(`latest lookup wins (hit=${hit}, older first=${olderFirst}, eviction=${evict})`, async () => {
+				const pending = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()];
+				const ready = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+				let index = hit ? -1 : 0;
+				const github = await run(
+					makeGitHub({
+						etagCache: makeInMemoryETagCache(),
+						fetch: async (_, init) => {
+							const i = index++;
+							if (i < 0) return modified();
+							if (i === 2) return Response.json({ validator: validator(init) });
+							ready[i].resolve();
+							return pending[i].promise;
+						},
+					}),
+				);
+				const read = () => run(github.raw('GET /user'));
+				if (hit) await read();
+				const first = read();
+				await ready[0].promise;
+				const second = read();
+				await ready[1].promise;
+				const fresh = Response.json({ id: 2 }, { headers: { etag: '"new"' } });
+				const stale = Response.json({ id: 3 }, { headers: { 'cache-control': 'no-store' } });
+				for (const i of olderFirst ? [0, 1] : [1, 0]) {
+					pending[i].resolve(Boolean(i) === evict ? stale : fresh);
+					await [first, second][i];
+				}
+				expect((await read()).data).toEqual({ validator: evict ? null : '"new"' });
+			});
+		}
+
+test('a late 304 cannot update an identical entry reinserted after eviction', async () => {
+	const ready = Promise.withResolvers<void>();
+	const delayed = Promise.withResolvers<Response>();
+	let value: string | undefined;
+	let calls = 0;
+	const client = await run(
+		makeGitHub({
+			etagCache: makeETagCache({
+				get: () => Effect.sync(() => value),
+				set: (_, next) =>
+					Effect.sync(() => {
+						value = next;
+					}),
+				remove: () =>
+					Effect.sync(() => {
+						value = undefined;
+					}),
+			}),
+			fetch: async () => {
+				switch (++calls) {
+					case 2:
+						ready.resolve();
+						return delayed.promise;
+					case 3:
+						return unchanged({ 'cache-control': 'no-store' });
+					default:
+						return modified();
+				}
+			},
+		}),
+	);
+	const read = () => run(client.raw('GET /user'));
+	await read();
+	const original = value;
+	const old = read();
+	await ready.promise;
+	await read();
+	expect(value).toBeUndefined();
+	await read();
+	expect(value).toBe(original);
+	delayed.resolve(unchanged({ 'x-stale': 'true' }));
+	await old;
+	expect(value).toBe(original);
+});

@@ -55,6 +55,6 @@ export const installationTokenStorage = Effect.fnUntraced(function* (
 		}),
 		write: (key: string, token: Redacted.Redacted<string>, expiresAt: number) =>
 			store.put(key, { token: Redacted.value(token), expiresAt }).pipe(Effect.mapError(storeError)),
-		remove: (key: string) => store.delete(key).pipe(Effect.mapError(storeError)),
+		remove: (key: string) => store.delete(key).pipe(Effect.mapError(storeError), Effect.uninterruptible),
 	};
 });

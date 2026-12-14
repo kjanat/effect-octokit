@@ -234,3 +234,37 @@ test.each(['normal', 'interrupted'])('invalidation waits for writes (%s lookup)'
 	await lookup();
 	expect(signatures()).toBe(2);
 });
+
+test('interrupted deletion holds the shared lock until the adapter settles', async () => {
+	const { make, store, records, signatures } = fixture();
+	const started = Promise.withResolvers<void>();
+	const finish = Promise.withResolvers<void>();
+	let aborted = false;
+	const shared = InstallationTokenStore.of({
+		...store,
+		delete: (key) =>
+			Effect.promise(async (signal) => {
+				started.resolve();
+				await finish.promise;
+				aborted = signal.aborted;
+				records.delete(key);
+			}),
+	});
+	const create = () => Effect.runPromise(make(1).pipe(Effect.provideService(InstallationTokenStore, shared)));
+	const first = await create();
+	const second = await create();
+	const lookup = () => Effect.runPromise(second.installationToken(1).pipe(Effect.provide(TestClock.layer())));
+	await lookup();
+	const controller = new AbortController();
+	const pending = Effect.runPromiseExit(first.invalidateInstallationToken(1), { signal: controller.signal });
+	await started.promise;
+	controller.abort();
+	const next = lookup();
+	await Bun.sleep(0);
+	finish.resolve();
+	const [exit] = await Promise.all([pending, next]);
+	expect(exit._tag).toBe('Failure');
+	expect(aborted).toBe(false);
+	expect(signatures()).toBe(2);
+	expect(records.size).toBe(1);
+});

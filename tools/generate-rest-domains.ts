@@ -99,7 +99,13 @@ export async function generateRestDomains(
 	// Only retire component chunks after all new imports and data have been written.
 	for (const file of await readdir(directory)) {
 		const group = /^components-([a-z-]+)\.json$/.exec(file)?.[1];
-		if (group && !chunks.has(group) && group.split('-').every((domain) => domains.includes(domain)))
+		if (
+			group &&
+			!chunks.has(group) &&
+			group
+				.split('-')
+				.every((domain, i, owners) => domains.includes(domain) && (i === 0 || owners[i - 1] < domain))
+		)
 			await unlink(join(directory, file));
 	}
 }
