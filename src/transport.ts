@@ -2,6 +2,10 @@ import type { Duration } from 'effect';
 import { Effect, Pull, Scope, Stream } from 'effect';
 import type { HttpClientResponse } from 'effect/http';
 import { GitHubError } from './http/model.ts';
+import { messages } from './http/prefix.ts';
+import { scopedFetch } from './scoped-fetch.ts';
+
+export { scopedFetch };
 
 /** Parse JSON on EOF. At the byte limit, return text without waiting for another chunk. */
 export function boundedErrorBody(options: { readonly maxBytes: number; readonly timeout?: Duration.Input }) {
@@ -16,6 +20,7 @@ export function boundedErrorBody(options: { readonly maxBytes: number; readonly 
 			(scope, exit) => Effect.forkDetach(Scope.close(scope, exit), { startImmediately: true }),
 		);
 		return (timeout === undefined ? read : read.pipe(Effect.timeout(timeout))).pipe(
+			Effect.catchDefect((defect) => (defect instanceof TypeError ? Effect.undefined : Effect.die(defect))),
 			Effect.orElseSucceed(() => undefined),
 		);
 	};
@@ -44,7 +49,10 @@ const readErrorBody = Effect.fnUntraced(function* (
 			if (remaining === 0) break;
 		}
 	}
-	return body + decoder.decode();
+	const prefix = body + decoder.decode();
+	const message = prefixMessage(prefix);
+	if (message !== undefined) messages.set(response, message);
+	return prefix;
 });
 
 function parseDiagnostic(body: string): unknown {
@@ -66,71 +74,12 @@ function prefixMessage(prefix: string): string | undefined {
 		else if (depth === 1 && parseDiagnostic(value) === 'message') {
 			const match = /^\s*:\s*"((?:[^"\\]|\\.)*)/.exec(prefix.slice(token.index + value.length));
 			if (!match) continue;
-			const message = parseDiagnostic(`"${match[1]}"`);
+			const complete = match[1].replace(/(^|[^\\])((?:\\\\)*)\\u[\da-fA-F]{0,3}$/, '$1$2');
+			const message = parseDiagnostic(`"${complete}"`);
 			return typeof message === 'string' ? message : undefined;
 		}
 	}
 }
-
-/** Scope an injected Fetch implementation, even if it ignores abort during a body read. */
-export const scopedFetch = Effect.fnUntraced(function* (
-	fetch: NonNullable<import('./http/model.ts').GitHubOptions['fetch']>,
-	timeoutMs: number,
-) {
-	const pending = new Set<() => void>();
-	let closed = false;
-	yield* Effect.addFinalizer(() =>
-		Effect.sync(() => {
-			closed = true;
-			for (const cancel of pending) cancel();
-		}),
-	);
-	return async (url: string, init: RequestInit) => {
-		const deadline = AbortSignal.timeout(timeoutMs);
-		const signal = init.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
-		const response = await fetch(url, { ...init, signal });
-		const body = response.body;
-		if (!body) return response;
-		if (closed || signal.aborted) {
-			void body.cancel().catch(() => undefined);
-			throw new Error('GitHub request ended');
-		}
-		const reader = body.getReader();
-		function release() {
-			if (!pending.delete(cancel)) return;
-			signal.removeEventListener('abort', cancel);
-			reader.releaseLock();
-		}
-		function cancel() {
-			if (!pending.has(cancel)) return;
-			void reader.cancel().catch(() => undefined);
-			release();
-		}
-		pending.add(cancel);
-		signal.addEventListener('abort', cancel, { once: true });
-		return new Response(
-			new ReadableStream<Uint8Array>(
-				{
-					async pull(controller) {
-						const chunk = await reader.read().catch((error: unknown) => {
-							release();
-							throw error;
-						});
-						signal.throwIfAborted();
-						if (closed) throw new Error('GitHub request ended');
-						if (chunk.done) {
-							release();
-							controller.close();
-						} else controller.enqueue(chunk.value);
-					},
-					cancel,
-				},
-				{ highWaterMark: 0 },
-			),
-			response,
-		);
-	};
-});
 
 /** Fetch the storage URL from a GitHub download redirect without forwarding API headers. */
 export const signedDownload = Effect.fnUntraced(function* (

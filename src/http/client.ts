@@ -11,9 +11,11 @@ import {
 } from 'effect';
 import type { HttpClientError, HttpClientResponse } from 'effect/http';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
+import { scopedFetch } from '../scoped-fetch.ts';
 import type { GitHubClient, GitHubOptions, GitHubRequestOptions, GitHubResponse } from './model.ts';
 import { GitHubError } from './model.ts';
 import { pagination } from './pagination.ts';
+import { messages } from './prefix.ts';
 import { normalizeBaseUrl, prepare } from './request.ts';
 
 function invalidRequest(cause: unknown) {
@@ -37,10 +39,14 @@ function readBody(
 	return response.arrayBuffer;
 }
 
-function secondaryLimit(data: unknown, decoder: GitHubOptions['decodeErrorBody']) {
+function secondaryLimit(
+	response: HttpClientResponse.HttpClientResponse,
+	data: unknown,
+	decoder: GitHubOptions['decodeErrorBody'],
+) {
 	// A bounded decoder may return the JSON prefix before the rest of the object arrives.
 	const message = Predicate.isString(data)
-		? decoder?.prefixMessage?.(data)
+		? (messages.get(response) ?? decoder?.prefixMessage?.(data))
 		: Predicate.hasProperty(data, 'message')
 			? data.message
 			: undefined;
@@ -65,17 +71,6 @@ function createClient(
 ): GitHubClient {
 	const scopedClient = HttpClient.withScope(http);
 	const token = options.token ?? Effect.succeed(options.auth);
-	const fetch = options.fetch;
-	const transport =
-		fetch &&
-		Object.assign((input: RequestInfo | URL, init: RequestInit = {}) => {
-			const url = input instanceof Request ? input.url : String(input);
-			if (!(init.body instanceof Blob)) return fetch(url, init);
-			// FetchHttpClient removes Content-Length. Injected transports need the upload size.
-			const headers = new Headers(init.headers);
-			headers.set('content-length', String(init.body.size));
-			return fetch(url, { ...init, headers });
-		}, globalThis.fetch);
 	const execute = Effect.fnUntraced(function* (
 		route: string,
 		parameters: Record<string, unknown>,
@@ -105,6 +100,17 @@ function createClient(
 		const client = cache?.client ?? scopedClient;
 		const transportClient = follow ? HttpClient.followRedirects(client, 5) : client;
 		yield* waitForTurn;
+		const fetch = options.fetch && (yield* scopedFetch(options.fetch));
+		const transport =
+			fetch &&
+			Object.assign((input: RequestInfo | URL, init: RequestInit = {}) => {
+				const url = input instanceof Request ? input.url : String(input);
+				if (!(init.body instanceof Blob)) return fetch(url, init);
+				// FetchHttpClient removes Content-Length. Injected transports need the upload size.
+				const headers = new Headers(init.headers);
+				headers.set('content-length', String(init.body.size));
+				return fetch(url, { ...init, headers });
+			}, globalThis.fetch);
 		const exchange = transportClient.execute(request).pipe(
 			Effect.provideService(FetchHttpClient.RequestInit, { redirect: 'manual' }),
 			Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
@@ -120,14 +126,17 @@ function createClient(
 			if (restored) return { response, restored };
 		}
 		if (status < 200 || status >= 300) {
-			const data = yield* options.decodeErrorBody?.(response) ??
-				readBody(response).pipe(Effect.orElseSucceed(() => undefined));
+			const redirect = [301, 302, 303, 307, 308].includes(status) && headers.location;
+			const data = redirect
+				? undefined
+				: yield* options.decodeErrorBody?.(response) ??
+						readBody(response).pipe(Effect.orElseSucceed(() => undefined));
 			const primary = (status === 403 || status === 429) && headers['x-ratelimit-remaining'] === '0';
 			const limited =
 				primary ||
 				status === 429 ||
 				(status === 403 &&
-					(headers['retry-after'] !== undefined || secondaryLimit(data, options.decodeErrorBody)));
+					(headers['retry-after'] !== undefined || secondaryLimit(response, data, options.decodeErrorBody)));
 			const reset = primary ? milliseconds(headers['x-ratelimit-reset']) : undefined;
 			const untilReset = reset === undefined ? undefined : reset - (yield* Clock.currentTimeMillis);
 			const delay = milliseconds(headers['retry-after']);
@@ -163,6 +172,7 @@ function createClient(
 					return { data, status, headers, url: response.url || response.request.url };
 				}),
 			).pipe(redactedSpan('GitHub.attempt'));
+			// GraphQL labels cannot prove read safety. A query can send a mutation.
 			return options.retries && /^(GET|HEAD) /.test(route)
 				? Effect.retry(operation, {
 						schedule: Schedule.recurs(options.retries).pipe(Schedule.modifyDelay(retryDelay)),
