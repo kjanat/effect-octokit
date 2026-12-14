@@ -41,7 +41,7 @@ const verify = await Effect.runPromise(
 );
 
 export default {
-  async fetch(request: Request, _env: unknown, ctx: ExecutionContext) {
+  async fetch(request: Request, _env: unknown, ctx: { waitUntil(promise: Promise<unknown>): void }) {
     const header = request.headers.get('authorization');
     if (!header?.startsWith('Bearer ')) return new Response(null, { status: 401 });
     const result = Effect.runPromise(
