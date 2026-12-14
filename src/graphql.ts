@@ -1,4 +1,4 @@
-import { Effect, Option, Schema, Stream } from 'effect';
+import { Data, Effect, Option, Schema, Stream } from 'effect';
 import type { GraphQL } from 'effect/graphql';
 import type { GitHubError } from './index.ts';
 import { GitHub } from './index.ts';
@@ -26,6 +26,11 @@ export class GitHubGraphQLError extends Schema.TaggedError<
 	partialData: Schema.optional(Schema.Unknown),
 }) {}
 
+export class GraphQLSchemaError extends Data.TaggedError('GraphQLSchemaError')<{
+	readonly stage: 'variables' | 'response';
+	readonly cause: Schema.SchemaError;
+}> {}
+
 type Variables = Readonly<Record<string, unknown>>;
 type GraphQLFailure = GitHubGraphQLError | GitHubError | Schema.SchemaError;
 
@@ -39,7 +44,7 @@ export type GitHubOperation = GraphQL.Operation<
 export function graphql<Op extends GitHubOperation>(
 	operation: Op,
 	variables: GraphQL.Variables<Op>,
-): Effect.Effect<GraphQL.Result<Op>, GraphQLFailure, GitHub>;
+): Effect.Effect<GraphQL.Result<Op>, GitHubGraphQLError | GitHubError | GraphQLSchemaError, GitHub>;
 export function graphql<A>(
 	document: string,
 	resultSchema: Schema.Decoder<A>,
@@ -55,7 +60,23 @@ export function graphql(...args: GraphQLArguments) {
 		);
 	}
 	return Schema.encodeUnknownEffect(op.variables)(input).pipe(
-		Effect.flatMap((variables) => execute(op.document, op.result, variables, op.name)),
+		Effect.mapError((cause) => new GraphQLSchemaError({ stage: 'variables', cause })),
+		Effect.flatMap((variables) => {
+			if (
+				!variables ||
+				typeof variables !== 'object' ||
+				Array.isArray(variables) ||
+				(Object.getPrototypeOf(variables) !== Object.prototype && Object.getPrototypeOf(variables) !== null)
+			)
+				return Effect.fail(
+					new GitHubGraphQLError({ message: 'Expected a GraphQL variables map', errors: [] }),
+				);
+			return execute(op.document, op.result, variables, op.name).pipe(
+				Effect.catchTag('SchemaError', (cause) =>
+					Effect.fail(new GraphQLSchemaError({ stage: 'response', cause })),
+				),
+			);
+		}),
 	);
 }
 

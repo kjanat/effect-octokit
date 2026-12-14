@@ -64,7 +64,9 @@ The client passes `endCursor` as `$cursor` on the next request. Set `cursorVaria
 
 A missing or repeated cursor when another page is due fails the stream with `GitHubGraphQLError`. GitHub can also return errors alongside data. Treat `partialData` as unknown until you decode it. An unexpected response shape can produce a `SchemaError`. [HTTP failures](failures.md) produce a `GitHubError`.
 
-Define a write with `GraphQL.mutation` and call `graphql(operation, variables)`. Both queries and mutations encode variables with the operation schema and decode results with its result schema. The name must match the operation in the document. The client sends the document as written. It does not parse it or run operation middleware.
+Define a write with `GraphQL.mutation` and call `graphql(operation, variables)`. Both queries and mutations encode variables with the operation schema and decode results with its result schema. The name must match the operation in the document. The client sends the document as written. It rejects subscriptions and operations with middleware before sending a request. It does not parse the document, so even a query-labelled operation can execute a mutation.
+
+For typed operations, `GraphQLSchemaError.cause` preserves the schema error. Stage `variables` means encoding failed before dispatch. The encoder must produce a variables map. Stage `response` means the request was sent and the write may have succeeded. Check remote state before retrying an ambiguous write. A [retryable HTTP failure](failures.md) describes the failure alone. It cannot guarantee that repeating a mutation is safe.
 
 ```ts
 import { graphql } from '@kjanat/effect-octokit/graphql';
