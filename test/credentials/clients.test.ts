@@ -20,7 +20,7 @@ test('app JWTs verify with PKCS#1 and PKCS#8 keys and use the issuer and clock',
 			}).pipe(Effect.provide(TestClock.layer())),
 		);
 		const [header, claims, signature] = Redacted.value(jwt).split('.');
-		expect(JSON.parse(Buffer.from(header, 'base64url').toString()).alg).toBe('RS256');
+		expect(JSON.parse(Buffer.from(header, 'base64url').toString())).toEqual({ alg: 'RS256', typ: 'JWT' });
 		expect(JSON.parse(Buffer.from(claims, 'base64url').toString())).toEqual({
 			iat: -60,
 			exp: 540,
@@ -40,6 +40,21 @@ test('app JWTs verify with PKCS#1 and PKCS#8 keys and use the issuer and clock',
 	);
 	expect(failure._tag).toBe('GitHubError');
 	expect(String(failure)).not.toContain('invalid-fixture-key');
+});
+
+test('App signing bounds PEM input and rejects RSA keys under 2048 bits', async () => {
+	const sign = (privateKey: string) => appJwt({ appId: 1, privateKey });
+	const exportPem = (modulusLength: number) =>
+		generateKeyPairSync('rsa', { modulusLength })
+			.privateKey.export({ format: 'pem', type: 'pkcs8' })
+			.toString();
+	const pem = exportPem(2048).padEnd(8192);
+	expect(Redacted.isRedacted(await Effect.runPromise(sign(pem)))).toBe(true);
+	for (const invalid of [pem.padEnd(8193), exportPem(1024)]) {
+		const failure = await Effect.runPromise(Effect.flip(sign(invalid)));
+		expect(failure._tag).toBe('GitHubError');
+		expect(failure.message).toBe('Could not sign the GitHub App JWT');
+	}
 });
 
 test('app JWT signing rejects an incomplete PEM with a long whitespace prefix', async () => {

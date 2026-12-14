@@ -3,6 +3,7 @@ import { Console, Effect, FileSystem, Schema } from 'effect';
 import { runCommand, runMain, ToolValidationError } from './runtime.ts';
 
 const root = resolve(import.meta.dirname, '..');
+const optionalPeer = Schema.Struct({ optional: Schema.Literal(true) });
 const decodeManifest = Schema.decodeUnknownEffect(
 	Schema.fromJsonString(
 		Schema.Struct({
@@ -10,6 +11,7 @@ const decodeManifest = Schema.decodeUnknownEffect(
 			version: Schema.String,
 			exports: Schema.Record(Schema.String, Schema.Unknown),
 			dependencies: Schema.Record(Schema.String, Schema.String),
+			peerDependenciesMeta: Schema.Struct({ graphql: optionalPeer }),
 			peerDependencies: Schema.Record(Schema.String, Schema.String),
 			devDependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 			optionalDependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
@@ -56,6 +58,17 @@ runMain(
 				}
 			}
 		}
+		if (
+			!packed.dependencies.micro509 ||
+			packed.peerDependencies.micro509 ||
+			packed.optionalDependencies?.micro509
+		)
+			return yield* new ToolValidationError({ message: 'Expected micro509 as a runtime dependency' });
+		const optionalPeers = Object.keys(packed.peerDependenciesMeta);
+		for (const name of optionalPeers) {
+			if (!packed.peerDependencies[name] || packed.dependencies[name] || packed.optionalDependencies?.[name])
+				return yield* new ToolValidationError({ message: `Expected ${name} as an optional peer only` });
+		}
 		const packageDirectory = join(temporary, 'node_modules', packed.name);
 		yield* fs.makeDirectory(dirname(packageDirectory), { recursive: true });
 		yield* fs.rename(unpacked, packageDirectory);
@@ -90,7 +103,7 @@ runMain(
 			const bytes = bundle.outputs.reduce((sum, output) => sum + output.size, 0);
 			for (const output of Object.values(bundle.metafile.outputs)) {
 				for (const input of Object.keys(output.inputs)) {
-					if (/(?:^|\/)node_modules\/(?:octokit|bottleneck|graphql|@octokit\/[^/]+)\//.test(input))
+					if (/(?:^|\/)node_modules\/(?:octokit|bottleneck|graphql|micro509|@octokit\/[^/]+)\//.test(input))
 						return yield* new ToolValidationError({ message: `Packed ${name} bundle includes ${input}` });
 				}
 			}
@@ -105,7 +118,9 @@ runMain(
 			const attributes = entry.endsWith('.json') ? " with { type: 'json' }" : '';
 			return `import * as entry${index} from '${name}'${attributes};`;
 		});
-		yield* fs.copyFile(join(root, 'test/consumer/native.ts'), join(temporary, 'consumer.ts'));
+		const consumers = ['native.ts', 'reads.ts', 'jose.ts'];
+		for (const file of consumers)
+			yield* fs.copyFile(join(root, 'test/consumer', file), join(temporary, file));
 		yield* fs.writeFileString(join(temporary, 'imports.ts'), imports.join('\n'));
 		const exampleFiles: string[] = [];
 		for (const [directory, pattern] of [
@@ -136,12 +151,14 @@ runMain(
 		};
 		yield* fs.writeFileString(
 			join(temporary, 'tsconfig.json'),
-			JSON.stringify({ compilerOptions, include: ['consumer.ts', 'imports.ts', 'example-*.ts'] }),
+			JSON.stringify({ compilerOptions, include: [...consumers, 'imports.ts', 'example-*.ts'] }),
 		);
 		yield* runCommand(process.execPath, ['run', 'tsrs', '-p', join(temporary, 'tsconfig.json')], {
 			cwd: root,
 		});
-		yield* runCommand('node', ['consumer.ts'], { cwd: temporary });
+		yield* runCommand('node', ['native.ts'], { cwd: temporary });
+		yield* runCommand('node', ['reads.ts', 'with-graphql'], { cwd: temporary });
+		yield* runCommand('node', ['jose.ts'], { cwd: temporary });
 		yield* runCommand('node', ['imports.ts'], { cwd: temporary });
 		yield* Console.log(
 			`Packed consumer verified ${imports.length} exports and ${exampleFiles.length} README and guide examples`,
@@ -167,12 +184,28 @@ runMain(
 		const lockfile = yield* fs.readFileString(join(installed, 'package-lock.json'));
 		if (/node_modules\/(?:octokit"|@octokit\/)/.test(lockfile))
 			return yield* new ToolValidationError({ message: 'npm installed an Octokit dependency' });
-		for (const name of ['consumer.ts', 'imports.ts', 'tsconfig.json', ...exampleFiles])
+		for (const name of optionalPeers) {
+			if (lockfile.includes(`node_modules/${name}"`))
+				return yield* new ToolValidationError({ message: `npm installed the optional ${name} peer` });
+		}
+		for (const name of [...consumers, 'imports.ts', 'tsconfig.json', ...exampleFiles])
 			yield* fs.copyFile(join(temporary, name), join(installed, name));
 		yield* runCommand(process.execPath, ['run', 'tsrs', '-p', join(installed, 'tsconfig.json')], {
 			cwd: root,
 		});
-		yield* runCommand('node', ['consumer.ts'], { cwd: installed });
+		yield* runCommand('node', ['native.ts'], { cwd: installed });
+		yield* runCommand('node', ['reads.ts', 'without-graphql'], { cwd: installed });
+		yield* runCommand('node', ['jose.ts'], { cwd: installed });
+		const bundle = yield* Effect.promise(() =>
+			Bun.build({
+				entrypoints: ['reads', 'actions', 'app', 'oauth', 'etag', 'webhooks'].map((name) =>
+					join(installed, 'node_modules', packed.name, 'dist', `${name}.mjs`),
+				),
+				target: 'browser',
+				external: ['effect', 'effect/*'],
+			}),
+		);
+		if (!bundle.success) return yield* Effect.fail(new AggregateError(bundle.logs, 'clean install bundle'));
 		yield* runCommand('node', ['imports.ts'], { cwd: installed });
 		yield* Console.log(`Verified clean npm install, declarations and runtime with Effect ${minimumEffect}`);
 	}),

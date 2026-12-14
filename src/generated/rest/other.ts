@@ -1,0 +1,21 @@
+// @generated from github/rest-api-description@0c949b6ae5e662b4f8bbb697f0a73bb543e400fc/descriptions/api.github.com/api.github.com.2026-03-10.json by tools/generate-rest.ts.
+import type { OperationDefinitions } from '../../rest/operation.ts';
+import definitions from './operations-other.json' with { type: 'json' };
+import type { Definition } from '../definition.ts';
+import group0 from './components-actions-checks-other-pulls-repos.json' with { type: 'json' };
+import group1 from './components-actions-checks-other-pulls-repos-webhooks.json' with { type: 'json' };
+import group2 from './components-actions-checks-other-repos-webhooks.json' with { type: 'json' };
+import group3 from './components-actions-checks-other-webhooks.json' with { type: 'json' };
+import group4 from './components-actions-other.json' with { type: 'json' };
+import group5 from './components-actions-other-pulls-repos-webhooks.json' with { type: 'json' };
+import group6 from './components-git-other-pulls-repos.json' with { type: 'json' };
+import group7 from './components-other.json' with { type: 'json' };
+import group8 from './components-other-pulls.json' with { type: 'json' };
+import group9 from './components-other-pulls-repos.json' with { type: 'json' };
+import group10 from './components-other-pulls-repos-webhooks.json' with { type: 'json' };
+import group11 from './components-other-pulls-webhooks.json' with { type: 'json' };
+import group12 from './components-other-repos.json' with { type: 'json' };
+import group13 from './components-other-repos-webhooks.json' with { type: 'json' };
+import group14 from './components-other-webhooks.json' with { type: 'json' };
+export const components = { ...group0, ...group1, ...group2, ...group3, ...group4, ...group5, ...group6, ...group7, ...group8, ...group9, ...group10, ...group11, ...group12, ...group13, ...group14 } as unknown as Record<string, Definition>;
+export const operations = definitions as unknown as OperationDefinitions;

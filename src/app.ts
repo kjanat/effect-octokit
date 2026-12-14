@@ -1,13 +1,18 @@
 import { Cache, Clock, DateTime, Effect, Exit, Layer, Schema, Stream } from 'effect';
+import { installationTokenStorage } from './credentials/installation-token-store.ts';
 import type { AppCredentials } from './credentials/jwt.ts';
-import { appJwt } from './credentials/jwt.ts';
+import { appJwt, importAppPrivateKey } from './credentials/jwt.ts';
 import type { GitHubClient, GitHubOptions, Secret } from './index.ts';
 import { GitHub, GitHubError, makeGitHub } from './index.ts';
 
+export type { StoredInstallationToken } from './credentials/installation-token-store.ts';
+export { InstallationTokenStore } from './credentials/installation-token-store.ts';
 export type { AppCredentials };
-export { appJwt };
+export { appJwt, importAppPrivateKey };
 
-export type AppOptions = (AppCredentials | { readonly jwt: Effect.Effect<Secret, GitHubError> }) & {
+export type AppOptions = (
+	AppCredentials | { readonly appId?: string | number; readonly jwt: Effect.Effect<Secret, GitHubError> }
+) & {
 	readonly clientOptions?: Omit<GitHubOptions, 'auth' | 'token'>;
 	readonly webBaseUrl?: string;
 };
@@ -84,11 +89,24 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 					'jwt',
 				);
 	const client = yield* makeGitHub({ ...options.clientOptions, token: jwt });
+	const overridesIdentity =
+		options.clientOptions?.httpClient ||
+		options.clientOptions?.beforeRequest ||
+		Object.keys(options.clientOptions?.headers ?? {}).some((name) => name.toLowerCase() === 'authorization');
+	const storage = yield* installationTokenStorage(
+		client.baseUrl,
+		overridesIdentity ? undefined : options.appId,
+	);
 	const tokens = yield* Cache.makeWith(
 		Effect.fnUntraced(function* (key: string) {
 			const { id, scope } = yield* decodeCacheKey(key).pipe(
 				Effect.mapError(() => new GitHubError({ message: 'Invalid GitHub installation or scope' })),
 			);
+			const sharedKey = yield* storage ? storage.storageKey(key) : Effect.undefined;
+			if (storage && sharedKey) {
+				const token = yield* storage.read(sharedKey);
+				if (token) return { token, ttl: 0 };
+			}
 			const { data } = yield* client.raw('POST /app/installations/{installation_id}/access_tokens', {
 				installation_id: id,
 				data: scope,
@@ -96,20 +114,34 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 			const parsed = yield* decodeToken(data).pipe(
 				Effect.mapError(() => new GitHubError({ message: 'Invalid GitHub installation token' })),
 			);
-			const remaining = DateTime.toEpochMillis(parsed.expires_at) - (yield* Clock.currentTimeMillis);
+			const now = yield* Clock.currentTimeMillis;
+			const remaining = DateTime.toEpochMillis(parsed.expires_at) - now;
 			if (remaining <= 0)
 				return yield* new GitHubError({ message: 'GitHub returned an expired installation token' });
-			return { token: parsed.token, ttl: Math.max(0, remaining - 60_000) };
+			const ttl = Math.max(0, remaining - 60_000);
+			if (storage && sharedKey && ttl > 0)
+				yield* storage.write(sharedKey, parsed.token, now + Math.min(ttl, 59 * 60_000));
+			return { token: parsed.token, ttl: storage ? 0 : ttl };
 		}),
 		{
-			capacity: 1000,
+			// Shared entries have zero TTL. Evicting a pending lookup would hide its write from invalidation.
+			capacity: storage ? Number.POSITIVE_INFINITY : 1000,
 			timeToLive: (result) => (Exit.isSuccess(result) ? result.value.ttl : 0),
 		},
 	);
 	const installationToken = (id: number, scope: InstallationScope = {}) =>
 		Cache.get(tokens, cacheKey(id, scope)).pipe(Effect.map((entry) => entry.token));
-	const invalidateInstallationToken = (id: number, scope: InstallationScope = {}) =>
-		Cache.invalidate(tokens, cacheKey(id, scope));
+	const invalidateInstallationToken = Effect.fnUntraced(function* (
+		id: number,
+		scope: InstallationScope = {},
+	) {
+		const key = cacheKey(id, scope);
+		if (storage) {
+			yield* Cache.getOption(tokens, key).pipe(Effect.ignore);
+			yield* storage.remove(yield* storage.storageKey(key));
+		}
+		yield* Cache.invalidate(tokens, key);
+	});
 	const installation = (id: number, scope: InstallationScope = {}) =>
 		makeGitHub({ ...options.clientOptions, token: installationToken(id, scope) });
 	const installations = client

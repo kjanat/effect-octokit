@@ -1,0 +1,3 @@
+{
+	"team-simple": {"type":"object","required":["id","node_id","url","members_url","name","description","permission","html_url","repositories_url","slug","type"],"properties":{"id":{"type":"integer"},"node_id":{"type":"string"},"url":{"type":"string"},"members_url":{"type":"string"},"name":{"type":"string"},"description":{"type":"string","nullable":true},"permission":{"type":"string"},"privacy":{"type":"string"},"notification_setting":{"type":"string"},"html_url":{"type":"string"},"repositories_url":{"type":"string"},"slug":{"type":"string"},"ldap_dn":{"type":"string"},"type":{"type":"string","enum":["enterprise","organization"]},"organization_id":{"type":"integer"},"enterprise_id":{"type":"integer"}}}
+}

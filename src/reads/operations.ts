@@ -7,8 +7,6 @@ import {
 	GraphQLProtocol,
 	GraphQLResolver,
 } from 'effect/graphql';
-import { parse } from 'graphql/language/parser.js';
-import { getOperationAST } from 'graphql/utilities/getOperationAST.js';
 import { InvalidRead } from './fields.ts';
 import { abortWhenReadRequesterIsInterrupted, runUntilEveryReadRequesterIsInterrupted } from './lifetime.ts';
 
@@ -36,8 +34,18 @@ export function makeQueryRead(
 		if (operation.kind !== 'query' || operation.middlewares.length) {
 			return yield* new InvalidRead({ message: 'Expected a GraphQL query without operation middleware' });
 		}
+		const parser = yield* Effect.promise(() => import('graphql/language/parser.js').catch(() => undefined));
+		const selection = yield* Effect.promise(() =>
+			import('graphql/utilities/getOperationAST.js').catch(() => undefined),
+		);
+		if (!parser || !selection) {
+			return yield* new InvalidRead({ message: 'Install graphql@^17 to use GitHubReads.query' });
+		}
+		const prepared = encodedResultLookupByOperation.get(operation);
+		if (prepared) return prepared;
 		const selectedOperation = yield* Effect.try({
-			try: () => getOperationAST(parse(operation.document, { noLocation: true }), operation.name),
+			try: () =>
+				selection.getOperationAST(parser.parse(operation.document, { noLocation: true }), operation.name),
 			catch: () => new InvalidRead({ message: 'Invalid GraphQL document' }),
 		});
 		if (selectedOperation?.operation !== 'query') {

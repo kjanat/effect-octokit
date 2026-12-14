@@ -1,5 +1,7 @@
 import type { Scope } from 'effect';
-import { Data, Effect, Exit, Fiber, Redacted, Schema } from 'effect';
+import { Data, Effect, Exit, Fiber, Redacted, Result, Schema } from 'effect';
+import { Hex } from 'effect/encoding';
+import { importHmacSha256Key, signHmacSha256, verifyHmacSha256 } from 'micro509/crypto';
 import type { WebhookPayloads } from './generated/endpoints.ts';
 import { webhookNames } from './generated/webhook-names.ts';
 import type { Secret } from './index.ts';
@@ -47,44 +49,41 @@ export interface SignedDelivery {
 	readonly formEncoded?: boolean;
 }
 
-const encode = (input: Payload) =>
-	typeof input === 'string' ? new TextEncoder().encode(input) : new Uint8Array(input);
+const signaturePrefix = 'sha256=';
+const encode = (input: Payload) => (typeof input === 'string' ? new TextEncoder().encode(input) : input);
 const secretValue = (secret: Secret) => (typeof secret === 'string' ? secret : Redacted.value(secret));
-const hmacKey = (secret: Secret) =>
-	Effect.suspend(() => {
-		const value = secretValue(secret);
-		if (!value) return Effect.fail(new WebhookError({ reason: 'InvalidSecret' }));
-		return Effect.tryPromise({
-			try: () =>
-				crypto.subtle.importKey('raw', encode(value), { name: 'HMAC', hash: 'SHA-256' }, false, [
-					'sign',
-					'verify',
-				]),
-			catch: () => new WebhookError({ reason: 'CryptoFailure' }),
+const hmacKey = Effect.fnUntraced(function* (secret: Secret) {
+	const key = yield* Effect.promise(() => importHmacSha256Key(encode(secretValue(secret))));
+	if (!key.ok) {
+		return yield* new WebhookError({
+			reason: key.code === 'key_unsuitable' ? 'InvalidSecret' : 'CryptoFailure',
 		});
-	});
+	}
+	return key.value;
+});
 export const sign = Effect.fn('GitHub.Webhooks.sign')(function* (secret: Secret, payload: Payload) {
 	const key = yield* hmacKey(secret);
-	const signature = yield* Effect.tryPromise({
-		try: () => crypto.subtle.sign('HMAC', key, encode(payload)),
-		catch: () => new WebhookError({ reason: 'CryptoFailure' }),
-	});
-	return `sha256=${Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+	const signature = yield* Effect.promise(() => signHmacSha256(key, encode(payload)));
+	if (!signature.ok) return yield* new WebhookError({ reason: 'CryptoFailure' });
+	return signaturePrefix + Hex.encode(signature.value);
 });
 export const verify = Effect.fn('GitHub.Webhooks.verify')(function* (
 	secret: Secret,
 	payload: Payload,
 	signature: string,
 ) {
-	if (!/^sha256=[0-9a-f]{64}$/i.test(signature)) return false;
-	const bytes = Uint8Array.from({ length: 32 }, (_, i) =>
-		Number.parseInt(signature.slice(7 + 2 * i, 9 + 2 * i), 16),
-	);
+	if (
+		signature.length !== signaturePrefix.length + 64 ||
+		!signature.toLowerCase().startsWith(signaturePrefix)
+	)
+		return false;
+	const tag = Hex.decode(signature.slice(signaturePrefix.length));
+	if (Result.isFailure(tag)) return false;
 	const key = yield* hmacKey(secret);
-	return yield* Effect.tryPromise({
-		try: () => crypto.subtle.verify('HMAC', key, bytes, encode(payload)),
-		catch: () => new WebhookError({ reason: 'CryptoFailure' }),
-	});
+	const verified = yield* Effect.promise(() => verifyHmacSha256(key, encode(payload), tag.success));
+	if (verified.ok) return true;
+	if (verified.code === 'tag_mismatch') return false;
+	return yield* new WebhookError({ reason: 'CryptoFailure' });
 });
 export const verifyWithFallback = Effect.fn('GitHub.Webhooks.verifyWithFallback')(function* (
 	secret: Secret,

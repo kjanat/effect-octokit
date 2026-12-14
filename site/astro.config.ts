@@ -32,6 +32,7 @@ export default defineConfig({
 					label: 'Read data',
 					items: [
 						{ label: 'Stream REST pages', slug: 'guide/pagination' },
+						{ label: 'Poll with ETags', slug: 'guide/conditional-requests' },
 						{ label: 'Query GraphQL', slug: 'guide/graphql' },
 						{ label: 'Batch concurrent reads', slug: 'guide/reads' },
 					],
@@ -42,6 +43,7 @@ export default defineConfig({
 						{ label: 'Wait for pull request checks', slug: 'guide/checks' },
 						{ label: 'Update text files', slug: 'guide/files' },
 						{ label: 'Receive webhooks', slug: 'guide/webhooks' },
+						{ label: 'Verify Actions OIDC tokens', slug: 'guide/oidc' },
 					],
 				},
 				{
@@ -50,6 +52,7 @@ export default defineConfig({
 						{ label: 'Use a GitHub App', slug: 'guide/apps' },
 						{ label: 'Sign in with OAuth', slug: 'guide/oauth' },
 						{ label: 'Connect to GitHub Enterprise', slug: 'guide/enterprise' },
+						{ label: 'Use Cloudflare Workers', slug: 'guide/workers' },
 					],
 				},
 				{

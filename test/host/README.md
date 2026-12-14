@@ -9,3 +9,15 @@ bun test/host/live.ts https://github.example.com/api/v3 https://api.example.com/
 ```
 
 The script checks the authenticated user response and the login redirect’s state parameter. It stops before following the redirect.
+
+## Cloudflare Workers
+
+Run the optional offline test with Bun and `workerd` installed. From the repository root, build the SDK and bundle the test for the Workers runtime.
+
+```sh
+bun run build
+bun build test/host/workerd.ts --target=browser --outfile=test/host/dist/worker.mjs
+workerd test test/host/workerd.capnp
+```
+
+The test generates an ephemeral RSA key, signs a GitHub App JWT and verifies an Actions OIDC token against a local key set. It also checks the repository schema, ETag revalidation and a structured clone of a rate limit failure. All HTTP responses come from local fixtures. The Worker runs without `nodejs_compat` or a Cloudflare account.

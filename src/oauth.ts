@@ -1,5 +1,7 @@
 import type { Scope } from 'effect';
 import { Effect, Fiber, Redacted, Schema } from 'effect';
+import { Base64Url } from 'effect/encoding';
+import { randomBytes, sha256 } from 'micro509/crypto';
 import type { GitHubClient, GitHubError, Secret } from './index.ts';
 import { makeGitHub } from './index.ts';
 import type { DeviceOptions } from './oauth/device.ts';
@@ -53,22 +55,17 @@ export interface OAuthApp {
 	): Effect.Effect<void, never, R | Scope.Scope>;
 }
 
-const base64Url = (bytes: Uint8Array) =>
-	btoa(String.fromCharCode(...bytes))
-		.replaceAll('+', '-')
-		.replaceAll('/', '_')
-		.replaceAll('=', '');
-const nonce = () => base64Url(crypto.getRandomValues(new Uint8Array(32)));
+const nonce = () => Base64Url.encode(randomBytes(32));
 export const authorizationUrl = (options: DeviceOptions, input: AuthorizationOptions = {}) =>
 	Effect.tryPromise({
 		try: async () => {
 			const state = input.state ?? nonce();
 			const verifier = nonce();
-			const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+			const digest = await sha256(new TextEncoder().encode(verifier));
 			const url = new URL(`${webBase(options)}/login/oauth/authorize`);
 			url.searchParams.set('client_id', options.clientId);
 			url.searchParams.set('state', state);
-			url.searchParams.set('code_challenge', base64Url(new Uint8Array(digest)));
+			url.searchParams.set('code_challenge', Base64Url.encode(digest));
 			url.searchParams.set('code_challenge_method', 'S256');
 			if (input.login) url.searchParams.set('login', input.login);
 			if (input.redirectUri) url.searchParams.set('redirect_uri', input.redirectUri);
