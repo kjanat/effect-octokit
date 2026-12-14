@@ -35,6 +35,8 @@ The cache handles JSON and text, including individual [REST pages](pagination.md
 | `set(key, value)` | Save the opaque string with a retention period appropriate for the data. |
 | `remove(key)`     | Delete the stored entry.                                                 |
 
+A delayed 304 can return its original body to its caller. It updates stored metadata only if the original entry still matches. Cache instances sharing one store object serialize that check and write within a runtime. For multiple isolates, route mutations through one owner per key.
+
 Store failures leave the network result intact. Cache keys hash the complete URL and request headers, including credentials, after `beforeRequest`. A token change therefore starts a new entry. Values can contain private repository data, so keep the store private and restrict access by tenant.
 
 An injected Effect HTTP client bypasses the cache because it can add credentials later. With a custom `fetch`, supply credentials through the GitHub client or `beforeRequest`. Use a separate store per identity when the transport adds its own credentials.

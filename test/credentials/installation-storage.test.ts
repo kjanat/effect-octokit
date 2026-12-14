@@ -195,3 +195,34 @@ test('injected HTTP clients keep installation credentials local even with the sa
 		}).pipe(Effect.provideService(InstallationTokenStore, store), Effect.provide(TestClock.layer())),
 	);
 });
+
+test('a second App invalidates only after the first App finishes its shared write', async () => {
+	const { make, store, records, signatures } = fixture();
+	const started = Promise.withResolvers<void>();
+	const finish = Promise.withResolvers<void>();
+	const shared = InstallationTokenStore.of({
+		...store,
+		put: (key, value) =>
+			Effect.promise(async () => {
+				started.resolve();
+				await finish.promise;
+				records.set(key, value);
+			}),
+	});
+	const create = () => Effect.runPromise(make(1).pipe(Effect.provideService(InstallationTokenStore, shared)));
+	const first = await create();
+	const second = await create();
+	const lookup = () => Effect.runPromise(first.installationToken(1).pipe(Effect.provide(TestClock.layer())));
+	const pending = lookup();
+	await started.promise;
+	const invalidation = Effect.runPromise(second.invalidateInstallationToken(1));
+	try {
+		await Effect.runPromise(second.invalidateInstallationToken(2));
+	} finally {
+		finish.resolve();
+	}
+	await Promise.all([pending, invalidation]);
+	expect(records.size).toBe(0);
+	await lookup();
+	expect(signatures()).toBe(2);
+});

@@ -3,6 +3,7 @@ import type { HttpClientResponse } from 'effect/http';
 import { HttpClient, HttpClientRequest } from 'effect/http';
 import { sha256CacheKey } from './cache-key.ts';
 import type { GitHubResponse, RequestHeaders } from './http/model.ts';
+import { withStoreLock } from './store-lock.ts';
 
 export interface ETagStore<E = never> {
 	readonly get: (key: string) => Effect.Effect<string | undefined, E>;
@@ -83,22 +84,37 @@ export function makeETagCache<E>(store: ETagStore<E>) {
 				return cached ? store.remove(key).pipe(Effect.ignore) : Effect.void;
 			return store.set(key, JSON.stringify({ key, headers: { ...headers }, data })).pipe(Effect.ignore);
 		};
-		const save = (response: Response, data: unknown) => {
-			if (response.request !== conditional || response.url !== url || response.status !== 200)
-				return cached ? store.remove(key).pipe(Effect.ignore) : Effect.void;
-			return persist(response.headers, data);
-		};
+		const save = (response: Response, data: unknown) =>
+			withStoreLock(
+				store,
+				key,
+				Effect.suspend(() => {
+					if (response.request !== conditional || response.url !== url || response.status !== 200)
+						return cached ? store.remove(key).pipe(Effect.ignore) : Effect.void;
+					return persist(response.headers, data);
+				}),
+			);
 		const restore = Effect.fnUntraced(function* (
 			response: Response,
 		): Effect.fn.Return<GitHubResponse<unknown> | undefined> {
 			if (!cached || response.request !== conditional || response.url !== url) return undefined;
+			// Revalidate the snapshot under the same lock as 200 writes, including eviction.
+			const commit = (change: () => Effect.Effect<void>) =>
+				withStoreLock(
+					store,
+					key,
+					Effect.flatMap(
+						Effect.suspend(() => store.get(key)),
+						(current) => (current === raw ? change() : Effect.void),
+					).pipe(Effect.ignore),
+				);
 			const fresh = response.headers;
 			if (fresh.etag && fresh.etag.replace(/^W\//, '') !== cached.headers.etag.replace(/^W\//, '')) {
-				yield* store.remove(key).pipe(Effect.ignore);
+				yield* commit(() => store.remove(key).pipe(Effect.ignore));
 				return undefined;
 			}
 			const headers = { ...cached.headers, ...fresh };
-			yield* persist(headers, cached.data);
+			yield* commit(() => persist(headers, cached.data));
 			return { status: 200, headers, data: cached.data, url };
 		});
 		return { client, save, restore };

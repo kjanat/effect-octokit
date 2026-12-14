@@ -220,3 +220,37 @@ test('memory stores stay bounded and disabled clients never use validators', asy
 		expect(calls).toEqual([null, null, null, etagCache ? etag : null]);
 	}
 });
+
+for (const evict of [false, true]) {
+	test(`a late 304 cannot undo a newer ${evict ? 'no-store response' : 'cache entry'}`, async () => {
+		const started = Promise.withResolvers<void>();
+		const delayed = Promise.withResolvers<Response>();
+		const validators: (string | null)[] = [];
+		const github = await run(
+			makeGitHub({
+				etagCache: makeInMemoryETagCache(),
+				fetch: async (_, init) => {
+					validators.push(validator(init));
+					if (validators.length === 1) return modified();
+					if (validators.length === 2) {
+						started.resolve();
+						return delayed.promise;
+					}
+					return Response.json(
+						{ id: 2 },
+						{ headers: { etag: '"new"', 'cache-control': evict ? 'no-store' : 'private' } },
+					);
+				},
+			}),
+		);
+		const read = () => run(github.raw('GET /user'));
+		await read();
+		const older = read();
+		await started.promise;
+		await read();
+		delayed.resolve(unchanged());
+		expect((await older).data).toEqual({ id: 1 });
+		await read();
+		expect(validators).toEqual([null, etag, etag, evict ? null : '"new"']);
+	});
+}
