@@ -28,6 +28,7 @@ jobs:
           bun tools/check-package.ts "${RUNNER_TEMP}/package.tgz"
           bun tools/check-publication.ts "${RUNNER_TEMP}/package.tgz"
       - run: bun run test
+      - run: bash test/release-recovery.sh
       - run: bun run research:check
       - run: bun run docs:build
         env:

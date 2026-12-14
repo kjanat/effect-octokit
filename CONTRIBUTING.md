@@ -12,7 +12,14 @@ Configure the GitHub Actions trusted publisher on `@kjanat/effect-octokit` for o
 
 Complete the first successful publish within two days of creating the trusted publisher. If it expires before validation, delete it and recreate it before retrying.
 
-On a tag push, Beepboop’s `publish-tagged-release` action creates the GitHub Release as the Beepboop App and attaches the same tarball published to npm. GitHub reruns use the workflow from the original tag. When Beepboop dispatches recovery on the default branch, the workflow uses an App token for that execution and publishes the original tag.
+### Recovery checklist
+
+1. Use a stable annotated `vMAJOR.MINOR.PATCH` tag. The workflow compares the tag’s commit with the Beepboop source checkout and the package version with the execution version. Protect release tags against replacement and deletion in repository rulesets.
+2. Rerunning failed jobs uses the original workflow and its retained artifact. To use newer recovery logic, dispatch the observe-release workflow through Beepboop on the default branch with the original execution ID and tag. Never move a tag to pick up a workflow fix.
+3. For legacy `v0.1.0` and `v0.1.1`, both versions exist on npm. Check the release and its asset before dispatching. Recover the exact registry bytes by SHA-512. An existing version skips npm publication. A missing release starts as a draft. The workflow resumes an existing draft, verifies the downloaded asset byte for byte and publishes only after verification. A mismatched asset requires manual investigation. Never overwrite it automatically.
+4. Check npm provenance, the GitHub release event and both destinations in the Beepboop execution. An existing published release receives missing assets without a second publication event. Reconcile the observation separately if necessary.
+
+All three jobs use job-wide OIDC for Beepboop. Only the publish job runs in the npm environment. Review changes to mutable action tags against the previously reviewed commits before promotion, including nested actions. Verify the trusted publisher configuration in npm and retire any bootstrap token and grant there and in Beepboop. A successful release alone cannot establish that old credentials were revoked.
 
 ## Local release check
 

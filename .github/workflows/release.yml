@@ -22,9 +22,13 @@ concurrency:
 defaults: { run: { shell: 'bash --noprofile --norc -euo pipefail {0}' } }
 jobs:
   package:
+    outputs:
+      tag: ${{ steps.identity.outputs.tag }}
     runs-on: ubuntu-latest
     permissions: { contents: read, id-token: write }
     steps:
+      - name: Require a stable version tag
+        run: '[[ "$BEEPBOOP_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]'
       - &begin
         uses: kjanat/beepboop/actions/begin@v1
         id: beepboop
@@ -37,20 +41,41 @@ jobs:
         with:
           ref: ${{ fromJSON(steps.beepboop.outputs.context).sourceSha }}
           persist-credentials: false
-      - uses: kjanat/mise-action@v6
-      - run: bun install --frozen-lockfile
-      - run: bun run --sequential lint typecheck build test research:check
-      - name: Pack and verify the release tarball
+      - name: Verify the tag and recover immutable npm bytes when available
+        id: identity
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ fromJSON(steps.beepboop.outputs.context).version }}
           BALLS: &balls ${{ runner.temp }}/npm
-          BALL: ${{ runner.temp }}/npm/effect-octokit-${{ fromJSON(steps.beepboop.outputs.context).version }}.tgz
+          BALL: &ball ${{ runner.temp }}/npm/effect-octokit-${{ fromJSON(steps.beepboop.outputs.context).version }}.tgz
         run: |
-          if [[ "${BEEPBOOP_RELEASE_TAG}" != "v${VERSION}" ]]; then
-            echo 'The release tag does not match the Beepboop execution version.' >&2
-            exit 1
-          fi
-          mkdir -p "${BALLS}"
+          [[ "$BEEPBOOP_RELEASE_TAG" == "v$VERSION" && "$(jq -r .version package.json)" == "$VERSION" ]]
+          object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$BEEPBOOP_RELEASE_TAG" --jq .object.sha)
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq '.object | select(.type == "commit") | .sha')
+          [[ "$commit" == "$(git rev-parse HEAD)" ]]
+          echo "tag=$object" >> "$GITHUB_OUTPUT"
+          mkdir -p "$BALLS"
+          status=$(curl -sS --retry 3 -o "$RUNNER_TEMP/dist.json" -w '%{http_code}' "https://registry.npmjs.org/@kjanat%2feffect-octokit/$VERSION")
+          case "$status" in
+            404) ;;
+            200)
+              curl -fsSL --retry 3 "https://registry.npmjs.org/@kjanat/effect-octokit/-/effect-octokit-$VERSION.tgz" -o "$BALL"
+              [[ "sha512-$(openssl dgst -sha512 -binary "$BALL" | openssl base64 -A)" == "$(jq -er .dist.integrity "$RUNNER_TEMP/dist.json")" ]]
+              echo 'existing=true' >> "$GITHUB_OUTPUT"
+              ;;
+            *) echo "Unexpected registry status $status" >&2; exit 1 ;;
+          esac
+      - uses: kjanat/mise-action@v6
+        if: steps.identity.outputs.existing != 'true'
+      - run: bun install --frozen-lockfile
+        if: steps.identity.outputs.existing != 'true'
+      - run: bun run --sequential lint typecheck build test research:check
+        if: steps.identity.outputs.existing != 'true'
+      - name: Pack and verify the release tarball
+        if: steps.identity.outputs.existing != 'true'
+        env:
+          BALL: *ball
+        run: |
           bun tools/pack-release.ts "${BALL}"
           bun tools/check-package.ts "${BALL}"
           bun tools/check-publication.ts "${BALL}"
@@ -74,32 +99,40 @@ jobs:
         with: { node-version: 26, package-manager-cache: false }
       - uses: actions/download-artifact@v8
         with: { name: npm-package, path: *balls }
+      - name: Check npm again before publishing a retried job
+        id: registry
+        run: |
+          status=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/@kjanat%2feffect-octokit/${BEEPBOOP_RELEASE_TAG#v}")
+          [[ "$status" == 200 || "$status" == 404 ]]
+          echo "status=$status" >> "$GITHUB_OUTPUT"
       - uses: kjanat/beepboop/actions/publish@v1
+        if: steps.registry.outputs.status == '404'
         with: { npm-tarballs: *balls }
   release:
-    needs: publish
+    needs: [package, publish]
     runs-on: ubuntu-latest
-    permissions: { id-token: write }
+    permissions: { contents: read, id-token: write }
     steps:
       - *begin
       - uses: actions/download-artifact@v8
         with: { name: npm-package, path: *balls }
-      - uses: kjanat/beepboop/actions/publish-tagged-release@v1
-        if: github.event_name == 'push'
-        with: { asset-directory: *balls }
-      # Beepboop dispatches recovery on the default branch. The tagged action requires a tag ref.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: tools/reconcile-release.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: kjanat/beepboop/actions/token@v1
-        if: github.event_name == 'workflow_dispatch'
         id: recovery
         with:
           execution-id: ${{ steps.beepboop.outputs.execution-id }}
           permission-contents: write
-      - name: Publish the original tag during recovery
-        if: github.event_name == 'workflow_dispatch'
-        env: { GH_TOKEN: '${{ steps.recovery.outputs.token }}' }
-        run: gh release create "${BEEPBOOP_RELEASE_TAG}" "${RUNNER_TEMP}/npm/"*.tgz
-          --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes
-          --title "${BEEPBOOP_RELEASE_TAG}"
+      - name: Verify npm and reconcile the GitHub release
+        env:
+          GH_TOKEN: ${{ steps.recovery.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_OBJECT: ${{ needs.package.outputs.tag }}
+        run: bash tools/reconcile-release.sh
 run-name: ${{ inputs.beepboop_title }}
 env:
   BEEPBOOP_RELEASE_TAG: ${{ inputs.beepboop_release_tag || github.ref_name }}
