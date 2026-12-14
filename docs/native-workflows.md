@@ -17,7 +17,7 @@ const card = Effect.flatMap(GitHubReads, (read) => read.issue({ ...repo, number:
 
 const page = Effect.all({ header, card }, { concurrency: 'unbounded' });
 const data = await Effect.runPromise(
-	page.pipe(Effect.provide(GitHubReads.layer().pipe(Layer.provide(GitHub.layerConfig())))),
+  page.pipe(Effect.provide(GitHubReads.layer().pipe(Layer.provide(GitHub.layerConfig())))),
 );
 console.log(data.header.stargazerCount, data.card.title);
 ```
@@ -44,18 +44,18 @@ import { Effect, Schema } from 'effect';
 import { GraphQL } from 'effect/graphql';
 
 const UserLogin = GraphQL.query('UserLogin', {
-	document: {
-		variables: [{ name: 'login', body: 'String!' }],
-		selections: [{ name: 'user', body: ['(login:$', 'login', '){login}'] }],
-		fragments: [],
-	},
-	variables: { login: Schema.String },
-	result: Schema.Struct({ user: Schema.NullOr(Schema.Struct({ login: Schema.String })) }),
+  document: {
+    variables: [{ name: 'login', body: 'String!' }],
+    selections: [{ name: 'user', body: ['(login:$', 'login', '){login}'] }],
+    fragments: [],
+  },
+  variables: { login: Schema.String },
+  result: Schema.Struct({ user: Schema.NullOr(Schema.Struct({ login: Schema.String })) }),
 });
 const users = Effect.flatMap(GitHubReads, (read) =>
-	Effect.forEach(['kjanat', 'octocat', 'kjanat'], (login) => read.query(UserLogin, { login }), {
-		concurrency: 'unbounded',
-	}),
+  Effect.forEach(['kjanat', 'octocat', 'kjanat'], (login) => read.query(UserLogin, { login }), {
+    concurrency: 'unbounded',
+  }),
 );
 ```
 
@@ -67,9 +67,9 @@ import { waitForPullRequestChecks } from '@kjanat/effect-octokit/checks';
 import { Effect } from 'effect';
 
 const summary = await Effect.runPromise(
-	waitForPullRequestChecks({ owner: 'Effect-TS', repo: 'effect', pull_number: 42 }).pipe(
-		Effect.provide(GitHub.layerConfig()),
-	),
+  waitForPullRequestChecks({ owner: 'Effect-TS', repo: 'effect', pull_number: 42 }).pipe(
+    Effect.provide(GitHub.layerConfig()),
+  ),
 );
 console.log(summary.sha, summary.successful);
 ```
@@ -87,7 +87,7 @@ import { Effect } from 'effect';
 
 const getRepo = operation('repos/get');
 const { data } = await Effect.runPromise(
-	getRepo.execute({ owner: 'Effect-TS', repo: 'effect' }).pipe(Effect.provide(GitHub.layer())),
+  getRepo.execute({ owner: 'Effect-TS', repo: 'effect' }).pipe(Effect.provide(GitHub.layer())),
 );
 console.log(data.full_name);
 ```
@@ -104,8 +104,8 @@ import { graphql } from '@kjanat/effect-octokit/graphql';
 import { Effect, Schema } from 'effect';
 
 const viewer = graphql(
-	'query { viewer { login } }',
-	Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
+  'query { viewer { login } }',
+  Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
 );
 console.log(await Effect.runPromise(viewer.pipe(Effect.provide(GitHub.layerConfig()))));
 ```
@@ -119,16 +119,16 @@ import { makeApp } from '@kjanat/effect-octokit/app';
 import { Config, Effect, Stream } from 'effect';
 
 const repositories = Effect.gen(function* () {
-	const app = yield* makeApp({
-		appId: yield* Config.String('GITHUB_APP_ID'),
-		privateKey: yield* Config.Redacted('GITHUB_PRIVATE_KEY'),
-	});
-	const id = yield* Config.Number('GITHUB_INSTALLATION_ID');
-	return yield* app.repositories(id).pipe(
-		Stream.take(5),
-		Stream.map(({ repository }) => repository.full_name),
-		Stream.runCollect,
-	);
+  const app = yield* makeApp({
+    appId: yield* Config.String('GITHUB_APP_ID'),
+    privateKey: yield* Config.Redacted('GITHUB_PRIVATE_KEY'),
+  });
+  const id = yield* Config.Number('GITHUB_INSTALLATION_ID');
+  return yield* app.repositories(id).pipe(
+    Stream.take(5),
+    Stream.map(({ repository }) => repository.full_name),
+    Stream.runCollect,
+  );
 });
 console.log(Array.from(await Effect.runPromise(repositories)));
 ```
@@ -144,11 +144,11 @@ import { makeOAuthApp } from '@kjanat/effect-octokit/oauth';
 import { Config, Effect } from 'effect';
 
 const login = Effect.gen(function* () {
-	const app = yield* makeOAuthApp({
-		clientId: yield* Config.String('GITHUB_CLIENT_ID'),
-		clientSecret: yield* Config.Redacted('GITHUB_CLIENT_SECRET'),
-	});
-	return yield* app.authorizationUrl({ redirectUri: 'https://example.com/oauth/callback' });
+  const app = yield* makeOAuthApp({
+    clientId: yield* Config.String('GITHUB_CLIENT_ID'),
+    clientSecret: yield* Config.Redacted('GITHUB_CLIENT_SECRET'),
+  });
+  return yield* app.authorizationUrl({ redirectUri: 'https://example.com/oauth/callback' });
 });
 ```
 
@@ -165,12 +165,12 @@ import { makeWebhooks } from '@kjanat/effect-octokit/webhooks';
 import { Config, Console, Effect } from 'effect';
 
 const setup = Effect.gen(function* () {
-	const hooks = yield* makeWebhooks({
-		secret: yield* Config.Redacted('GITHUB_WEBHOOK_SECRET'),
-		schema: webhookSchema,
-	});
-	yield* hooks.on('issues.opened', (event) => Console.log(event.payload.issue.title));
-	return webhooksHandler(hooks);
+  const hooks = yield* makeWebhooks({
+    secret: yield* Config.Redacted('GITHUB_WEBHOOK_SECRET'),
+    schema: webhookSchema,
+  });
+  yield* hooks.on('issues.opened', (event) => Console.log(event.payload.issue.title));
+  return webhooksHandler(hooks);
 });
 ```
 
