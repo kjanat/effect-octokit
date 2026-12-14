@@ -124,7 +124,8 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 			return { token: parsed.token, ttl: storage ? 0 : ttl };
 		}),
 		{
-			capacity: 1000,
+			// Shared entries have zero TTL. Evicting a pending lookup would hide its write from invalidation.
+			capacity: storage ? Number.POSITIVE_INFINITY : 1000,
 			timeToLive: (result) => (Exit.isSuccess(result) ? result.value.ttl : 0),
 		},
 	);

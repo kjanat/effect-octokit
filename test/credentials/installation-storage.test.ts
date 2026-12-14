@@ -129,14 +129,21 @@ test('RSA keys are reused within the isolate and pre-imported keys sign valid JW
 	);
 });
 
-test('invalidation waits for an in-flight write before deleting the shared token', async () => {
-	const { make, store, records } = fixture();
+test('invalidation waits for a shared write even after 1000 other concurrent lookups', async () => {
+	const { make, store, records, signatures } = fixture();
+	let pendingKey: string | undefined;
 	const started = Promise.withResolvers<void>();
 	const finish = Promise.withResolvers<void>();
 	const app = await Effect.runPromise(
 		make(1).pipe(
 			Effect.provideService(InstallationTokenStore, {
 				...store,
+				get: (key) => {
+					pendingKey ??= key;
+					return key === pendingKey
+						? store.get(key)
+						: Effect.succeed({ token: 'cached', expiresAt: 3_600_000 });
+				},
 				put: (key, value) =>
 					Effect.promise(async () => {
 						started.resolve();
@@ -148,9 +155,22 @@ test('invalidation waits for an in-flight write before deleting the shared token
 	);
 	const request = Effect.runPromise(app.installationToken(1).pipe(Effect.provide(TestClock.layer())));
 	await started.promise;
+	await Effect.runPromise(
+		Effect.forEach(
+			Array.from({ length: 1000 }, (_, i) => i + 2),
+			(id) => app.installationToken(id),
+			{
+				concurrency: 'unbounded',
+				discard: true,
+			},
+		).pipe(Effect.provide(TestClock.layer())),
+	);
+	const duplicate = Effect.runPromise(app.installationToken(1).pipe(Effect.provide(TestClock.layer())));
 	const invalidation = Effect.runPromise(app.invalidateInstallationToken(1));
 	finish.resolve();
-	await Promise.all([request, invalidation]);
+	const [first, second] = await Promise.all([request, duplicate, invalidation]);
+	expect(signatures()).toBe(1);
+	expect(second).toBe(first);
 	expect(records.size).toBe(0);
 });
 
