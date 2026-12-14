@@ -7,6 +7,7 @@ Pass the token from your Worker’s secret binding to `GitHub.layerToken(env.GIT
 - For typed REST calls, import `GitHub` from `@kjanat/effect-octokit`. The endpoint types disappear at build time.
 - For runtime validation, import `operation` from a [resource entry point](public-api.md#additional-imports) such as `@kjanat/effect-octokit/rest/repos`. Use `/rest` when you need the full catalog.
 - For [signed webhook deliveries](webhooks.md), use `/webhooks` and `/middleware/web`. Import `webhookSchema` from `/rest/webhooks` to validate payloads.
+- Install `micro509@^0.20.0` if your Worker verifies Actions OIDC tokens or signs GitHub App JWTs.
 - [GraphQL requests](graphql.md) and [batched repository reads](reads.md) work with Effect alone. Only `read.query` needs the optional `graphql` parser.
 
 ## Reuse credentials and responses

@@ -80,16 +80,21 @@
 		"@types/bun": "catalog:",
 		"@types/node": "catalog:",
 		"graphql": "catalog:",
+		"micro509": "catalog:",
 		"oxlint": "catalog:",
 		"tsdown": "catalog:",
 		"tsrs": "catalog:"
 	},
 	"peerDependencies": {
 		"effect": "catalog:",
-		"graphql": "catalog:"
+		"graphql": "catalog:",
+		"micro509": "catalog:"
 	},
 	"peerDependenciesMeta": {
 		"graphql": {
+			"optional": true
+		},
+		"micro509": {
 			"optional": true
 		}
 	},
@@ -114,7 +119,8 @@
 		"parse5": "8.1.1",
 		"tsdown": "^0.23.7",
 		"tsrs": "7.1.0-rc.4",
-		"graphql": "^17.0.0"
+		"graphql": "^17.0.0",
+		"micro509": "^0.20.0"
 	},
 	"catalogs": {
 		"research": {

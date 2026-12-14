@@ -1,14 +1,14 @@
-import { Clock, Config, Data, Effect, Redacted, Result, Schema, Semaphore } from 'effect';
-import { Base64Url } from 'effect/encoding';
+import { Clock, Config, Data, Effect, Redacted, Schema } from 'effect';
+import type { VerifyJwtErrorCode } from 'micro509/jose';
 import type { GitHubOptions, Secret } from '../index.ts';
 
 const issuer = 'https://token.actions.githubusercontent.com';
-const algorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
 type Transport = Pick<GitHubOptions, 'fetch'>;
 
 export class ActionsOidcError extends Data.TaggedError('ActionsOidcError')<{
 	readonly reason:
 		| 'InvalidConfiguration'
+		| 'MissingDependency'
 		| 'TokenRequestFailed'
 		| 'KeyRequestFailed'
 		| 'UnknownKey'
@@ -102,105 +102,65 @@ export interface ActionsOidcVerifierOptions extends Transport {
 	readonly workflowRef?: string;
 }
 
-const decodeKeys = Schema.decodeUnknownSync(
-	Schema.Struct({
-		keys: Schema.Array(
-			Schema.Struct({
-				kty: Schema.Literal('RSA'),
-				kid: Schema.NonEmptyString,
-				alg: Schema.optional(Schema.Literal('RS256')),
-				use: Schema.optional(Schema.Literal('sig')),
-				n: Schema.NonEmptyString,
-				e: Schema.NonEmptyString,
-			}),
-		).check(Schema.isMinLength(1), Schema.isMaxLength(32)),
-	}),
-);
+const decodeClaims = Schema.decodeUnknownEffect(Claims);
+const validHeader = Schema.is(Header);
 
-const fetchKeys = (transport: Transport) =>
-	Effect.tryPromise({
-		try: async (signal) => {
-			const response = await (transport.fetch ?? fetch)(`${issuer}/.well-known/jwks`, {
-				signal,
-				redirect: 'error',
-			});
-			if (!response.ok) throw Error();
-			const { keys } = decodeKeys(await response.json());
-			const signingKeys = new Map<string, CryptoKey>();
-			for (const { kid, kty, n, e } of keys) {
-				if (signingKeys.has(kid) || Result.getOrThrow(Base64Url.decode(n)).length < 256) throw Error();
-				signingKeys.set(
-					kid,
-					await crypto.subtle.importKey('jwk', { kty, n, e }, algorithm, false, ['verify']),
-				);
-			}
-			return signingKeys;
-		},
-		catch: () => new ActionsOidcError({ reason: 'KeyRequestFailed' }),
-	});
-
-function decodeSegment(encoded: string) {
-	const bytes = Result.getOrThrow(Base64Url.decode(encoded));
-	if (!bytes.length || Base64Url.encode(bytes) !== encoded) throw Error();
-	return new Uint8Array(bytes);
-}
-
-const decodeHeader = Schema.decodeSync(Schema.fromJsonString(Header));
-const decodeClaims = Schema.decodeSync(Schema.fromJsonString(Claims));
-const utf8 = new TextDecoder('utf-8', { fatal: true });
-
-function parseToken(token: Secret) {
-	const jwt = typeof token === 'string' ? token : Redacted.value(token);
-	if (jwt.length > 32768) throw Error();
-	const segments = jwt.split('.');
-	if (segments.length !== 3) throw Error();
-	const [header, payload, signature] = segments;
-	return {
-		kid: decodeHeader(utf8.decode(decodeSegment(header))).kid,
-		claims: decodeClaims(utf8.decode(decodeSegment(payload))),
-		signature: decodeSegment(signature),
-		input: new TextEncoder().encode(`${header}.${payload}`),
-	};
+function verificationFailure(code: VerifyJwtErrorCode) {
+	switch (code) {
+		case 'jwks_unavailable':
+		case 'jwks_malformed':
+		case 'key_resolution_failed':
+		case 'key_unsuitable':
+		case 'ambiguous_key':
+			return new ActionsOidcError({ reason: 'KeyRequestFailed' });
+		case 'key_not_found':
+			return new ActionsOidcError({ reason: 'UnknownKey' });
+		case 'expired':
+		case 'not_yet_valid':
+		case 'issued_in_future':
+		case 'audience_mismatch':
+			return new ActionsOidcError({ reason: 'ClaimMismatch' });
+		default:
+			return invalidToken();
+	}
 }
 
 export const makeActionsOidcVerifier = Effect.fn('GitHub.makeActionsOidcVerifier')(function* (
 	options: ActionsOidcVerifierOptions,
 ) {
 	if (!options.audience.trim() || !options.repository.trim()) return yield* invalidConfiguration();
-	const lock = yield* Semaphore.make(1);
-	let keys = new Map<string, CryptoKey>();
-	let expiresAt = 0;
-	let nextMissRefresh = 0;
-	const getKey = Effect.fnUntraced(function* (kid: string) {
-		const now = yield* Clock.currentTimeMillis;
-		const expired = now >= expiresAt;
-		if (expired || (!keys.has(kid) && now >= nextMissRefresh)) {
-			// Allow one early refresh for a rotated key, then throttle arbitrary key IDs.
-			if (!expired) nextMissRefresh = now + 30_000;
-			keys = yield* fetchKeys(options);
-			expiresAt = now + 300_000;
-		}
-		const key = keys.get(kid);
-		if (!key) return yield* new ActionsOidcError({ reason: 'UnknownKey' });
-		return key;
+	const jose = yield* Effect.promise(() => import('micro509/jose').catch(() => undefined));
+	if (!jose) return yield* new ActionsOidcError({ reason: 'MissingDependency' });
+	const clock = yield* Clock.Clock;
+	const key = jose.createRemoteJwksKeyResolver({
+		url: `${issuer}/.well-known/jwks`,
+		transport: options.fetch,
+		now: () => clock.currentTimeMillisUnsafe(),
+		defaultTtlMs: 300_000,
+		maxTtlMs: 300_000,
+		cooldownMs: 30_000,
 	});
 	return Effect.fn('GitHub.verifyActionsOidcToken')(function* (token: Secret) {
-		const { kid, claims, signature, input } = yield* Effect.try({
-			try: () => parseToken(token),
+		const verified = yield* Effect.tryPromise({
+			try: (signal) =>
+				jose.verifyJwt(typeof token === 'string' ? token : Redacted.value(token), {
+					algorithms: ['RS256'],
+					key,
+					// GitHub may omit typ. Header requires exactly JWT when present.
+					tokenType: { unchecked: true },
+					claims: {
+						issuer,
+						audience: options.audience,
+						now: () => new Date(clock.currentTimeMillisUnsafe()),
+					},
+					signal,
+				}),
 			catch: invalidToken,
 		});
-		const key = yield* lock.withPermit(getKey(kid));
-		const valid = yield* Effect.tryPromise({
-			try: () => crypto.subtle.verify(algorithm, key, signature, input),
-			catch: invalidToken,
-		});
-		if (!valid) return yield* invalidToken();
-		const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
+		if (!verified.ok) return yield* verificationFailure(verified.code);
+		if (!validHeader(verified.value.header.members)) return yield* invalidToken();
+		const claims = yield* decodeClaims(verified.value.claims).pipe(Effect.mapError(invalidToken));
 		if (
-			claims.exp <= now ||
-			claims.iat > now ||
-			claims.nbf > now ||
-			claims.aud !== options.audience ||
 			claims.repository !== options.repository ||
 			(options.repositoryId !== undefined && claims.repository_id !== options.repositoryId) ||
 			(options.ref !== undefined && claims.ref !== options.ref) ||

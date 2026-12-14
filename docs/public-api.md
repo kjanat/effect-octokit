@@ -38,6 +38,8 @@ Import `Route` from the package root to constrain a route argument. For a route 
 
 Append the path to the package name. For example, import `graphql` from `@kjanat/effect-octokit/graphql`.
 
+Install the optional peer `micro509@^0.20.0` for `makeActionsOidcVerifier`, `importAppPrivateKey`, `appJwt` and `makeApp` with a private key. You can request an Actions OIDC token or provide your own `jwt` Effect to `makeApp` with Effect alone.
+
 | Path                                                                       | Use                                                                                                                                                                        |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/actions`                                                                 | Configure a runner with `actionsLayer()` or `makeActionsClient()`. [Request and verify OIDC tokens](oidc.md) with `requestActionsOidcToken` and `makeActionsOidcVerifier`. |

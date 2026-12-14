@@ -106,7 +106,7 @@ test('uses the pinned JWKS, shares concurrent fetches, throttles unknown keys an
 				...policy,
 				fetch: async (url, init) => {
 					expect(url).toBe(`${issuer}/.well-known/jwks`);
-					expect(init.redirect).toBe('error');
+					expect(init.redirect).toBe('manual');
 					calls++;
 					return Response.json({ keys: [{ ...jwk, kid }] });
 				},
@@ -117,6 +117,9 @@ test('uses the pinned JWKS, shares concurrent fetches, throttles unknown keys an
 			expect(calls).toBe(1);
 			kid = 'two';
 			const rotated = token({}, { kid });
+			expect((yield* Effect.flip(verify(rotated))).reason).toBe('UnknownKey');
+			expect(calls).toBe(1);
+			yield* TestClock.adjust('30 seconds');
 			expect((yield* verify(rotated)).run_id).toBe('89');
 			expect((yield* Effect.flip(verify(jwt))).reason).toBe('UnknownKey');
 			expect((yield* Effect.flip(verify(token({}, { kid: 'three' })))).reason).toBe('UnknownKey');
@@ -145,6 +148,11 @@ test('checks signatures, signed claims, times and policy on every call', async (
 				token({ iss: 'https://example.invalid' }),
 				token({ run_id: 1 }),
 				token({}, { alg: 'none' }),
+				token({}, { alg: 'RS384' }),
+				token({}, { typ: 'other' }),
+				token({}, { kid: undefined }),
+				token({}, { b64: true }),
+				token({ aud: [audience] }),
 				token({}, { crit: ['unexpected'] }),
 			]) {
 				const error = yield* Effect.flip(verify(jwt));
@@ -164,6 +172,7 @@ test('checks signatures, signed claims, times and policy on every call', async (
 				expect((yield* Effect.flip(verify(token(mismatch)))).reason).toBe('ClaimMismatch');
 			}
 			expect((yield* verify(original)).repository).toBe(policy.repository);
+			expect(yield* verify(token({}, { typ: undefined }))).toEqual(claims);
 			yield* TestClock.adjust('10 minutes');
 			expect((yield* Effect.flip(verify(original))).reason).toBe('ClaimMismatch');
 		}).pipe(Effect.provide(TestClock.layer())),
@@ -174,7 +183,7 @@ test('fails closed on unavailable, duplicate, malformed or unsuitable keys and r
 	const responses = [
 		new Response(null, { status: 502 }),
 		Response.json({ keys: [jwk, jwk] }),
-		Response.json({ keys: [] }),
+		Response.json({ keys: 'invalid' }),
 		Response.json({ keys: [{ ...jwk, use: 'enc' }] }),
 		Response.json({ keys: [{ ...jwk, n: 'AA' }] }),
 	];
@@ -184,8 +193,11 @@ test('fails closed on unavailable, duplicate, malformed or unsuitable keys and r
 				...policy,
 				fetch: async () => responses.shift() ?? Response.json({ keys: [jwk] }),
 			});
-			while (responses.length) expect((yield* Effect.flip(verify(token()))).reason).toBe('KeyRequestFailed');
-			expect(yield* verify(token())).toEqual(claims);
+			while (responses.length) {
+				expect((yield* Effect.flip(verify(token({ exp: 3600 })))).reason).toBe('KeyRequestFailed');
+				yield* TestClock.adjust('5 minutes');
+			}
+			expect(yield* verify(token({ exp: 3600 }))).toEqual({ ...claims, exp: 3600 });
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
 });
@@ -219,7 +231,55 @@ test('rejects stale keys during outages and retries after a failed refresh', asy
 			available = false;
 			expect((yield* Effect.flip(verify(jwt))).reason).toBe('KeyRequestFailed');
 			available = true;
+			expect((yield* Effect.flip(verify(jwt))).reason).toBe('KeyRequestFailed');
+			yield* TestClock.adjust('30 seconds');
 			expect(yield* verify(jwt)).toEqual(claims);
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
+});
+
+test('rejects empty sets, respects no-store and refuses JWKS redirects', async () => {
+	const responses = [
+		Response.redirect('https://untrusted.example/keys'),
+		Response.json({ keys: [] }),
+		Response.json({ keys: [jwk] }, { headers: { 'cache-control': 'no-store' } }),
+	];
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const verify = yield* makeActionsOidcVerifier({
+				...policy,
+				fetch: async () => responses.shift() ?? Response.json({ keys: [jwk] }),
+			});
+			expect((yield* Effect.flip(verify(token()))).reason).toBe('KeyRequestFailed');
+			yield* TestClock.adjust('30 seconds');
+			expect((yield* Effect.flip(verify(token()))).reason).toBe('UnknownKey');
+			yield* TestClock.adjust('5 minutes');
+			expect(yield* verify(token())).toEqual(claims);
+			expect((yield* Effect.flip(verify(token()))).reason).toBe('KeyRequestFailed');
+			yield* TestClock.adjust('30 seconds');
+			expect(yield* verify(token())).toEqual(claims);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});
+
+test('interrupting the last verification cancels the JWKS request', async () => {
+	const started = Promise.withResolvers<AbortSignal>();
+	const verify = await Effect.runPromise(
+		makeActionsOidcVerifier({
+			...policy,
+			fetch: async (_, { signal }) => {
+				if (!signal) throw Error('Expected cancellation signal');
+				started.resolve(signal);
+				return new Promise<Response>((_, reject) => {
+					signal.addEventListener('abort', () => reject(Error('aborted')), { once: true });
+				});
+			},
+		}),
+	);
+	const controller = new AbortController();
+	const verification = Effect.runPromiseExit(verify(token()), { signal: controller.signal });
+	const request = await started.promise;
+	controller.abort();
+	expect((await verification)._tag).toBe('Failure');
+	expect(request.aborted).toBe(true);
 });

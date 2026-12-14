@@ -24,6 +24,8 @@ The helper reads `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TO
 
 ## Check the caller on a Worker
 
+Install the optional peer with `npm install micro509@^0.20.0` in the service that verifies tokens. If the peer is missing, `makeActionsOidcVerifier` fails with `ActionsOidcError` and reason `MissingDependency`. The runner can request tokens with Effect alone.
+
 Create one verifier per trust policy at module scope. Replace the repository name, numeric repository ID, branch and workflow path with your trusted values. Keep those values in server configuration. Any workflow with OIDC permissions can request the same audience.
 
 ```ts
@@ -62,6 +64,6 @@ export default {
 
 The verifier checks the RS256 signature against [GitHub’s published keys](https://token.actions.githubusercontent.com/.well-known/openid-configuration), issuer, audience, timestamps and repository. It enforces exact matches for each optional constraint you set. `workflowRef` matches `workflow_ref`. For a reusable workflow, also check `job_workflow_ref` in the verified claims.
 
-Each verifier caches imported keys for five minutes and shares refreshes across concurrent calls. An unfamiliar key ID can trigger an early refresh once every 30 seconds. Both helpers accept a custom `fetch` function for testing.
+Each verifier shares concurrent key requests and caches GitHub’s keys for up to five minutes. It respects shorter cache lifetimes and refuses redirects. The resolver waits at least 30 seconds between request starts, including after a failed request or when a new key ID appears. An unknown key during this interval produces `UnknownKey` while the cached set is fresh. An unavailable or expired set produces `KeyRequestFailed` when a refresh cannot run. Both helpers accept a custom `fetch` function for testing.
 
 An ID token can be presented multiple times before expiry. For a single-use callback, match the expected run, attempt and SHA and atomically record the token’s `jti` until `exp` before performing the action.

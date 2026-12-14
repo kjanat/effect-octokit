@@ -39,6 +39,8 @@ Running the Effect starts the request. Interrupting its fiber cancels the active
 
 Replace `GitHub.layer()` with `GitHub.layerConfig()` to read `GITHUB_TOKEN` from the environment. If your application already has a token, pass it to `GitHub.layerToken(token)`. Provide the layer once around your program to share credentials and request pacing across calls.
 
+Install `micro509@^0.20.0` to [sign GitHub App JWTs](https://effect-octokit.kjanat.dev/guide/apps/) or [verify Actions OIDC tokens](https://effect-octokit.kjanat.dev/guide/oidc/). Requesting an OIDC token inside an Actions job works with Effect alone.
+
 ## Stream pull requests
 
 Use the same service to read multiple pages. This program stops after the first ten open pull requests.

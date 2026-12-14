@@ -1,5 +1,7 @@
 # Read repositories as a GitHub App
 
+Install the optional peer with `npm install micro509@^0.20.0` to import private keys and sign GitHub App JWTs. If another service signs your tokens, pass a `jwt` Effect to `makeApp` and skip this dependency.
+
 Set `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY` and `GITHUB_INSTALLATION_ID` to your App ID, PEM private key and the numeric installation ID you want to query. This example reads at most five repositories visible to that installation.
 
 ```ts
@@ -67,4 +69,4 @@ If you supply a custom `jwt` Effect, also supply its stable `appId` to enable sh
 
 ## Reuse a signing key
 
-Pass an RSA private `CryptoKey` for RS256 directly as `privateKey`, or use `yield* importAppPrivateKey(pem)` from `@kjanat/effect-octokit/app`. The client also imports PEM keys lazily and keeps up to 16 non-extractable signing keys per isolate. The token store never receives the private key.
+Provide a single unencrypted PKCS#1 or PKCS#8 PEM of up to 8,192 characters. RS256 signing requires at least 2,048 bits. Pass an RSA private `CryptoKey` for RS256 directly as `privateKey`, or use `yield* importAppPrivateKey(pem)` from `@kjanat/effect-octokit/app`. The client also imports PEM keys lazily and keeps up to 16 non-extractable signing keys per isolate. The token store never receives the private key.
