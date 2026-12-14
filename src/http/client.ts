@@ -44,7 +44,7 @@ function milliseconds(seconds: string | undefined) {
 }
 
 function retryDelay({ input, attempt }: Schedule.Metadata<number, GitHubError>) {
-	return Effect.succeed(input.serverDelayMs ?? (input.retryAfterMs ?? 0) * 2 ** (attempt - 1));
+	return Effect.succeed(input.retryDelayMs(attempt) ?? 0);
 }
 
 function createClient(
@@ -117,6 +117,7 @@ function createClient(
 							Predicate.isString(data.message) &&
 							/secondary rate limit|abuse detection/i.test(data.message))));
 			const reset = primary ? milliseconds(headers['x-ratelimit-reset']) : undefined;
+			const untilReset = reset === undefined ? undefined : reset - (yield* Clock.currentTimeMillis);
 			const delay = milliseconds(headers['retry-after']);
 			return yield* new GitHubError({
 				message: `GitHub returned HTTP ${String(status)}`,
@@ -124,8 +125,7 @@ function createClient(
 				headers,
 				data,
 				retryable: limited || status >= 500,
-				serverDelayMs:
-					reset === undefined ? delay : Math.max(delay ?? 0, reset - (yield* Clock.currentTimeMillis)),
+				serverDelayMs: untilReset !== undefined && untilReset > 0 ? Math.max(delay ?? 0, untilReset) : delay,
 			});
 		}
 		return { response, cache };
