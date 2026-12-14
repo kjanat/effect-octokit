@@ -72,6 +72,10 @@ export interface GitHubOptions {
 	readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
 	/** Opt into retries for transient failures on GET and HEAD requests. */
 	readonly retries?: number;
+	/** Follow redirects for GET/HEAD requests (default true). Mutations never follow redirects. */
+	readonly followRedirects?: boolean;
+	/** Limit diagnostic bodies without limiting successful downloads. */
+	readonly errorBody?: { readonly maxBytes: number; readonly timeout?: Duration.Input };
 	readonly minRequestInterval?: Duration.Input;
 	readonly beforeRequest?: (
 		request: HttpClientRequest.HttpClientRequest,

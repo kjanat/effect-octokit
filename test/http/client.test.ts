@@ -124,6 +124,49 @@ test('cloud and Enterprise use separate upload, GraphQL and management paths', a
 	}
 });
 
+test('redirect following can be disabled for reads', async () => {
+	const calls: string[] = [];
+	const github = await run(
+		makeGitHub({
+			followRedirects: false,
+			fetch: async (url) => {
+				calls.push(url);
+				return Response.redirect('https://cdn.example/archive');
+			},
+		}),
+	);
+	const failure = await run(Effect.flip(github.raw('GET /archive')));
+	expect(failure.status).toBe(302);
+	expect(calls).toEqual(['https://api.github.com/archive']);
+});
+
+test('error body limits retain complete JSON diagnostics and stop reading oversized responses', async () => {
+	const encoder = new TextEncoder();
+	let cancelled = false;
+	const github = await run(
+		makeGitHub({
+			errorBody: { maxBytes: 32, timeout: '2 seconds' },
+			fetch: async (url) =>
+				url.endsWith('/small')
+					? Response.json({ message: 'missing' }, { status: 404 })
+					: new Response(
+							new ReadableStream({
+								start(controller) {
+									controller.enqueue(encoder.encode('x'.repeat(100)));
+								},
+								cancel() {
+									cancelled = true;
+								},
+							}),
+							{ status: 502 },
+						),
+		}),
+	);
+	expect((await run(Effect.flip(github.raw('GET /small')))).data).toEqual({ message: 'missing' });
+	expect((await run(Effect.flip(github.raw('GET /large')))).data).toBe('x'.repeat(32));
+	expect(cancelled).toBe(true);
+});
+
 test('downloads follow redirects without credentials and reject arbitrary initial origins', async () => {
 	const calls: unknown[] = [];
 	const github = await run(
