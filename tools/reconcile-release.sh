@@ -32,11 +32,16 @@ lookup() {
 }
 release=$(lookup)
 if [[ -z $release ]]; then
-  gh release create "$tag" --draft --verify-tag --generate-notes --title "$tag"
-  release=$(lookup)
+  # A newly created draft may not appear in the releases list immediately.
+  release=$(gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$tag" -f name="$tag" \
+    -F draft=true -F generate_release_notes=true)
 fi
-id=$(jq -er '.id' <<<"$release")
-[[ $id =~ ^[0-9]+$ ]]
+if ! id=$(jq -ser --arg tag "$tag" 'select(length == 1) | .[0] | select(.tag_name == $tag) | .id' <<<"$release") ||
+  [[ ! $id =~ ^[0-9]+$ ]]; then
+  echo "Expected exactly one GitHub release with a numeric ID for $tag." >&2
+  exit 1
+fi
+echo "Reconciling $tag with GitHub release $id"
 asset=$(jq -c --arg name "$name" '.assets[] | select(.name == $name)' <<<"$release")
 # GitHub can leave an empty starter after an interrupted upload.
 if [[ -n $asset ]] && jq -e '.state == "starter" and .size == 0' <<<"$asset" >/dev/null; then

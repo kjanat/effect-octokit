@@ -22,7 +22,9 @@ gh() {
       if [[ -f $root/live ]]; then draft=false; fi
       if [[ -f $root/upload ]]; then assets='[{"id":2,"name":"effect-octokit-1.2.3.tgz"}]'; fi
       echo "[{\"id\":1,\"tag_name\":\"v1.2.3\",\"draft\":$draft,\"assets\":$assets}]" ;;
-    'release create '*) touch "$root/draft" ;;
+    'api -X POST repos/example/test/releases '*)
+      touch "$root/draft"
+      echo '{"id":1,"tag_name":"v1.2.3","draft":true,"assets":[]}' ;;
     *'POST '*)
       if [[ -f $root/fail ]]; then exit 1; fi
       cp "$ball" "$root/upload"
@@ -37,14 +39,17 @@ reconcile() { bash tools/reconcile-release.sh; }
 touch "$RUNNER_TEMP/fail"
 if reconcile; then exit 1; fi
 [[ -f $RUNNER_TEMP/draft && ! -f $RUNNER_TEMP/live ]]
+# Even if list reads lag, the first upload must use the creation response.
+[[ $(grep -c -- '--paginate' "$RUNNER_TEMP/log") == 1 ]]
+grep -q 'uploads.github.com/repos/example/test/releases/1/assets' "$RUNNER_TEMP/log"
 rm "$RUNNER_TEMP/fail"
 reconcile
 [[ -f $RUNNER_TEMP/live ]]
 reconcile
 rm "$RUNNER_TEMP/live"
 reconcile
-[[ $(grep -c 'release create' "$RUNNER_TEMP/log") == 1 ]]
-[[ $(grep -c 'POST ' "$RUNNER_TEMP/log") == 2 ]]
+[[ $(grep -c 'POST repos/example/test/releases ' "$RUNNER_TEMP/log") == 1 ]]
+[[ $(grep -c 'POST .*uploads.github.com' "$RUNNER_TEMP/log") == 2 ]]
 [[ $(grep -c 'PATCH ' "$RUNNER_TEMP/log") == 2 ]]
 echo changed > "$RUNNER_TEMP/upload"
 if reconcile; then exit 1; fi

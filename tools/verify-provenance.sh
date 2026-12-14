@@ -8,8 +8,12 @@ version=${tag#v}
 ball="$RUNNER_TEMP/npm/effect-octokit-$version.tgz"
 bundle=$(mktemp)
 trap 'rm -f "$bundle"' EXIT
-curl -fsS --retry 5 --retry-all-errors "https://registry.npmjs.org/-/npm/v1/attestations/@kjanat%2feffect-octokit@$version" |
-  jq -e '[.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1")] | select(length == 1) | .[0].bundle' > "$bundle"
+# npm can serve the package before the attestation has propagated.
+if ! curl -fsS --retry 12 --retry-delay 10 --max-time 20 --retry-max-time 150 --retry-all-errors "https://registry.npmjs.org/-/npm/v1/attestations/@kjanat%2feffect-octokit@$version" |
+  jq -e '[.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1")] | select(length == 1) | .[0].bundle' > "$bundle"; then
+  echo "Could not retrieve exactly one npm provenance bundle for $tag." >&2
+  exit 1
+fi
 
 repo="https://github.com/${GITHUB_REPOSITORY:?}"
 workflow=.github/workflows/release.yml
