@@ -62,12 +62,7 @@ export function graphql(...args: GraphQLArguments) {
 	return Schema.encodeUnknownEffect(op.variables)(input).pipe(
 		Effect.mapError((cause) => new GraphQLSchemaError({ stage: 'variables', cause })),
 		Effect.flatMap((variables) => {
-			if (
-				!variables ||
-				typeof variables !== 'object' ||
-				Array.isArray(variables) ||
-				(Object.getPrototypeOf(variables) !== Object.prototype && Object.getPrototypeOf(variables) !== null)
-			)
+			if (!isVariablesMap(variables))
 				return Effect.fail(
 					new GitHubGraphQLError({ message: 'Expected a GraphQL variables map', errors: [] }),
 				);
@@ -78,6 +73,13 @@ export function graphql(...args: GraphQLArguments) {
 			);
 		}),
 	);
+}
+
+function isVariablesMap(value: unknown) {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	// Object.prototype belongs to the producing realm, but its parent is always null.
+	const prototype: unknown = Object.getPrototypeOf(value);
+	return prototype === null || (typeof prototype === 'object' && Object.getPrototypeOf(prototype) === null);
 }
 
 type DocumentCall = [string, Schema.Decoder<unknown>, Variables?, string?];

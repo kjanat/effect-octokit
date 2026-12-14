@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { runInNewContext } from 'node:vm';
 import { Effect, Schema, Stream } from 'effect';
 import { GraphQL, GraphQLMiddleware } from 'effect/graphql';
 import { graphql, graphqlPages, PageInfoBackward, PageInfoForward } from '../../src/graphql.ts';
@@ -205,4 +206,25 @@ test('typed GraphQL separates local errors from writes with invalid responses', 
 	expect([calls, writes]).toEqual([1, 1]);
 	expect(await fail(graphql(GraphQL.query('Increment', config), { n: 1 }))).toHaveProperty('status', 503);
 	expect(calls).toBe(2);
+});
+
+test('variables maps can cross realms while arrays and class instances fail before dispatch', async () => {
+	const op = GraphQL.query('Viewer', { document: viewerQuery, variables: Schema.Unknown, result: Viewer });
+	const sent: unknown[] = [];
+	const layer = GitHub.layer({
+		fetch: async (_, init) => {
+			sent.push(await new Response(init.body).json());
+			return Response.json({ data: { viewer: { login: 'test' } } });
+		},
+	});
+	const execute = (input: unknown) => graphql(op, input).pipe(Effect.provide(layer));
+	for (const invalid of [[], new Date(), new Map(), null]) {
+		expect(await Effect.runPromise(Effect.flip(execute(invalid)))).toHaveProperty(
+			'_tag',
+			'GitHubGraphQLError',
+		);
+	}
+	const foreign: unknown = runInNewContext('({n:1})');
+	await Effect.runPromise(execute(foreign));
+	expect(sent).toEqual([{ query: viewerQuery, operationName: 'Viewer', variables: { n: 1 } }]);
 });
