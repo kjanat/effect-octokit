@@ -67,6 +67,33 @@ const titles = Effect.gen(function* () {
 console.log(Array.from(await Effect.runPromise(titles.pipe(Effect.provide(GitHub.layer())))));
 ```
 
+## Git reads
+
+The `/refs` entry point uses [git-remote-refs](https://github.com/kjanat/git-remote-refs)
+for Git data. Supply a plain fetch function. For private repositories, set
+`auth` to an installation token with repository contents read access.
+Octokit sends it only to the repository's Git endpoints and refuses redirects.
+The raw content CDN helper is anonymous.
+
+```ts
+import { Effect } from 'effect';
+import { defaultBranch, branchExists } from '@kjanat/effect-octokit/refs';
+
+const repository = { owner: 'kjanat', repo: 'effect-octokit', fetch };
+const branch = await Effect.runPromise(defaultBranch(repository));
+const exists = await Effect.runPromise(branchExists(repository, 'release/next'));
+```
+
+`defaultBranch` reads the symbolic HEAD, including an unborn branch.
+It returns `undefined` when the server omits the target. A failed discovery
+fails the effect, so a connection error cannot look like an absent branch.
+
+Use `listRefs` for several prefixes in one discovery, `getRef` for an
+exact name, `resolve` for short names, and `getObject` or `peel`
+for objects. Each Git response is limited to 4 MiB. The best-effort helpers
+`refCommit` and `publicFileAtCommit` return an empty option when the
+commit is ambiguous or the read fails. File reads use the raw content CDN.
+
 ## Guides
 
 - [Find a REST endpoint](https://effect-octokit.kjanat.dev/guide/upstream/rest/)
