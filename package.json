@@ -17,6 +17,10 @@
 	"license": "Unlicense",
 	"type": "module",
 	"sideEffects": false,
+	"imports": {
+		"#pkg": "./package.json",
+		"#*": "./src/*.ts"
+	},
 	"exports": {
 		".": "./dist/index.mjs",
 		"./actions": "./dist/actions.mjs",
