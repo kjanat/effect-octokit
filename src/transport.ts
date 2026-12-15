@@ -38,10 +38,7 @@ const readErrorBody = Effect.fnUntraced(function* (
 	let body = '';
 	while (remaining > 0) {
 		const chunks = yield* next;
-		if (!chunks) {
-			body += decoder.decode();
-			return body === '' ? undefined : parseDiagnostic(body);
-		}
+		if (!chunks) break;
 		for (const chunk of chunks) {
 			const bytes = chunk.subarray(0, remaining);
 			remaining -= bytes.byteLength;
@@ -50,6 +47,11 @@ const readErrorBody = Effect.fnUntraced(function* (
 		}
 	}
 	const prefix = body + decoder.decode();
+	if (remaining > 0) {
+		if (!prefix) return undefined;
+		const diagnostic = parseDiagnostic(prefix);
+		if (diagnostic !== prefix) return diagnostic;
+	}
 	const message = prefixMessage(prefix);
 	if (message !== undefined) messages.set(response, message);
 	return prefix;

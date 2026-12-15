@@ -225,3 +225,27 @@ test('retry delays stay within the scheduler range', () => {
 		expect(error.toWorkflowFailure(attempt).retryAfterMs).toBe(expected);
 	}
 });
+
+test('a Retry-After beyond one timer survives projection and automatic scheduling', async () => {
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const headers = { 'retry-after': '2147484' };
+			const error = yield* failureFor(429, headers);
+			expect(error.toWorkflowFailure().retryAfterMs).toBe(2147484000);
+			let calls = 0;
+			const github = yield* makeGitHub({
+				retries: 1,
+				fetch: async () => {
+					calls++;
+					return new Response(null, { status: 429, headers });
+				},
+			});
+			const work = yield* Effect.forkChild(Effect.flip(github.raw('GET /user')), { startImmediately: true });
+			yield* TestClock.adjust(2147483999);
+			expect(calls).toBe(1);
+			yield* TestClock.adjust(1);
+			yield* Fiber.join(work);
+			expect(calls).toBe(2);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});

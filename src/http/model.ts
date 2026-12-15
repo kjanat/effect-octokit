@@ -43,8 +43,13 @@ export class GitHubError extends Data.TaggedError('GitHubError')<{
 		if (!this.isRetryable) return undefined;
 		const fallback = this.status === 403 || this.status === 429 ? 60_000 : 1000;
 		const index = Number.isSafeInteger(attempt) && attempt > 0 ? attempt : 1;
-		const delay = this.serverDelayMs ?? fallback * 2 ** Math.min(index - 1, 22);
-		return Number.isFinite(delay) && delay >= 0 ? Math.min(Math.ceil(delay), 2_147_483_647) : fallback;
+		// Effect splits long sleeps into timer-sized chunks. Preserve explicit server waits.
+		if (this.serverDelayMs !== undefined) {
+			const delay = Math.ceil(this.serverDelayMs);
+			return Number.isSafeInteger(delay) && this.serverDelayMs >= 0 ? delay : fallback;
+		}
+		const delay = fallback * 2 ** Math.min(index - 1, 22);
+		return Math.min(delay, 2_147_483_647);
 	}
 	toWorkflowFailure(attempt = 1) {
 		return {

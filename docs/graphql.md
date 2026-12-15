@@ -66,7 +66,7 @@ A missing or repeated cursor when another page is due fails the stream with `Git
 
 Define a write with `GraphQL.mutation` and call `graphql(operation, variables)`. Both queries and mutations encode variables with the operation schema and decode results with its result schema. The name must match the operation in the document. The client sends the document as written. It rejects subscriptions and operations with middleware before sending a request. It does not parse the document, so even a query-labelled operation can execute a mutation.
 
-For typed operations, `GraphQLSchemaError.cause` preserves the schema error. Stage `variables` means encoding failed before dispatch. The encoder must produce a variables map. Stage `response` means the request was sent and the write may have succeeded. Check remote state before retrying an ambiguous write. A [retryable HTTP failure](failures.md) describes the failure alone. It cannot guarantee that repeating a mutation is safe.
+For typed operations, `GraphQLSchemaError.cause` preserves the schema error. Stage `variables` means encoding failed before dispatch. The encoder must produce a map that also serializes as a map. Invalid maps and serialization failures raise `GitHubGraphQLError` with `stage: 'variables'` before dispatch. Server errors omit this field. Stage `response` means the request was sent and the write may have succeeded. Check remote state before retrying an ambiguous write. A [retryable HTTP failure](failures.md) describes the failure alone. It cannot guarantee that repeating a mutation is safe.
 
 ```ts
 import { graphql } from '@kjanat/effect-octokit/graphql';

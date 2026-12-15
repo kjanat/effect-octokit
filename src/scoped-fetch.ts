@@ -18,7 +18,7 @@ export const scopedFetch = Effect.fnUntraced(function* (
 		signal.addEventListener('abort', stop, { once: true });
 		let response: Response;
 		try {
-			const headers = fetch(url, { ...init, signal }).then((response) => {
+			const headers = (async () => fetch(url, { ...init, signal }))().then((response) => {
 				if (signal.aborted) {
 					void response.body?.cancel(signal.reason).catch(() => undefined);
 					signal.throwIfAborted();

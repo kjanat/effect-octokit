@@ -218,12 +218,25 @@ test('variables maps can cross realms while arrays and class instances fail befo
 		},
 	});
 	const execute = (input: unknown) => graphql(op, input).pipe(Effect.provide(layer));
-	for (const invalid of [[], new Date(), new Map(), null]) {
-		expect(await Effect.runPromise(Effect.flip(execute(invalid)))).toHaveProperty(
-			'_tag',
-			'GitHubGraphQLError',
-		);
+	for (const invalid of [
+		[],
+		new Date(),
+		new Map(),
+		null,
+		{ toJSON: (key: string) => (key === 'variables' ? [] : {}) },
+		{ toJSON: () => undefined },
+		{ value: 1n },
+	]) {
+		expect(await Effect.runPromise(Effect.flip(execute(invalid)))).toMatchObject({
+			_tag: 'GitHubGraphQLError',
+			stage: 'variables',
+		});
 	}
+	expect(sent).toHaveLength(0);
+	let calls = 0;
+	await Effect.runPromise(execute({ toJSON: () => (++calls === 1 ? { n: 1 } : []) }));
+	expect(calls).toBe(1);
+	expect(sent.pop()).toMatchObject({ variables: { n: 1 } });
 	const foreign: unknown = runInNewContext('({n:1})');
 	await Effect.runPromise(execute(foreign));
 	expect(sent).toEqual([{ query: viewerQuery, operationName: 'Viewer', variables: { n: 1 } }]);

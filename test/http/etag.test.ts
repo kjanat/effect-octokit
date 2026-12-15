@@ -412,3 +412,44 @@ test('a late 304 cannot update an identical entry reinserted after eviction', as
 	await old;
 	expect(value).toBe(original);
 });
+
+test('no-store evicts a write that was still pending at lookup', async () => {
+	const started = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	const missed = Promise.withResolvers<void>();
+	let value: string | undefined;
+	let calls = 0;
+	const client = await run(
+		makeGitHub({
+			etagCache: makeETagCache({
+				get: () => Effect.sync(() => value),
+				set: (_, next) =>
+					Effect.promise(async () => {
+						started.resolve();
+						await release.promise;
+						value = next;
+					}),
+				remove: () =>
+					Effect.sync(() => {
+						value = undefined;
+					}),
+			}),
+			fetch: async (_, init) => {
+				if (++calls === 1) return modified();
+				if (calls === 2) {
+					missed.resolve();
+					return Response.json({}, { headers: { 'cache-control': 'no-store' } });
+				}
+				return Response.json({ validator: validator(init) });
+			},
+		}),
+	);
+	const read = () => run(client.raw('GET /user'));
+	const first = read();
+	await started.promise;
+	const second = read();
+	await missed.promise;
+	release.resolve();
+	await Promise.all([first, second]);
+	expect((await read()).data).toEqual({ validator: null });
+});
