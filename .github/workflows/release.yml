@@ -22,10 +22,6 @@ concurrency:
 defaults: { run: { shell: 'bash --noprofile --norc -euo pipefail {0}' } }
 jobs:
   package:
-    outputs:
-      tag: ${{ steps.identity.outputs.tag }}
-      source: ${{ steps.identity.outputs.source }}
-      existing: ${{ steps.identity.outputs.existing }}
     runs-on: ubuntu-latest
     permissions: { contents: read, id-token: write }
     steps:
@@ -41,29 +37,29 @@ jobs:
         with:
           ref: ${{ fromJSON(steps.beepboop.outputs.context).sourceSha }}
           persist-credentials: false
-      - uses: kjanat/beepboop/actions/npm-release-artifact@v1
-        id: identity
-        with:
-          package: &package '@kjanat/effect-octokit'
-          tag: &tag ${{ env.BEEPBOOP_RELEASE_TAG }}
-          version: ${{ fromJSON(steps.beepboop.outputs.context).version }}
-          directory: &balls ${{ runner.temp }}/npm
+      - name: Require a signed stable tag for this package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ fromJSON(steps.beepboop.outputs.context).version }}
+        run: |
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$BEEPBOOP_RELEASE_TAG" == "v$VERSION" && "$(jq -er .version package.json)" == "$VERSION" ]]
+          object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$BEEPBOOP_RELEASE_TAG" --jq .object.sha)
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq 'select(.verification.verified) | .object | select(.type == "commit") | .sha')
+          [[ "$commit" == "$(git rev-parse HEAD)" ]]
       - uses: kjanat/mise-action@v6
-        if: steps.identity.outputs.existing != 'true'
       - run: bun install --frozen-lockfile
-        if: steps.identity.outputs.existing != 'true'
       - run: bun run --sequential lint typecheck build test research:check
-        if: steps.identity.outputs.existing != 'true'
       - name: Pack and verify the release tarball
-        if: steps.identity.outputs.existing != 'true'
         env:
           BALL: ${{ runner.temp }}/npm/effect-octokit-${{ fromJSON(steps.beepboop.outputs.context).version }}.tgz
         run: |
+          mkdir -p "$RUNNER_TEMP/npm"
           bun tools/pack-release.ts "${BALL}"
           bun tools/check-package.ts "${BALL}"
           bun tools/check-publication.ts "${BALL}"
       - uses: actions/upload-artifact@v7
-        with: { name: npm-package, path: *balls, if-no-files-found: error }
+        with: { name: npm-package, path: &balls '${{ runner.temp }}/npm', if-no-files-found: error }
   publish:
     needs: package
     runs-on: ubuntu-latest
@@ -82,28 +78,9 @@ jobs:
         with: { node-version: 26, package-manager-cache: false }
       - uses: actions/download-artifact@v8
         with: { name: npm-package, path: *balls }
-      - uses: kjanat/beepboop/actions/npm-release-artifact@v1
-        id: registry
-        with: { package: *package, tag: *tag }
       - uses: kjanat/beepboop/actions/publish@v1
-        if: steps.registry.outputs.existing == 'false' && needs.package.outputs.existing != 'true' && github.event_name == 'push'
+        if: github.event_name == 'push'
         with: { npm-tarballs: *balls }
-  release:
-    needs: [package, publish]
-    runs-on: ubuntu-latest
-    permissions: { contents: read, id-token: write }
-    steps:
-      - *begin
-      - uses: actions/download-artifact@v8
-        with: { name: npm-package, path: *balls }
-      - uses: kjanat/beepboop/actions/publish-npm-release@v1
-        with:
-          package: *package
-          directory: *balls
-          tag: *tag
-          tag-object: ${{ needs.package.outputs.tag }}
-          source: ${{ needs.package.outputs.source }}
-          execution-id: ${{ steps.beepboop.outputs.execution-id }}
 run-name: ${{ inputs.beepboop_title }}
 env:
   BEEPBOOP_RELEASE_TAG: ${{ inputs.beepboop_release_tag || github.ref_name }}

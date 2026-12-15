@@ -1,0 +1,48 @@
+name: GitHub release
+run-name: ${{ inputs.beepboop_title }}
+on:
+  workflow_dispatch:
+    inputs:
+      beepboop_execution_id:
+        description: Beepboop execution
+        required: true
+        type: string
+      beepboop_title:
+        description: Beepboop run title
+        type: string
+permissions: { contents: read, id-token: write }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: kjanat/beepboop/actions/begin@v1
+        id: plan
+        with:
+          execution-id: &execution ${{ inputs.beepboop_execution_id }}
+          stream: main
+          operation: github-release
+      - uses: actions/checkout@v7
+        with:
+          repository: kjanat/releaser
+          ref: d5392b5375ab11c6f74300081510e3ffd6653218
+          persist-credentials: false
+          path: releaser
+      - name: Recover the verified package
+        working-directory: releaser
+        env:
+          TAG: ${{ fromJSON(steps.plan.outputs.context).draftRelease.tag }}
+          SOURCE: ${{ fromJSON(steps.plan.outputs.context).sourceSha }}
+          ASSET: &asset effect-octokit-${{ fromJSON(steps.plan.outputs.context).version }}.tgz
+        run: |
+          bun install --production --frozen-lockfile --ignore-scripts
+          bun src/cli/index.ts verify npm --package @kjanat/effect-octokit \
+            --repository "$GITHUB_REPOSITORY" --workflow .github/workflows/release.yml \
+            --tag "$TAG" --commit "$SOURCE" --output "../$ASSET"
+      - uses: kjanat/beepboop/actions/upload-release-assets@v1
+        with:
+          execution-id: *execution
+          release-id: ${{ fromJSON(steps.plan.outputs.context).draftRelease.id }}
+          assets: *asset
+          format: nl-sv
+      - uses: kjanat/beepboop/actions/publish-release@v1
+        with: { execution-id: *execution }

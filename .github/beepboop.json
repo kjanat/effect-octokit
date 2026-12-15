@@ -10,7 +10,7 @@
 					"file": "release.yml",
 					"mode": "observe",
 					"ref": "refs/tags/v*",
-					"publications": ["pkg:npm/%40kjanat/effect-octokit", "pkg:github/kjanat/effect-octokit"],
+					"publications": ["pkg:npm/%40kjanat/effect-octokit"],
 					"needs": ["release"]
 				},
 				"ci": {
@@ -18,6 +18,13 @@
 					"mode": "observe",
 					"ref": "refs/heads/master",
 					"publications": []
+				},
+				"github-release": {
+					"file": "github-release.yml",
+					"mode": "dispatch",
+					"ref": "master",
+					"needs": ["observe-release"],
+					"publications": ["pkg:github/kjanat/effect-octokit"]
 				}
 			},
 			"prepare": {
