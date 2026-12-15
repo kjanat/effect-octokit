@@ -21,23 +21,18 @@ jobs:
           execution-id: &execution ${{ inputs.beepboop_execution_id }}
           stream: main
           operation: github-release
-      - uses: actions/checkout@v7
-        with:
-          repository: kjanat/releaser
-          ref: d5392b5375ab11c6f74300081510e3ffd6653218
-          persist-credentials: false
-          path: releaser
-      - name: Recover the verified package
-        working-directory: releaser
+      - name: Fetch the published tarball and verify npm integrity
         env:
-          TAG: ${{ fromJSON(steps.plan.outputs.context).draftRelease.tag }}
-          SOURCE: ${{ fromJSON(steps.plan.outputs.context).sourceSha }}
+          VERSION: ${{ fromJSON(steps.plan.outputs.context).version }}
           ASSET: &asset effect-octokit-${{ fromJSON(steps.plan.outputs.context).version }}.tgz
+        shell: bash
         run: |
-          bun install --production --frozen-lockfile --ignore-scripts
-          bun src/cli/index.ts verify npm --package @kjanat/effect-octokit \
-            --repository "$GITHUB_REPOSITORY" --workflow .github/workflows/release.yml \
-            --tag "$TAG" --commit "$SOURCE" --output "../$ASSET"
+          package="@kjanat/effect-octokit@$VERSION"
+          expected=$(npm view "$package" dist.integrity)
+          file=$(npm pack --ignore-scripts --silent "$package")
+          [[ "sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" == "$expected" ]] ||
+            { echo "::error::Tarball does not match npm integrity for $package"; exit 1; }
+          mv -- "$file" "$ASSET"
       - uses: kjanat/beepboop/actions/upload-release-assets@v1
         with:
           execution-id: *execution

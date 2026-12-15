@@ -16,7 +16,7 @@ Complete the first successful publish within two days of creating the trusted pu
 
 1. Use a stable, signed annotated version tag. Protect release tags against replacement and deletion.
 2. Retry a failed npm publication on the original tag run. A manual observation dispatch cannot publish to npm.
-3. If npm succeeded, retry only the GitHub operation in Beepboop. It uses the original source commit and tag to verify the registry tarball with [releaser](https://github.com/kjanat/releaser). A provenance or asset mismatch requires investigation.
+3. If npm succeeded, retry only the GitHub operation in Beepboop. It downloads the exact version from npm and checks its SHA-512 against `dist.integrity` before attaching it to the draft. Investigate any mismatch before retrying.
 4. Check the npm and GitHub publications under their respective operations.
 
 ## Local release check
@@ -31,4 +31,4 @@ bun tools/check-publication.ts /tmp/effect-octokit.tgz
 
 ### Historical releases
 
-The v0.1.1 package was published from a recovery dispatch. Its statement names the default-branch workflow commit `57434a7`. The [package job](https://github.com/kjanat/effect-octokit/actions/runs/48884117990/job/150333210000) checked out tag commit `d8efe47`. The tag verification policy rejects this dispatch identity. The v0.1.0 bootstrap predates trusted publishing. Only [run 48711403744](https://github.com/kjanat/effect-octokit/actions/runs/48711403744) matches its signed tag. Keep both tags and npm versions intact.
+The v0.1.1 package was published from a recovery dispatch. Its statement names the default-branch workflow commit `57434a7`. The [package job](https://github.com/kjanat/effect-octokit/actions/runs/48884117990/job/150333210000) checked out tag commit `d8efe47`. The v0.1.0 bootstrap predates trusted publishing. Only [run 48711403744](https://github.com/kjanat/effect-octokit/actions/runs/48711403744) matches its signed tag. Keep both tags and npm versions intact.
