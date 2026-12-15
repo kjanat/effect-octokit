@@ -1,0 +1,24 @@
+name: GitHub release
+run-name: ${{ inputs.beepboop_title }}
+on:
+  workflow_dispatch:
+    inputs:
+      beepboop_execution_id:
+        description: Beepboop execution
+        required: true
+        type: string
+      beepboop_title:
+        description: Beepboop run title
+        type: string
+permissions: { contents: read, id-token: write }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: kjanat/beepboop/actions/begin@v1
+        with:
+          execution-id: &execution ${{ inputs.beepboop_execution_id }}
+          stream: main
+          operation: github-release
+      - uses: kjanat/beepboop/actions/publish-release@v1
+        with: { execution-id: *execution }
