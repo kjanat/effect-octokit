@@ -13,6 +13,7 @@
 		"type": "git",
 		"url": "git+https://github.com/kjanat/effect-octokit.git"
 	},
+	"homepage": "https://effect-octokit.kjanat.dev",
 	"funding": "https://github.com/sponsors/kjanat",
 	"license": "Unlicense",
 	"type": "module",
