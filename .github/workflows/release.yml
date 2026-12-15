@@ -22,6 +22,8 @@ concurrency:
 defaults: { run: { shell: 'bash --noprofile --norc -euo pipefail {0}' } }
 jobs:
   package:
+    outputs:
+      tag-object: ${{ steps.tag.outputs.object }}
     runs-on: ubuntu-latest
     permissions: { contents: read, id-token: write }
     steps:
@@ -38,15 +40,18 @@ jobs:
           ref: ${{ fromJSON(steps.beepboop.outputs.context).sourceSha }}
           persist-credentials: false
       - name: Require a signed stable tag for this package
+        id: tag
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ fromJSON(steps.beepboop.outputs.context).version }}
         run: |
           [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           [[ "$BEEPBOOP_RELEASE_TAG" == "v$VERSION" && "$(jq -er .version package.json)" == "$VERSION" ]]
-          object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$BEEPBOOP_RELEASE_TAG" --jq .object.sha)
+          object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$BEEPBOOP_RELEASE_TAG" --jq 'select(.object.type == "tag") | .object.sha')
+          [[ "$object" =~ ^[0-9a-f]{40}$ ]]
           commit=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq 'select(.verification.verified) | .object | select(.type == "commit") | .sha')
           [[ "$commit" == "$(git rev-parse HEAD)" ]]
+          echo "object=$object" >> "$GITHUB_OUTPUT"
       - uses: kjanat/mise-action@v6
       - run: bun install --frozen-lockfile
       - run: bun run --sequential lint typecheck build test research:check
@@ -78,6 +83,17 @@ jobs:
         with: { node-version: 26, package-manager-cache: false }
       - uses: actions/download-artifact@v8
         with: { name: npm-package, path: *balls }
+      - name: Verify the packaged tag before publishing
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_TAG: ${{ needs.package.outputs.tag-object }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$BEEPBOOP_RELEASE_TAG" --jq 'select(.object.type == "tag") | .object.sha')
+          if [[ -z "$EXPECTED_TAG" || "$current" != "$EXPECTED_TAG" ]]; then
+            echo "::error::Release tag changed after packaging"
+            exit 1
+          fi
       - uses: kjanat/beepboop/actions/publish@v1
         if: github.event_name == 'push'
         with: { npm-tarballs: *balls }

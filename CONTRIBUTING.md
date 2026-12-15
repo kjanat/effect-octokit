@@ -32,3 +32,9 @@ bun tools/check-publication.ts /tmp/effect-octokit.tgz
 ### Historical releases
 
 The v0.1.1 package was published from a recovery dispatch. Its statement names the default-branch workflow commit `57434a7`. The [package job](https://github.com/kjanat/effect-octokit/actions/runs/48884117990/job/150333210000) checked out tag commit `d8efe47`. The v0.1.0 bootstrap predates trusted publishing. Only [run 48711403744](https://github.com/kjanat/effect-octokit/actions/runs/48711403744) matches its signed tag. Keep both tags and npm versions intact.
+
+### Release identity and permissions
+
+The package job verifies the signed annotated tag and its target against the checked-out commit. The publish job compares the tag object again immediately before publication. A replacement signature on the same commit also changes that ID. A check cannot prevent changes after it returns. Protect `refs/tags/v*` against updates and deletion in the repository rulesets.
+
+GitHub grants OIDC to the entire job. Both tag jobs and the separate GitHub release job use it to identify themselves to Beepboop. Only the publish job runs in the npm environment. On a workflow change or action major-version update, review the resolved commits and nested actions in each of these jobs, including setup and artifact actions. Check the trusted publisher against the repository, workflow and environment above and remove obsolete repository grants independently of the shared registry token.

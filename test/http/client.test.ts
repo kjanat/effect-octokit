@@ -761,7 +761,15 @@ test('manual redirects finish at headers and preserve the final URL', async () =
 	});
 	try {
 		const client = await run(
-			makeGitHub({ fetch: async (_, init) => fetch(server.url, init), followRedirects: false }),
+			makeGitHub({
+				fetch: async (_, init) => fetch(server.url, init),
+				followRedirects: false,
+				afterResponse: (response) =>
+					Effect.sync(() => {
+						expect(response.status).toBe(302);
+						expect(response.headers.location).toBe('/next');
+					}),
+			}),
 		);
 		const error = await run(Effect.flip(client.raw('GET /user')).pipe(Effect.timeout('2 seconds')));
 		expect(error.status).toBe(302);
@@ -829,4 +837,68 @@ test('scoped response preserves metadata and immutable headers after scope closu
 	expect(response.headers).toBe(original.headers);
 	expect(response.type).toBe(original.type);
 	expect(response.url).toBe(original.url);
+});
+
+test('a synchronous abort and throw settles both fetch paths', async () => {
+	const controller = new AbortController();
+	await run(
+		Effect.scoped(
+			Effect.gen(function* () {
+				const request = yield* scopedFetch(() => {
+					controller.abort();
+					throw new Error('adapter failed');
+				});
+				const failure = yield* Effect.promise(() =>
+					request('https://example.org', { signal: controller.signal }).catch((error: unknown) => error),
+				);
+				expect(failure).toBeInstanceOf(Error);
+			}),
+		),
+	);
+	// Bun fails the test on any unhandled rejection in the following turn.
+	await Bun.sleep(0);
+});
+
+test('a decorated decoder classifies an incomplete 403 at EOF and at the cap', async () => {
+	const prefix = '{"message":"secondary rate limit","other":';
+	for (const maxBytes of [prefix.length, prefix.length + 1]) {
+		const decode = boundedErrorBody({ maxBytes });
+		const client = await run(
+			makeGitHub({
+				fetch: async () => new Response(prefix, { status: 403 }),
+				decodeErrorBody: (r) => decode(r),
+			}),
+		);
+		const error = await run(Effect.flip(client.raw('GET /user')));
+		expect(error.kind).toBe('SecondaryRateLimit');
+		expect(error.data).toBe(prefix);
+	}
+});
+
+test('a body-bearing fetch preserves the original headers and scope cancellation on reads', async () => {
+	const server = Bun.serve({
+		hostname: '127.0.0.1',
+		port: 0,
+		fetch: () => new Response('text', { headers: { 'x-test': 'value' } }),
+	});
+	try {
+		const original = await fetch(server.url);
+		const response = await run(
+			Effect.scoped(
+				Effect.gen(function* () {
+					const request = yield* scopedFetch(async () => original);
+					return yield* Effect.promise(() => request(server.url.href, {}));
+				}),
+			),
+		);
+		expect(response).not.toBe(original);
+		expect(response.url).toBe(server.url.href);
+		expect(response.type).toBe(original.type);
+		expect(response.headers.get('x-test')).toBe('value');
+		expect(response.headers).toBe(original.headers);
+		expect(await response.text().catch((error: unknown) => error)).toMatchObject({ name: 'AbortError' });
+		expect(original.body?.locked).toBe(false);
+	} finally {
+		await server.stop(true);
+	}
 });

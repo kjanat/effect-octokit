@@ -23,6 +23,7 @@ export class GitHubGraphQLError extends Schema.TaggedError<
 >()('GitHubGraphQLError', {
 	message: Schema.String,
 	errors: Schema.Array(GraphQLIssue),
+	stage: Schema.optional(Schema.Literal('variables')),
 	partialData: Schema.optional(Schema.Unknown),
 }) {}
 
@@ -61,11 +62,24 @@ export function graphql(...args: GraphQLArguments) {
 	}
 	return Schema.encodeUnknownEffect(op.variables)(input).pipe(
 		Effect.mapError((cause) => new GraphQLSchemaError({ stage: 'variables', cause })),
+		Effect.flatMap((encoded) =>
+			Effect.try({
+				try: () => {
+					if (!isVariablesMap(encoded)) throw new TypeError();
+					// Snapshot exactly once, including a key-sensitive or stateful toJSON.
+					const wire: { variables?: unknown } = JSON.parse(JSON.stringify({ variables: encoded }));
+					if (!isVariablesMap(wire.variables)) throw new TypeError();
+					return wire.variables;
+				},
+				catch: () =>
+					new GitHubGraphQLError({
+						stage: 'variables',
+						message: 'Expected a serializable GraphQL variables map',
+						errors: [],
+					}),
+			}),
+		),
 		Effect.flatMap((variables) => {
-			if (!isVariablesMap(variables))
-				return Effect.fail(
-					new GitHubGraphQLError({ message: 'Expected a GraphQL variables map', errors: [] }),
-				);
 			return execute(op.document, op.result, variables, op.name).pipe(
 				Effect.catchTag('SchemaError', (cause) =>
 					Effect.fail(new GraphQLSchemaError({ stage: 'response', cause })),

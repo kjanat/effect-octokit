@@ -96,8 +96,7 @@ export function makeETagCache<E>(store: ETagStore<E>) {
 		// A Promise-backed mutation can outlive its caller. Hold the lock until it settles.
 		const remove = () => store.remove(key).pipe(Effect.ignore, Effect.uninterruptible);
 		const persist = (headers: RequestHeaders, data: unknown) => {
-			if (!cacheable(headers) || data instanceof ArrayBuffer || data === undefined)
-				return cached ? remove() : Effect.void;
+			if (!cacheable(headers) || data instanceof ArrayBuffer || data === undefined) return remove();
 			return store
 				.set(key, JSON.stringify({ key, headers: { ...headers }, data }))
 				.pipe(Effect.ignore, Effect.uninterruptible);
@@ -111,7 +110,7 @@ export function makeETagCache<E>(store: ETagStore<E>) {
 		const save = (response: Response, data: unknown) =>
 			commit(() => {
 				if (response.request !== conditional || response.url !== url || response.status !== 200)
-					return cached ? remove() : Effect.void;
+					return remove();
 				return persist(response.headers, data);
 			});
 		const restore = Effect.fnUntraced(function* (
