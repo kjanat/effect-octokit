@@ -57,11 +57,14 @@ type RequestData =
 	| { readonly id: number; readonly scope: InstallationScope; readonly strict?: never }
 	| { readonly id: number; readonly strict: StrictInstallationTokenRequest; readonly scope?: never };
 
+// Bump when a strict grant accepted by an earlier validator must no longer be reused.
+const validationRevision = 1;
+
 class PreparedInstallationRequest implements Equal.Equal {
 	readonly key: string;
 
 	constructor(readonly data: RequestData) {
-		this.key = JSON.stringify(data);
+		this.key = JSON.stringify(data.strict ? { ...data, validationRevision } : data);
 	}
 
 	[Hash.symbol]() {

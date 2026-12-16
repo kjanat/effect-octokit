@@ -1,6 +1,7 @@
 import { expect, expectTypeOf, test } from 'bun:test';
 import { inspect } from 'node:util';
-import { Array as Arr, Effect, Redacted } from 'effect';
+import { Array as Arr, Clock, Effect, Fiber, Latch, Redacted } from 'effect';
+import { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import type { StoredInstallationToken, StrictInstallationTokenRequest } from '../../src/app.ts';
 import { InstallationTokenGrantError, InstallationTokenStore, makeApp } from '../../src/app.ts';
@@ -34,7 +35,8 @@ const bothPinned = {
 const exact = { repositories: [repository], permissions: scope.permissions };
 const both = { ...exact, repositories: [repository, otherRepository] };
 
-function fixture(grants: object[]) {
+function fixture(grants: object[], headers?: Record<string, string>) {
+	const methods: string[] = [];
 	const requests: { body: unknown; authorization: string | null }[] = [];
 	const records = new Map<string, StoredInstallationToken>();
 	let reads = 0;
@@ -56,18 +58,22 @@ function fixture(grants: object[]) {
 			}),
 	});
 	const fetch = async (url: string, init: RequestInit) => {
+		methods.push(init.method ?? 'GET');
 		const authorization = new Headers(init.headers).get('authorization');
 		if (!url.endsWith('/access_tokens')) return Response.json({ authorization });
 		requests.push({ authorization, body: await new Response(init.body).json() });
-		return Response.json({
-			token: `secret-installation-${requests.length}`,
-			expires_at: '1970-01-01T01:00:00Z',
-			...grants.shift(),
-		});
+		return Response.json(
+			{
+				token: `secret-installation-${requests.length}`,
+				expires_at: '1970-01-01T01:00:00Z',
+				...grants.shift(),
+			},
+			{ headers },
+		);
 	};
 	const make = (appId = 3, baseUrl?: string) =>
 		makeApp({ appId, jwt: Effect.succeed('app-jwt'), clientOptions: { fetch, baseUrl } });
-	return { make, requests, records, store, reads: () => reads, writes: () => writes };
+	return { make, fetch, methods, requests, records, store, reads: () => reads, writes: () => writes };
 }
 
 test('reuses one pinned request through token, client, layer and invalidation and mints lazily', async () => {
@@ -229,11 +235,9 @@ test('rejects invalid strict input before accessing either cache or GitHub', asy
 			}
 
 			const badRequest = invalid[0] as unknown as StrictInstallationTokenRequest;
-			const client = yield* app.installation(5, badRequest);
-			const get = Effect.flatMap(GitHub, (github) => github.raw('GET /installation/repositories'));
 			for (const operation of [
-				client.raw('GET /installation/repositories'),
-				get.pipe(Effect.provide(app.installationLayer(5, badRequest))),
+				app.installation(5, badRequest),
+				Effect.provide(GitHub, app.installationLayer(5, badRequest)),
 				app.invalidateInstallationToken(5, badRequest),
 			]) {
 				expect(safeDiagnostic(yield* Effect.flip(operation)).reason).toBe('InvalidScope');
@@ -266,18 +270,35 @@ test.each([
 	['PermissionMismatch', { ...exact, permissions: { actions: 'write', metadata: 'write' } }],
 ] as const)('rejects %s without caching the grant and allows a later mint', async (reason, grant) => {
 	const run = (withStore: boolean) => {
-		const { make, requests, writes, store } = fixture([grant, exact]);
+		const { make, methods, requests, writes, store } = fixture([grant, exact], {
+			'X-GitHub-Request-Id': 'ABC:123',
+			'set-cookie': 'private-cookie',
+		});
 		const check = Effect.gen(function* () {
 			const app = yield* make();
 			const lookup = app.installationToken(5, pinned);
 			const failure = yield* Effect.flip(lookup);
 			expect(failure).toBeInstanceOf(InstallationTokenGrantError);
 			expect(failure).toBeInstanceOf(GitHubError);
-			expect(safeDiagnostic(failure).reason).toBe(reason);
+			expect(safeDiagnostic(failure)).toMatchObject({ reason, requestId: 'ABC:123' });
+			expect(failure.toWorkflowFailure()).toMatchObject({ reason, requestId: 'ABC:123', isRetryable: false });
+			expect(failure.headers).toEqual({ 'x-github-request-id': 'ABC:123' });
+			for (const text of [
+				inspect(failure),
+				JSON.stringify(failure),
+				JSON.stringify(failure.toWorkflowFailure()),
+			]) {
+				expect(text).toContain('ABC:123');
+				expect(text).not.toContain('private-cookie');
+				expect(text).not.toContain('secret-installation');
+				expect(text).not.toContain('owner/project');
+			}
+			expect(methods).toEqual(['POST']);
 			expect(writes()).toBe(0);
 			expect(Redacted.value(yield* lookup)).toBe('secret-installation-2');
 			expect(Redacted.value(yield* lookup)).toBe('secret-installation-2');
 			expect(writes()).toBe(withStore ? 1 : 0);
+			expect(methods).toEqual(['POST', 'POST']);
 			expect(requests).toHaveLength(2);
 		}).pipe(Effect.provide(TestClock.layer()));
 		return Effect.runPromise(
@@ -656,6 +677,229 @@ test('enforces the documented 500 repository limit across strict selectors', asy
 			expect(requests).toHaveLength(0);
 			for (const selector of selection(500)) yield* token(selector);
 			expect(requests).toHaveLength(3);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});
+
+test.each(['memory', 'shared'] as const)(
+	'snapshots mutable inputs before deferred invalidation (%s)',
+	async (mode) => {
+		for (const strict of [true, false]) {
+			const other = { repositories: [{ id: 43 }], permissions: { actions: 'read' } };
+			const { make, requests, records, store, reads } = fixture([exact, other, exact]);
+			const check = Effect.gen(function* () {
+				const app = yield* make();
+				const ids: [number] = [42];
+				const permissions: { actions: 'read' | 'write' } = { actions: 'write' };
+				const request = strict
+					? { ...byId, repositories: { by: 'id' as const, ids }, permissions }
+					: { repository_ids: ids, permissions };
+				const lookup = app.installationToken(5, request);
+				const client = app.installation(5, request);
+				const layer = app.installationLayer(5, request);
+				const invalidate = app.invalidateInstallationToken(5, request);
+				ids[0] = 43;
+				permissions.actions = 'read';
+				const otherLookup = app.installationToken(5, request);
+				expect(requests).toHaveLength(0);
+				expect(reads()).toBe(0);
+				expect(Redacted.value(yield* lookup)).toBe('secret-installation-1');
+				expect(Redacted.value(yield* otherLookup)).toBe('secret-installation-2');
+				expect(requests[0].body).toEqual(scope);
+				expect(requests[1].body).toEqual({ repository_ids: [43], permissions: other.permissions });
+				expect(records.size).toBe(mode === 'shared' ? 2 : 0);
+				yield* invalidate;
+				expect(Redacted.value(yield* lookup)).toBe('secret-installation-3');
+				expect(Redacted.value(yield* otherLookup)).toBe('secret-installation-2');
+				const get = Effect.flatMap(GitHub, (github) => github.raw('GET /installation/repositories'));
+				for (const response of [
+					yield* (yield* client).raw('GET /installation/repositories'),
+					yield* Effect.provide(get, layer),
+				])
+					expect(response.data).toEqual({ authorization: 'Bearer secret-installation-3' });
+				expect(requests).toHaveLength(3);
+			}).pipe(Effect.provide(TestClock.layer()));
+			await Effect.runPromise(
+				mode === 'shared' ? check.pipe(Effect.provideService(InstallationTokenStore, store)) : check,
+			);
+		}
+	},
+);
+
+test('isolates strict validation revisions while continuing to read permissive records', async () => {
+	const { make, store, records, requests } = fixture([exact]);
+	// Captured before versioning for app 3, installation 5, and the byId and scope requests.
+	const previous = 'github:installation:v1:RHlTtKRSJGeqkjOcK0qxPtaAqH-Lb05fogvENB41Rek';
+	const permissive = 'github:installation:v1:dNSDVKWbD5lcw8GRFKgB5RC1cq2xu3zohY7OAZNIFEo';
+	records.set(previous, { token: 'previous', expiresAt: 600_000 });
+	records.set(permissive, { token: 'permissive', expiresAt: 600_000 });
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const first = yield* make();
+			const second = yield* make();
+			expect(Redacted.value(yield* first.installationToken(5, scope))).toBe('permissive');
+			expect(Redacted.value(yield* first.installationToken(5, byId))).toBe('secret-installation-1');
+			expect(Redacted.value(yield* second.installationToken(5, byId))).toBe('secret-installation-1');
+			expect(requests).toHaveLength(1);
+			expect(requests[0].body).toEqual(scope);
+			expect(records.size).toBe(3);
+			yield* second.invalidateInstallationToken(5, byId);
+			expect([...records.keys()]).toEqual([previous, permissive]);
+		}).pipe(Effect.provideService(InstallationTokenStore, store), Effect.provide(TestClock.layer())),
+	);
+});
+
+test.each([
+	[61, byId],
+	[62, byId],
+	[62, scope],
+] as const)(
+	'fails all waiters when a shared write finishes at %is for a 61s token (%o)',
+	async (delay, request) => {
+		const { make, store, requests, records } = fixture([
+			{ ...exact, expires_at: '1970-01-01T00:01:01Z' },
+			exact,
+		]);
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				const started = yield* Latch.make();
+				const finish = yield* Latch.make();
+				const app = yield* make().pipe(
+					Effect.provideService(InstallationTokenStore, {
+						...store,
+						put: (key, record) =>
+							started.open.pipe(Effect.andThen(finish.await), Effect.andThen(store.put(key, record))),
+					}),
+				);
+				const lookup = app.installationToken(5, request);
+				const first = yield* Effect.forkChild(Effect.flip(lookup));
+				yield* started.await;
+				const second = yield* Effect.forkChild(Effect.flip(lookup), { startImmediately: true });
+				yield* TestClock.adjust(delay * 1000);
+				yield* finish.open;
+				for (const fiber of [first, second]) {
+					const failure = yield* Fiber.join(fiber);
+					expect(failure.message).toContain('expired');
+					expect(JSON.stringify(failure)).not.toContain('secret-installation');
+				}
+				expect(requests).toHaveLength(1);
+				expect([...records.values()][0].expiresAt).toBe(1000);
+				expect(Redacted.value(yield* lookup)).toBe('secret-installation-2');
+				expect(requests).toHaveLength(2);
+			}).pipe(Effect.provide(TestClock.layer())),
+		);
+	},
+);
+
+test.each(['client', 'layer'] as const)(
+	'strict %s rejects authorization overrides before dispatch',
+	async (path) => {
+		for (const source of [
+			'configured',
+			'request',
+			'mint hook',
+			'operation hook',
+			'remove',
+			'unchanged',
+		] as const) {
+			const { fetch, methods, requests } = fixture([exact]);
+			await Effect.runPromise(
+				Effect.gen(function* () {
+					const app = yield* makeApp({
+						jwt: Effect.succeed('app-jwt'),
+						clientOptions: {
+							fetch,
+							headers: source === 'configured' ? { Authorization: 'Bearer configured-secret' } : undefined,
+							beforeRequest: (request) => {
+								const mint = request.url.endsWith('/access_tokens');
+								if (source === (mint ? 'mint hook' : 'operation hook'))
+									return Effect.succeed(HttpClientRequest.bearerToken(request, 'hook-secret'));
+								if (!mint && source === 'remove')
+									return Effect.succeed(HttpClientRequest.make('GET')(request.url));
+								return Effect.succeed(HttpClientRequest.setHeader(request, 'x-hook', 'allowed'));
+							},
+						},
+					});
+					const operation = Effect.flatMap(GitHub, (github) =>
+						github.raw(
+							'GET /installation/repositories',
+							source === 'request' ? { headers: { AUTHORIZATION: 'Bearer request-secret' } } : {},
+						),
+					);
+					const run =
+						path === 'client'
+							? Effect.provideService(operation, GitHub, yield* app.installation(5, byId))
+							: Effect.provide(operation, app.installationLayer(5, byId));
+					expect(methods).toHaveLength(0);
+					if (source === 'unchanged') {
+						expect((yield* run).data).toEqual({ authorization: 'Bearer secret-installation-1' });
+						expect(requests[0].authorization).toBe('Bearer app-jwt');
+						expect(methods).toEqual(['POST', 'GET']);
+					} else {
+						const failure = yield* Effect.flip(run);
+						expect(safeDiagnostic(failure).reason).toBe('AuthorizationOverride');
+						expect(failure.isRetryable).toBe(false);
+						expect(JSON.stringify(failure)).not.toContain('secret');
+						expect(methods).toEqual(source === 'operation hook' || source === 'remove' ? ['POST'] : []);
+					}
+				}).pipe(Effect.provide(TestClock.layer())),
+			);
+		}
+	},
+);
+
+test('rejects a configured authorization override before signing a direct strict mint', async () => {
+	const { fetch, methods } = fixture([exact]);
+	let signatures = 0;
+	const app = await Effect.runPromise(
+		makeApp({
+			jwt: Effect.sync(() => {
+				signatures++;
+				return 'app-jwt';
+			}),
+			clientOptions: { fetch, headers: { authorization: 'Bearer configured-secret' } },
+		}),
+	);
+	const failure = await Effect.runPromise(Effect.flip(app.installationToken(5, byId)));
+	expect(safeDiagnostic(failure).reason).toBe('AuthorizationOverride');
+	expect(methods).toEqual([]);
+	expect(signatures).toBe(0);
+});
+
+test.each([
+	['default', 'permissive'],
+	['default', 'strict'],
+	['header', 'permissive'],
+	['header', 'strict'],
+	['hook', 'permissive'],
+	['hook', 'strict'],
+] as const)('shares App pacing across mints (%s, %s first)', async (config, first) => {
+	const { fetch, methods } = fixture([exact, exact]);
+	const starts: number[] = [];
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const clock = yield* Clock.Clock;
+			const app = yield* makeApp({
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					minRequestInterval: 250,
+					headers: config === 'header' ? { 'x-example': 'value' } : undefined,
+					beforeRequest: config === 'hook' ? (request) => Effect.succeed(request) : undefined,
+					fetch: (url, init) => {
+						starts.push(clock.currentTimeMillisUnsafe());
+						return fetch(url, init);
+					},
+				},
+			});
+			yield* app.installationToken(5, first === 'strict' ? byId : scope);
+			const next = app.installationToken(5, first === 'strict' ? scope : byId);
+			const pending = yield* Effect.forkChild(next, { startImmediately: true });
+			yield* TestClock.adjust(249);
+			expect(starts).toEqual([0]);
+			yield* TestClock.adjust(1);
+			yield* Fiber.join(pending);
+			expect(starts).toEqual([0, 250]);
+			expect(methods).toEqual(['POST', 'POST']);
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
 });

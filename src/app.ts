@@ -1,15 +1,19 @@
 import { Cache, Clock, DateTime, Effect, Exit, Layer, Schema, Stream } from 'effect';
-import { validateInstallationTokenGrant } from './credentials/installation-token-grant.ts';
+import { HttpClientRequest } from 'effect/http';
+import {
+	InstallationTokenGrantError,
+	validateInstallationTokenGrant,
+} from './credentials/installation-token-grant.ts';
 import type { InstallationTokenArguments } from './credentials/installation-token-request.ts';
 import { prepareInstallationRequest } from './credentials/installation-token-request.ts';
 import { installationTokenStorage } from './credentials/installation-token-store.ts';
 import type { AppCredentials } from './credentials/jwt.ts';
 import { appJwt, importAppPrivateKey } from './credentials/jwt.ts';
+import { makeClientFactory } from './http/client.ts';
 import type { GitHubClient, GitHubOptions, Secret } from './index.ts';
 import { GitHub, GitHubError, makeGitHub } from './index.ts';
 
 export type { InstallationTokenGrantErrorReason } from './credentials/installation-token-grant.ts';
-export { InstallationTokenGrantError } from './credentials/installation-token-grant.ts';
 export type {
 	InstallationScope,
 	InstallationTokenRequest,
@@ -18,7 +22,7 @@ export type {
 export type { StoredInstallationToken } from './credentials/installation-token-store.ts';
 export { InstallationTokenStore } from './credentials/installation-token-store.ts';
 export type { AppCredentials };
-export { appJwt, importAppPrivateKey };
+export { appJwt, InstallationTokenGrantError, importAppPrivateKey };
 
 export type AppOptions = (
 	AppCredentials | { readonly appId?: string | number; readonly jwt: Effect.Effect<Secret, GitHubError> }
@@ -57,6 +61,23 @@ function installationPage(client: GitHubClient, webBaseUrl?: string) {
 	});
 }
 
+// Sign inside the hook so explicit headers fail before acquisition, then check the caller's hook.
+function strictAuthentication(
+	options: AppOptions['clientOptions'],
+	token: Effect.Effect<Secret, GitHubError>,
+): NonNullable<GitHubOptions['beforeRequest']> {
+	return Effect.fnUntraced(function* (request) {
+		if (request.headers.authorization !== undefined)
+			return yield* new InstallationTokenGrantError('AuthorizationOverride');
+		const signed = HttpClientRequest.bearerToken(request, yield* token);
+		const authorization = signed.headers.authorization;
+		const outgoing = options?.beforeRequest ? yield* options.beforeRequest(signed) : signed;
+		if (outgoing.headers.authorization !== authorization)
+			return yield* new InstallationTokenGrantError('AuthorizationOverride');
+		return outgoing;
+	});
+}
+
 export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOptions) {
 	const jwt =
 		'jwt' in options
@@ -68,7 +89,9 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 					}),
 					'jwt',
 				);
-	const client = yield* makeGitHub({ ...options.clientOptions, token: jwt });
+	const createAppClient = yield* makeClientFactory(options.clientOptions);
+	const client = createAppClient({ token: jwt });
+	const strictMinter = createAppClient({ beforeRequest: strictAuthentication(options.clientOptions, jwt) });
 	const overridesIdentity =
 		options.clientOptions?.httpClient ||
 		options.clientOptions?.beforeRequest ||
@@ -88,23 +111,27 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 			const token = yield* storage.read(sharedKey);
 			if (token) return { token, ttl: 0 };
 		}
-		const { data } = yield* client.raw('POST /app/installations/{installation_id}/access_tokens', {
-			installation_id: id,
-			data: request.toScope(),
-		});
+		const { data, headers } = yield* (strict ? strictMinter : client).raw(
+			'POST /app/installations/{installation_id}/access_tokens',
+			{
+				installation_id: id,
+				data: request.toScope(),
+			},
+		);
 		const parsed = yield* decodeToken(data).pipe(
 			Effect.mapError(() => new GitHubError({ message: 'Invalid GitHub installation token' })),
 		);
-		if (strict) yield* validateInstallationTokenGrant(data, strict);
+		if (strict) yield* validateInstallationTokenGrant(data, strict, headers['x-github-request-id']);
+		const expiresAt = DateTime.toEpochMillis(parsed.expires_at);
 		const now = yield* Clock.currentTimeMillis;
-		const remaining = DateTime.toEpochMillis(parsed.expires_at) - now;
-		if (remaining <= 0)
-			return yield* new GitHubError({ message: 'GitHub returned an expired installation token' });
-		const ttl = Math.max(0, remaining - 60_000);
+		const ttl = Math.max(0, expiresAt - now - 60_000);
 		if (storage && sharedKey && ttl > 0) {
 			// A Promise-backed write can outlive cancellation and undo a later invalidation.
 			yield* Effect.uninterruptible(storage.write(sharedKey, parsed.token, now + Math.min(ttl, 59 * 60_000)));
 		}
+		// The write may have consumed the entire lifetime, including the refresh margin.
+		if (expiresAt <= (yield* Clock.currentTimeMillis))
+			return yield* new GitHubError({ message: 'GitHub returned an expired installation token' });
 		return { token: parsed.token, ttl: storage ? 0 : ttl };
 	});
 	const tokens = yield* Cache.makeWith(
@@ -115,19 +142,27 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 			timeToLive: (result) => (Exit.isSuccess(result) ? result.value.ttl : 0),
 		},
 	);
+	const tokenFor = (request: Request) => Cache.get(tokens, request).pipe(Effect.map((entry) => entry.token));
 	const installationToken = (...input: InstallationTokenArguments) =>
-		Effect.flatMap(prepareInstallationRequest(...input), (request) =>
-			Cache.get(tokens, request).pipe(Effect.map((entry) => entry.token)),
-		);
-	const invalidateInstallationToken = Effect.fnUntraced(function* (...input: InstallationTokenArguments) {
-		const request = yield* prepareInstallationRequest(...input);
+		Effect.flatMap(prepareInstallationRequest(...input), tokenFor);
+	const invalidate = Effect.fnUntraced(function* (request: Request) {
 		if (storage) {
 			yield* storage.exclusive(request.key, Effect.flatMap(storage.storageKey(request.key), storage.remove));
 		}
 		yield* Cache.invalidate(tokens, request);
 	});
+	const invalidateInstallationToken = (...input: InstallationTokenArguments) =>
+		Effect.flatMap(prepareInstallationRequest(...input), invalidate);
 	const installation = (...input: InstallationTokenArguments) =>
-		makeGitHub({ ...options.clientOptions, token: installationToken(...input) });
+		Effect.flatMap(prepareInstallationRequest(...input), (request) => {
+			const token = tokenFor(request);
+			return makeGitHub({
+				...options.clientOptions,
+				...(request.data.strict
+					? { beforeRequest: strictAuthentication(options.clientOptions, token) }
+					: { token }),
+			});
+		});
 	const installations = client
 		.items('GET /app/installations', { per_page: 100 })
 		.pipe(
