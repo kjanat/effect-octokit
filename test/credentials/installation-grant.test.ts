@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from 'bun:test';
 import { inspect } from 'node:util';
-import { Array as Arr, Effect, Fiber, Latch, Redacted } from 'effect';
+import { Array as Arr, Clock, Effect, Fiber, Latch, Redacted } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import type { StoredInstallationToken, StrictInstallationTokenRequest } from '../../src/app.ts';
@@ -864,4 +864,42 @@ test('rejects a configured authorization override before signing a direct strict
 	expect(safeDiagnostic(failure).reason).toBe('AuthorizationOverride');
 	expect(methods).toEqual([]);
 	expect(signatures).toBe(0);
+});
+
+test.each([
+	['default', 'permissive'],
+	['default', 'strict'],
+	['header', 'permissive'],
+	['header', 'strict'],
+	['hook', 'permissive'],
+	['hook', 'strict'],
+] as const)('shares App pacing across mints (%s, %s first)', async (config, first) => {
+	const { fetch, methods } = fixture([exact, exact]);
+	const starts: number[] = [];
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const clock = yield* Clock.Clock;
+			const app = yield* makeApp({
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					minRequestInterval: 250,
+					headers: config === 'header' ? { 'x-example': 'value' } : undefined,
+					beforeRequest: config === 'hook' ? (request) => Effect.succeed(request) : undefined,
+					fetch: (url, init) => {
+						starts.push(clock.currentTimeMillisUnsafe());
+						return fetch(url, init);
+					},
+				},
+			});
+			yield* app.installationToken(5, first === 'strict' ? byId : scope);
+			const next = app.installationToken(5, first === 'strict' ? scope : byId);
+			const pending = yield* Effect.forkChild(next, { startImmediately: true });
+			yield* TestClock.adjust(249);
+			expect(starts).toEqual([0]);
+			yield* TestClock.adjust(1);
+			yield* Fiber.join(pending);
+			expect(starts).toEqual([0, 250]);
+			expect(methods).toEqual(['POST', 'POST']);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
 });

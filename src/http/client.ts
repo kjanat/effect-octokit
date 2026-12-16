@@ -201,8 +201,10 @@ function createClient(
 	};
 }
 
-export const makeGitHub = Effect.fn('GitHub.make')(function* (options: GitHubOptions = {}) {
-	if (options.retries !== undefined && (!Number.isSafeInteger(options.retries) || options.retries < 0))
+// Authentication variants of one client share the transport and request queue.
+export const makeClientFactory = Effect.fn('GitHub.make')(function* (options: GitHubOptions = {}) {
+	const { retries } = options;
+	if (retries !== undefined && (!Number.isSafeInteger(retries) || retries < 0))
 		return yield* new GitHubError({ message: 'Invalid retry count' });
 	const baseUrl = yield* Effect.try({
 		try: () => normalizeBaseUrl(options.baseUrl ?? 'https://api.github.com'),
@@ -216,7 +218,10 @@ export const makeGitHub = Effect.fn('GitHub.make')(function* (options: GitHubOpt
 	});
 	if (!Number.isFinite(interval) || interval < 0)
 		return yield* new GitHubError({ message: 'Invalid request interval' });
-	if (!interval) return createClient(baseUrl, options, http, Effect.void);
+	const factory =
+		(waitForTurn: Effect.Effect<void>) => (authentication?: Pick<GitHubOptions, 'token' | 'beforeRequest'>) =>
+			createClient(baseUrl, authentication ? { ...options, ...authentication } : options, http, waitForTurn);
+	if (!interval) return factory(Effect.void);
 	const nextStart = yield* SynchronizedRef.make(0);
 	const waitForTurn = SynchronizedRef.updateEffect(
 		nextStart,
@@ -226,8 +231,11 @@ export const makeGitHub = Effect.fn('GitHub.make')(function* (options: GitHubOpt
 			return (yield* Clock.currentTimeMillis) + interval;
 		}),
 	);
-	return createClient(baseUrl, options, http, waitForTurn);
+	return factory(waitForTurn);
 });
+
+export const makeGitHub = (options?: GitHubOptions) =>
+	Effect.map(makeClientFactory(options), (create) => create());
 
 function redactedSpan(name: string) {
 	return <A, E, R>(effect: Effect.Effect<A, E, R>) =>

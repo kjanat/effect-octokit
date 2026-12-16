@@ -9,6 +9,7 @@ import { prepareInstallationRequest } from './credentials/installation-token-req
 import { installationTokenStorage } from './credentials/installation-token-store.ts';
 import type { AppCredentials } from './credentials/jwt.ts';
 import { appJwt, importAppPrivateKey } from './credentials/jwt.ts';
+import { makeClientFactory } from './http/client.ts';
 import type { GitHubClient, GitHubOptions, Secret } from './index.ts';
 import { GitHub, GitHubError, makeGitHub } from './index.ts';
 
@@ -61,19 +62,19 @@ function installationPage(client: GitHubClient, webBaseUrl?: string) {
 }
 
 // Sign inside the hook so explicit headers fail before acquisition, then check the caller's hook.
-function strictClient(options: AppOptions['clientOptions'], token: Effect.Effect<Secret, GitHubError>) {
-	return makeGitHub({
-		...options,
-		beforeRequest: Effect.fnUntraced(function* (request) {
-			if (request.headers.authorization !== undefined)
-				return yield* new InstallationTokenGrantError('AuthorizationOverride');
-			const signed = HttpClientRequest.bearerToken(request, yield* token);
-			const authorization = signed.headers.authorization;
-			const outgoing = options?.beforeRequest ? yield* options.beforeRequest(signed) : signed;
-			if (outgoing.headers.authorization !== authorization)
-				return yield* new InstallationTokenGrantError('AuthorizationOverride');
-			return outgoing;
-		}),
+function strictAuthentication(
+	options: AppOptions['clientOptions'],
+	token: Effect.Effect<Secret, GitHubError>,
+): NonNullable<GitHubOptions['beforeRequest']> {
+	return Effect.fnUntraced(function* (request) {
+		if (request.headers.authorization !== undefined)
+			return yield* new InstallationTokenGrantError('AuthorizationOverride');
+		const signed = HttpClientRequest.bearerToken(request, yield* token);
+		const authorization = signed.headers.authorization;
+		const outgoing = options?.beforeRequest ? yield* options.beforeRequest(signed) : signed;
+		if (outgoing.headers.authorization !== authorization)
+			return yield* new InstallationTokenGrantError('AuthorizationOverride');
+		return outgoing;
 	});
 }
 
@@ -88,11 +89,9 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 					}),
 					'jwt',
 				);
-	const client = yield* makeGitHub({ ...options.clientOptions, token: jwt });
-	const strictMinter =
-		options.clientOptions?.headers || options.clientOptions?.beforeRequest
-			? yield* strictClient(options.clientOptions, jwt)
-			: client;
+	const createAppClient = yield* makeClientFactory(options.clientOptions);
+	const client = createAppClient({ token: jwt });
+	const strictMinter = createAppClient({ beforeRequest: strictAuthentication(options.clientOptions, jwt) });
 	const overridesIdentity =
 		options.clientOptions?.httpClient ||
 		options.clientOptions?.beforeRequest ||
@@ -155,11 +154,15 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 	const invalidateInstallationToken = (...input: InstallationTokenArguments) =>
 		Effect.flatMap(prepareInstallationRequest(...input), invalidate);
 	const installation = (...input: InstallationTokenArguments) =>
-		Effect.flatMap(prepareInstallationRequest(...input), (request) =>
-			request.data.strict
-				? strictClient(options.clientOptions, tokenFor(request))
-				: makeGitHub({ ...options.clientOptions, token: tokenFor(request) }),
-		);
+		Effect.flatMap(prepareInstallationRequest(...input), (request) => {
+			const token = tokenFor(request);
+			return makeGitHub({
+				...options.clientOptions,
+				...(request.data.strict
+					? { beforeRequest: strictAuthentication(options.clientOptions, token) }
+					: { token }),
+			});
+		});
 	const installations = client
 		.items('GET /app/installations', { per_page: 100 })
 		.pipe(
