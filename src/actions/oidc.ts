@@ -1,6 +1,11 @@
 import { Clock, Config, Data, Effect, Redacted, Schema } from 'effect';
-import type { OidcVerificationError, SignedOidcClaims } from '../credentials/oidc.ts';
-import { decodeOidcClaims, makeRs256OidcVerifier, oidcTokenValue } from '../credentials/oidc.ts';
+import type { SignedOidcClaims } from '../credentials/oidc.ts';
+import {
+	decodeOidcClaims,
+	makeRs256OidcVerifier,
+	OidcVerificationError,
+	oidcTokenValue,
+} from '../credentials/oidc.ts';
 import type { GitHubOptions, Secret } from '../index.ts';
 
 import {
@@ -91,7 +96,7 @@ export interface ActionsOidcVerifierOptions extends ActionsOidcIdentityVerifierO
 const decodeIdentityClaims = decodeOidcClaims(ActionsOidcClaims);
 const decodeRepositoryClaims = decodeOidcClaims(RepositoryBoundActionsOidcClaims);
 
-function actionsVerificationFailure(error: OidcVerificationError) {
+function repositoryVerificationFailure(error: OidcVerificationError) {
 	switch (error.reason) {
 		case 'JwksUnavailable':
 		case 'MalformedJwks':
@@ -108,7 +113,7 @@ function actionsVerificationFailure(error: OidcVerificationError) {
 }
 
 const actionsOidcVerification = Effect.fnUntraced(function* (options: ActionsOidcIdentityVerifierOptions) {
-	if (!options.audience.trim()) return yield* invalidConfiguration();
+	if (!options.audience.trim()) return yield* new OidcVerificationError({ reason: 'InvalidConfiguration' });
 	const clock = yield* Clock.Clock;
 	// Both Actions helpers use the signed validity times and zero clock tolerance.
 	return makeRs256OidcVerifier(`${issuer}/.well-known/jwks`, options.fetch, clock, {
@@ -128,18 +133,18 @@ export const makeActionsOidcIdentityVerifier = Effect.fn('GitHub.makeActionsOidc
 		const { claims: signedClaims } = yield* verify(oidcTokenValue(token));
 		const claims = yield* decodeIdentityClaims(signedClaims);
 		return { claims, signedClaims };
-	}, Effect.mapError(actionsVerificationFailure));
+	});
 });
 
 export const makeActionsOidcVerifier = Effect.fn('GitHub.makeActionsOidcVerifier')(function* (
 	options: ActionsOidcVerifierOptions,
 ) {
 	if (!options.repository.trim()) return yield* invalidConfiguration();
-	const verify = yield* actionsOidcVerification(options);
+	const verify = yield* actionsOidcVerification(options).pipe(Effect.mapError(invalidConfiguration));
 	return Effect.fn('GitHub.verifyActionsOidcToken')(function* (token: Secret) {
 		const claims = yield* verify(oidcTokenValue(token)).pipe(
 			Effect.flatMap((verified) => decodeRepositoryClaims(verified.claims)),
-			Effect.mapError(actionsVerificationFailure),
+			Effect.mapError(repositoryVerificationFailure),
 		);
 		if (
 			claims.repository !== options.repository ||

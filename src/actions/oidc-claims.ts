@@ -3,7 +3,7 @@ import { OidcMetadata } from '../credentials/oidc.ts';
 
 export const actionsOidcIssuer = 'https://token.actions.githubusercontent.com';
 
-export const RepositoryBoundActionsOidcClaims = Schema.Struct({
+const commonClaims = {
 	...OidcMetadata.fields,
 	iss: Schema.Literal(actionsOidcIssuer),
 	// The Actions profile uses integer NumericDates.
@@ -17,16 +17,16 @@ export const RepositoryBoundActionsOidcClaims = Schema.Struct({
 	sha: Schema.NonEmptyString,
 	run_id: Schema.NonEmptyString,
 	run_attempt: Schema.NonEmptyString,
-	workflow_ref: Schema.NonEmptyString,
-	workflow_sha: Schema.NonEmptyString,
 	event_name: Schema.NonEmptyString,
 	job_workflow_ref: Schema.optional(Schema.NonEmptyString),
 	job_workflow_sha: Schema.optional(Schema.NonEmptyString),
 	environment: Schema.optional(Schema.NonEmptyString),
-});
+};
 
 export const KnownActionsOidcClaims = Schema.Struct({
-	...RepositoryBoundActionsOidcClaims.fields,
+	...commonClaims,
+	workflow_ref: Schema.optional(Schema.NonEmptyString),
+	workflow_sha: Schema.optional(Schema.NonEmptyString),
 	actor: Schema.optional(Schema.NonEmptyString),
 	actor_id: Schema.optional(Schema.NonEmptyString),
 	repository_owner: Schema.optional(Schema.NonEmptyString),
@@ -43,6 +43,13 @@ export const KnownActionsOidcClaims = Schema.Struct({
 	ref_protected: Schema.optional(Schema.Literals(['true', 'false'])),
 	environment_node_id: Schema.optional(Schema.NonEmptyString),
 	repository_visibility: Schema.optional(Schema.Literals(['internal', 'private', 'public'])),
+});
+
+// The released repository verifier requires both caller fields and projects only its original claims.
+export const RepositoryBoundActionsOidcClaims = Schema.Struct({
+	...commonClaims,
+	workflow_ref: Schema.NonEmptyString,
+	workflow_sha: Schema.NonEmptyString,
 });
 
 const RepositoryPropertyClaim = Schema.TemplateLiteral(['repo_property_', Schema.NonEmptyString]);

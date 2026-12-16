@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign, verify } from 'node:crypto';
 import {
 	ActionsOidcClaims,
+	ActionsOidcError,
 	actionsOidcPolicy,
 	makeActionsOidcIdentityVerifier,
 	makeActionsOidcVerifier,
 	requestActionsOidcToken,
 } from '@kjanat/effect-octokit/actions';
 import { appJwt, importAppPrivateKey, makeApp } from '@kjanat/effect-octokit/app';
-import { makeWorkloadOidcVerifier } from '@kjanat/effect-octokit/oidc';
+import { makeWorkloadOidcVerifier, OidcVerificationError } from '@kjanat/effect-octokit/oidc';
 import { ConfigProvider, Effect, Redacted, Schema } from 'effect';
 
 const run = Effect.runPromise;
@@ -79,7 +80,10 @@ const claims = {
 const encode = (data: object) => Buffer.from(JSON.stringify(data)).toString('base64url');
 const input = `${encode({ kid: jwk.kid, alg: jwk.alg })}.${encode(claims)}`;
 const signedJob = `${input}.${sign('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url')}`;
-assert.deepEqual(await run(verifyJob(signedJob)), claims);
+const repositoryClaims = await run(verifyJob(signedJob));
+const requiredCaller: [string, string] = [repositoryClaims.workflow_ref, repositoryClaims.workflow_sha];
+assert.deepEqual(requiredCaller, [claims.workflow_ref, claims.workflow_sha]);
+assert.deepEqual(repositoryClaims, claims);
 
 const gitlabIssuer = 'https://gitlab.example';
 const buildIssuer = 'https://build.example';
@@ -261,6 +265,45 @@ assert.ok(
 		repo_property_team: { test: (team) => team.startsWith('platform') },
 	})(fullActionsIdentity.claims),
 );
+
+const noCaller = signWorkload(
+	{
+		...claims,
+		...standard,
+		workflow_ref: undefined,
+		workflow_sha: undefined,
+		job_workflow_ref: 'example/automation/.github/workflows/build.yml@refs/heads/main',
+	},
+	privateKey,
+);
+const job = await run(verifyActionsIdentity(noCaller));
+assert.ok(
+	actionsOidcPolicy({
+		workflow_ref: { presence: 'absent' },
+		workflow_sha: { presence: 'absent' },
+		job_workflow_ref: { presence: 'required' },
+	})(job.claims),
+);
+const workloadJob = await run(verifyWorkload(noCaller));
+assert.ok(workloadJob.provider === 'github');
+// @ts-expect-error The identity verifier cannot guarantee a caller ref.
+const optionalRef: string = job.claims.workflow_ref;
+// @ts-expect-error The workload verifier uses the same optional caller SHA.
+const optionalSha: string = workloadJob.claims.workflow_sha;
+assert.equal(optionalRef, undefined);
+assert.equal(optionalSha, undefined);
+
+const unavailable = { audience: 'worker', fetch: async () => new Response(null, { status: 503 }) };
+const identityVerifier = await run(makeActionsOidcIdentityVerifier(unavailable));
+const repositoryVerifier = await run(
+	makeActionsOidcVerifier({ ...unavailable, repository: claims.repository }),
+);
+const identityError: OidcVerificationError = await run(Effect.flip(identityVerifier(signedJob)));
+const repositoryError: ActionsOidcError = await run(Effect.flip(repositoryVerifier(signedJob)));
+assert.ok(identityError instanceof OidcVerificationError);
+assert.equal(identityError.reason, 'JwksUnavailable');
+assert.ok(repositoryError instanceof ActionsOidcError);
+assert.equal(repositoryError.reason, 'KeyRequestFailed');
 
 export const invalidActionsPolicies = [
 	// @ts-expect-error Claim names use GitHub's wire spelling.

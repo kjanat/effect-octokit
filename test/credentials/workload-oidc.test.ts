@@ -2,6 +2,11 @@ import { expect, test } from 'bun:test';
 import { inspect } from 'node:util';
 import { Clock, Effect, Redacted, Schema, SchemaGetter } from 'effect';
 import { TestClock } from 'effect/testing';
+import {
+	ActionsOidcError,
+	makeActionsOidcIdentityVerifier,
+	makeActionsOidcVerifier,
+} from '../../src/actions.ts';
 import type { WorkloadOidcIdentity, WorkloadOidcVerifierOptions } from '../../src/oidc.ts';
 import { makeWorkloadOidcVerifier, OidcVerificationError } from '../../src/oidc.ts';
 import { oidcSigningFixture } from './oidc-fixtures.ts';
@@ -261,7 +266,7 @@ test('rejects ambiguous or malformed options before calling the transport', asyn
 	);
 });
 
-test('classifies JWKS failures without exposing the token, keys or transport details', async () => {
+test('preserves detailed JWKS failures on both identity paths and maps only repository errors', async () => {
 	const cases = [
 		[
 			'JwksUnavailable',
@@ -269,8 +274,9 @@ test('classifies JWKS failures without exposing the token, keys or transport det
 				throw Error('private transport detail');
 			},
 		],
+		['JwksUnavailable', () => new Response('private response', { status: 503 })],
 		['JwksUnavailable', () => Response.redirect('https://untrusted.example/keys')],
-		['MalformedJwks', () => Response.json({ keys: 'unexpected' })],
+		['MalformedJwks', () => Response.json({ keys: 'private response' })],
 		['UnknownKey', () => Response.json({ keys: [{ ...github.jwk, kid: 'other' }] })],
 		['AmbiguousKey', () => Response.json({ keys: [github.jwk, github.jwk] })],
 		['UnsuitableKey', () => Response.json({ keys: [{ ...github.jwk, use: 'enc' }] })],
@@ -278,21 +284,39 @@ test('classifies JWKS failures without exposing the token, keys or transport det
 	await Effect.runPromise(
 		Effect.gen(function* () {
 			const token = signedGithub();
-			for (const [reason, reply] of cases) {
-				const verify = yield* makeWorkloadOidcVerifier({ ...githubOnly, fetch: async () => reply() });
-				const failure = yield* Effect.flip(verify(token));
-				expect(failure).toBeInstanceOf(OidcVerificationError);
-				expect(failure.reason).toBe(reason);
-				for (const output of [JSON.stringify(failure), inspect(failure), String(failure)]) {
-					expect(output).not.toContain(token);
-					expect(output).not.toContain(github.jwk.n ?? 'key material');
-					expect(output).not.toContain('private transport detail');
-					expect(output).not.toContain('untrusted.example');
+			const verifiers = (fetch: () => Promise<Response>) =>
+				Effect.all({
+					workload: makeWorkloadOidcVerifier({ ...githubOnly, fetch }),
+					identity: makeActionsOidcIdentityVerifier({ audience, fetch }),
+					legacy: makeActionsOidcVerifier({ audience, repository: githubClaims.repository, fetch }),
+				});
+			const check = Effect.fnUntraced(function* (
+				{ workload, identity, legacy }: Effect.Success<ReturnType<typeof verifiers>>,
+				reason: OidcVerificationError['reason'],
+			) {
+				const errors = [yield* Effect.flip(workload(token)), yield* Effect.flip(identity(token))];
+				for (const error of errors) {
+					expect(error).toBeInstanceOf(OidcVerificationError);
+					expect(error.reason).toBe(reason);
 				}
-			}
+				const previous = yield* Effect.flip(legacy(token));
+				expect(previous).toBeInstanceOf(ActionsOidcError);
+				expect(previous.reason).toBe(reason === 'UnknownKey' ? 'UnknownKey' : 'KeyRequestFailed');
+				for (const failure of [...errors, previous]) {
+					for (const output of [JSON.stringify(failure), inspect(failure), String(failure)]) {
+						expect(output).not.toContain(token);
+						expect(output).not.toContain(github.jwk.n ?? 'key material');
+						expect(output).not.toContain('private transport detail');
+						expect(output).not.toContain('private resolver detail');
+						expect(output).not.toContain('private response');
+						expect(output).not.toContain('untrusted.example');
+					}
+				}
+			});
+			for (const [reason, reply] of cases) yield* check(yield* verifiers(async () => reply()), reason);
 
 			const clock = yield* Clock.Clock;
-			const verify = yield* makeWorkloadOidcVerifier(githubOnly).pipe(
+			const broken = yield* verifiers(async () => Response.json({ keys: [github.jwk] })).pipe(
 				Effect.provideService(Clock.Clock, {
 					currentTimeMillis: clock.currentTimeMillis,
 					currentTimeNanos: clock.currentTimeNanos,
@@ -305,9 +329,7 @@ test('classifies JWKS failures without exposing the token, keys or transport det
 					},
 				}),
 			);
-			const resolverFailure = yield* Effect.flip(verify(token));
-			expect(resolverFailure.reason).toBe('KeyResolutionFailed');
-			expect(inspect(resolverFailure)).not.toContain('private resolver detail');
+			yield* check(broken, 'KeyResolutionFailed');
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
 });

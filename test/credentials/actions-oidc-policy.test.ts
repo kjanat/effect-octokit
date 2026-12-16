@@ -4,12 +4,15 @@ import { TestClock } from 'effect/testing';
 import { KnownActionsOidcClaims } from '../../src/actions/oidc-claims.ts';
 import {
 	ActionsOidcClaims,
+	ActionsOidcError,
 	actionsOidcPolicy,
 	makeActionsOidcIdentityVerifier,
 	makeActionsOidcVerifier,
 } from '../../src/actions.ts';
-import { makeWorkloadOidcVerifier } from '../../src/oidc.ts';
+import { makeWorkloadOidcVerifier, OidcVerificationError } from '../../src/oidc.ts';
 import discovery from './fixtures/github-actions-oidc.v1.json' with { type: 'json' };
+// https://docs.github.com/en/actions/concepts/security/openid-connect#understanding-the-oidc-token
+import example from './fixtures/github-actions-oidc-example.json' with { type: 'json' };
 import { oidcSigningFixture } from './oidc-fixtures.ts';
 
 const signing = oidcSigningFixture();
@@ -246,6 +249,8 @@ test('rejects malformed, missing or mismatched Actions claims and retains the re
 				{ repo_property_pci_compliant: true },
 				{ repository: undefined },
 				{ environment: '' },
+				{ workflow_ref: '' },
+				{ workflow_sha: null },
 				{ sub: '' },
 				{ iss: 'https://another.example' },
 				{ aud: [audience] },
@@ -321,4 +326,58 @@ test('the public Actions schema and reusable policies compose with the workload 
 			expect(projection.metadata.sub).toBe(base.sub);
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
+});
+
+test.each([
+	['neither field', {}],
+	['ref only', { workflow_ref: base.workflow_ref }],
+	['SHA only', { workflow_sha: sha }],
+	['both fields', { workflow_ref: base.workflow_ref, workflow_sha: sha }],
+] as const)('verifies GitHub’s example with %s from the caller workflow', async (_, workflow) => {
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			yield* TestClock.setTime(example.iat * 1000);
+			const options = { audience: example.aud, fetch: async () => Response.json({ keys: [signing.jwk] }) };
+			const identity = yield* makeActionsOidcIdentityVerifier(options);
+			const workload = yield* makeWorkloadOidcVerifier({
+				...options,
+				maxAgeSeconds: 30,
+				issuers: {
+					github: { issuer: discovery.issuer, jwksUrl: discovery.jwks_uri, claims: ActionsOidcClaims },
+				},
+			});
+			const legacy = yield* makeActionsOidcVerifier({ ...options, repository: example.repository });
+			const payload = { ...example, ...workflow };
+			const jwt = signing.token(payload);
+			const hasRef = 'workflow_ref' in workflow;
+			const hasSha = 'workflow_sha' in workflow;
+			for (const { claims, signedClaims } of [yield* identity(jwt), yield* workload(jwt)]) {
+				expect(signedClaims).toEqual(payload);
+				expect(claims.job_workflow_ref).toBe(example.job_workflow_ref);
+				expect(actionsOidcPolicy({ workflow_ref: { presence: 'required' } })(claims)).toBe(hasRef);
+				expect(actionsOidcPolicy({ workflow_sha: { presence: 'required' } })(claims)).toBe(hasSha);
+				expect(actionsOidcPolicy({ workflow_ref: base.workflow_ref, workflow_sha: sha })(claims)).toBe(
+					hasRef && hasSha,
+				);
+			}
+			if (hasRef && hasSha) {
+				const claims = yield* legacy(jwt);
+				expect(claims.workflow_ref).toBe(base.workflow_ref);
+				expect(claims.workflow_sha).toBe(sha);
+			} else {
+				expect((yield* Effect.flip(legacy(jwt))).reason).toBe('InvalidToken');
+			}
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});
+
+test('uses the same error type for configuration and verification within each Actions profile', async () => {
+	const identity = await Effect.runPromise(Effect.flip(makeActionsOidcIdentityVerifier({ audience: ' ' })));
+	expect(identity).toBeInstanceOf(OidcVerificationError);
+	expect(identity.reason).toBe('InvalidConfiguration');
+	const legacy = await Effect.runPromise(
+		Effect.flip(makeActionsOidcVerifier({ audience: ' ', repository: base.repository })),
+	);
+	expect(legacy).toBeInstanceOf(ActionsOidcError);
+	expect(legacy.reason).toBe('InvalidConfiguration');
 });
