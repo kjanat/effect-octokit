@@ -1,6 +1,5 @@
 import { Clock, Config, Data, Effect, Redacted, Schema } from 'effect';
-import type { VerifyJwtErrorCode } from 'micro509/jose';
-import { createRemoteJwksKeyResolver, verifyJwt } from 'micro509/jose';
+import { makeIssuerJwtVerifier } from '../credentials/oidc.ts';
 import type { GitHubOptions, Secret } from '../index.ts';
 
 const issuer = 'https://token.actions.githubusercontent.com';
@@ -64,11 +63,6 @@ export const requestActionsOidcToken = Effect.fn('GitHub.requestActionsOidcToken
 	});
 });
 
-const Header = Schema.Struct({
-	kid: Schema.NonEmptyString,
-	crit: Schema.optional(Schema.Never),
-	b64: Schema.optional(Schema.Never),
-});
 const Claims = Schema.Struct({
 	iss: Schema.Literal(issuer),
 	sub: Schema.NonEmptyString,
@@ -101,60 +95,21 @@ export interface ActionsOidcVerifierOptions extends Transport {
 }
 
 const decodeClaims = Schema.decodeUnknownEffect(Claims);
-const validHeader = Schema.is(Header);
-
-function verificationFailure(code: VerifyJwtErrorCode) {
-	switch (code) {
-		case 'jwks_unavailable':
-		case 'jwks_malformed':
-		case 'key_resolution_failed':
-		case 'key_unsuitable':
-		case 'ambiguous_key':
-			return new ActionsOidcError({ reason: 'KeyRequestFailed' });
-		case 'key_not_found':
-			return new ActionsOidcError({ reason: 'UnknownKey' });
-		case 'expired':
-		case 'not_yet_valid':
-		case 'issued_in_future':
-		case 'audience_mismatch':
-			return new ActionsOidcError({ reason: 'ClaimMismatch' });
-		default:
-			return invalidToken();
-	}
-}
 
 export const makeActionsOidcVerifier = Effect.fn('GitHub.makeActionsOidcVerifier')(function* (
 	options: ActionsOidcVerifierOptions,
 ) {
 	if (!options.audience.trim() || !options.repository.trim()) return yield* invalidConfiguration();
 	const clock = yield* Clock.Clock;
-	const key = createRemoteJwksKeyResolver({
-		url: `${issuer}/.well-known/jwks`,
-		transport: options.fetch,
-		now: () => clock.currentTimeMillisUnsafe(),
-		defaultTtlMs: 300_000,
-		maxTtlMs: 300_000,
-		cooldownMs: 30_000,
+	const verify = makeIssuerJwtVerifier(`${issuer}/.well-known/jwks`, options.fetch, clock, {
+		issuer,
+		audience: options.audience,
 	});
 	return Effect.fn('GitHub.verifyActionsOidcToken')(function* (token: Secret) {
-		const verified = yield* Effect.tryPromise({
-			try: (signal) =>
-				verifyJwt(typeof token === 'string' ? token : Redacted.value(token), {
-					algorithms: ['RS256'],
-					key,
-					tokenType: { ifPresent: 'JWT', match: 'exact' },
-					claims: {
-						issuer,
-						audience: options.audience,
-						now: () => new Date(clock.currentTimeMillisUnsafe()),
-					},
-					signal,
-				}),
-			catch: invalidToken,
-		});
-		if (!verified.ok) return yield* verificationFailure(verified.code);
-		if (!validHeader(verified.value.header.members)) return yield* invalidToken();
-		const claims = yield* decodeClaims(verified.value.claims).pipe(Effect.mapError(invalidToken));
+		const verified = yield* verify(typeof token === 'string' ? token : Redacted.value(token)).pipe(
+			Effect.mapError((reason) => new ActionsOidcError({ reason })),
+		);
+		const claims = yield* decodeClaims(verified).pipe(Effect.mapError(invalidToken));
 		if (
 			claims.repository !== options.repository ||
 			(options.repositoryId !== undefined && claims.repository_id !== options.repositoryId) ||

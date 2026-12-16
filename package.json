@@ -36,6 +36,7 @@
 		"./middleware/node": "./dist/middleware/node.mjs",
 		"./middleware/web": "./dist/middleware/web.mjs",
 		"./oauth": "./dist/oauth.mjs",
+		"./oidc": "./dist/oidc.mjs",
 		"./reads": "./dist/reads.mjs",
 		"./refs": "./dist/refs.mjs",
 		"./rest": "./dist/rest.mjs",

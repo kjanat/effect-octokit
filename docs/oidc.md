@@ -68,6 +68,84 @@ Cloudflare ties network I/O to the request that starts it. Register verification
 
 Each verifier shares concurrent key requests and caches GitHub’s keys for up to five minutes. It respects shorter cache lifetimes and refuses redirects. The resolver waits at least 30 seconds between request starts, including after a failed request or when a new key ID appears. An unknown key during this interval produces `UnknownKey` while the cached set is fresh. An unavailable or expired set produces `KeyRequestFailed` when a refresh cannot run. Both helpers accept a custom `fetch` function for testing.
 
+## Accept GitHub Actions and GitLab CI publishers
+
+Use `makeOidcVerifier` from `@kjanat/effect-octokit/oidc` when you accept several publishers. Configure the issuer and JWKS URL for each provider on the server. Create the verifier once so all publishers from one issuer reuse its key resolver.
+
+The verifier rejects an unknown issuer before fetching keys. It checks RS256 against the selected issuer’s own keys, verifies the signed issuer, requires a single exact audience string and checks `sub`, `jti`, `iat`, `nbf` and `exp`. The positive maximum age and optional clock tolerance are in seconds. The expiration must be later than issuance.
+
+Supply a claims schema for the identity fields your authorization uses. This example compares the signed identity, ref and workflow or CI configuration with the expected publisher. Resolve the repository or project ID from your application’s publisher record.
+
+```ts
+import { makeOidcVerifier, OidcClaims } from '@kjanat/effect-octokit/oidc';
+import { Effect, Schema } from 'effect';
+
+const github = 'https://token.actions.githubusercontent.com';
+const gitlab = 'https://gitlab.com';
+const text = Schema.NonEmptyString;
+const verify = await Effect.runPromise(
+  makeOidcVerifier({
+    audience: 'https://registry.example.com/submit',
+    issuers: [
+      { issuer: github, jwksUrl: `${github}/.well-known/jwks` },
+      { issuer: gitlab, jwksUrl: `${gitlab}/oauth/discovery/keys` },
+    ],
+    maxAgeSeconds: 600,
+    clockToleranceSeconds: 5,
+    claims: Schema.Union([
+      Schema.Struct({
+        ...OidcClaims.fields,
+        iss: Schema.Literal(github),
+        repository: text,
+        repository_id: text,
+        ref: text,
+        workflow_ref: text,
+      }),
+      Schema.Struct({
+        ...OidcClaims.fields,
+        iss: Schema.Literal(gitlab),
+        project_path: text,
+        project_id: text,
+        job_project_path: text,
+        job_project_id: text,
+        ref_path: text,
+        ci_config_ref_uri: text,
+      }),
+    ]),
+  }),
+);
+
+interface Submission {
+  provider: 'github' | 'gitlab';
+  project: string;
+  projectId: string;
+  ref: string;
+}
+
+export function acceptsPublisher(token: string, submission: Submission) {
+  const { provider, project, projectId, ref } = submission;
+  return verify(token).pipe(
+    Effect.map((claims) =>
+      claims.iss === github
+        ? provider === 'github' &&
+          claims.repository === project &&
+          claims.repository_id === projectId &&
+          claims.ref === ref &&
+          claims.workflow_ref === `${project}/.github/workflows/publish.yml@${ref}`
+        : provider === 'gitlab' &&
+          claims.job_project_path === project &&
+          claims.project_path === project &&
+          claims.job_project_id === projectId &&
+          claims.project_id === projectId &&
+          claims.ref_path === ref &&
+          claims.ci_config_ref_uri === `gitlab.com/${project}//.gitlab-ci.yml@${ref}`,
+    ),
+  );
+}
+```
+
+Accept the submission only on a successful `true` result. For a service that trusts one GitHub repository, use `makeActionsOidcVerifier` with that repository’s constraints.
+
 ## Handle retries and replay
 
 Match the expected run, attempt and SHA. For single-use tokens, atomically record `jti` until `exp` and reject reuse. A retry with a fresh token has a different `jti` and may still request the same work.

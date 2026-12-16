@@ -15,6 +15,7 @@ export default defineConfig({
 		'middleware/node': 'src/middleware/node.ts',
 		'middleware/web': 'src/middleware/web.ts',
 		oauth: 'src/oauth.ts',
+		oidc: 'src/oidc.ts',
 		reads: 'src/reads/index.ts',
 		refs: 'src/refs.ts',
 		rest: 'src/rest.ts',

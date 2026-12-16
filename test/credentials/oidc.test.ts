@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { ConfigProvider, Effect, Redacted } from 'effect';
+import { ConfigProvider, Effect, Redacted, Schema } from 'effect';
 import { TestClock } from 'effect/testing';
 import { makeActionsOidcVerifier, requestActionsOidcToken } from '../../src/actions.ts';
+
+import { makeOidcVerifier, OidcClaims, OidcVerificationError } from '../../src/oidc.ts';
 
 const audience = 'https://worker.example/receive?a=1&b=2';
 const runner = 'https://runner.actions.githubusercontent.com/job?api-version=2&audience=stale';
@@ -305,4 +307,142 @@ test('interrupting the last verification cancels the JWKS request', async () => 
 	controller.abort();
 	expect((await verification)._tag).toBe('Failure');
 	expect(request.aborted).toBe(true);
+});
+
+const gitlabIssuer = 'https://gitlab.com';
+const gitlabJwks = `${gitlabIssuer}/oauth/discovery/keys`;
+const actionsJwks = `${issuer}/.well-known/jwks`;
+const gitlabKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const gitlabJwk = {
+	...gitlabKeys.publicKey.export({ format: 'jwk' }),
+	kid: jwk.kid,
+	use: 'sig',
+	alg: 'RS256',
+};
+const publisherClaims = Schema.Union([
+	Schema.Struct({
+		...OidcClaims.fields,
+		iss: Schema.Literal(issuer),
+		repository: Schema.NonEmptyString,
+		ref: Schema.NonEmptyString,
+	}),
+	Schema.Struct({
+		...OidcClaims.fields,
+		iss: Schema.Literal(gitlabIssuer),
+		job_project_path: Schema.NonEmptyString,
+		ref_path: Schema.NonEmptyString,
+	}),
+]);
+const publisherOptions = {
+	audience,
+	issuers: [
+		{ issuer, jwksUrl: actionsJwks },
+		{ issuer: gitlabIssuer, jwksUrl: gitlabJwks },
+	],
+	maxAgeSeconds: 60,
+	clockToleranceSeconds: 5,
+	claims: publisherClaims,
+};
+const gitlabClaims = {
+	iss: gitlabIssuer,
+	job_project_path: 'group/release',
+	ref_path: 'refs/tags/v1',
+};
+function gitlabToken(overrides: object = {}) {
+	const input = `${encode({ kid: jwk.kid, alg: 'RS256', typ: 'JWT' })}.${encode({ ...claims, ...gitlabClaims, ...overrides })}`;
+	return `${input}.${sign('RSA-SHA256', Buffer.from(input), gitlabKeys.privateKey).toString('base64url')}`;
+}
+function accepts(claims: typeof publisherClaims.Type, project: string, ref: string) {
+	return claims.iss === issuer
+		? claims.repository === project && claims.ref === ref
+		: claims.job_project_path === project && claims.ref_path === ref;
+}
+
+test('reuses provider keys across publishers even when issuers have the same key ID', async () => {
+	const requests: string[] = [];
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const verify = yield* makeOidcVerifier({
+				...publisherOptions,
+				fetch: async (url) => {
+					requests.push(url);
+					if (url === actionsJwks) return Response.json({ keys: [jwk] });
+					if (url === gitlabJwks) return Response.json({ keys: [gitlabJwk] });
+					throw Error('Unexpected JWKS URL');
+				},
+			});
+			const unknown = token({ iss: 'https://other.invalid' }, { jku: gitlabJwks });
+			const failure = yield* Effect.flip(verify(unknown));
+			expect(failure.reason).toBe('UnknownIssuer');
+			expect(JSON.stringify(failure)).not.toContain(unknown);
+			expect(requests).toEqual([]);
+
+			const first = yield* verify(token());
+			const second = yield* verify(Redacted.make(token({ repository: 'org/other' })));
+			const gitlab = yield* verify(gitlabToken());
+			expect(accepts(first, 'org/repo', policy.ref)).toBe(true);
+			expect(accepts(second, 'org/other', policy.ref)).toBe(true);
+			expect(accepts(gitlab, gitlabClaims.job_project_path, gitlabClaims.ref_path)).toBe(true);
+			expect(accepts(gitlab, 'group/another-project', gitlabClaims.ref_path)).toBe(false);
+			expect(accepts(gitlab, gitlabClaims.job_project_path, 'refs/tags/wrong')).toBe(false);
+			expect((yield* Effect.flip(verify(token(gitlabClaims)))).reason).toBe('InvalidToken');
+			expect((yield* Effect.flip(verify(gitlabToken({ iss: issuer })))).reason).toBe('InvalidToken');
+			expect(requests).toEqual([actionsJwks, gitlabJwks]);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});
+
+test('enforces exact audience, required claims, age, lifetime and clock tolerance', async () => {
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const verify = yield* makeOidcVerifier({
+				...publisherOptions,
+				fetch: async () => Response.json({ keys: [jwk] }),
+			});
+			for (const overrides of [
+				{ aud: 'wrong-audience' },
+				{ aud: [audience] },
+				{ exp: -6, iat: -30 },
+				{ exp: 0 },
+				{ exp: -1 },
+				{ iat: -66 },
+				{ nbf: 6 },
+				{ iat: 6 },
+				{ iat: undefined },
+				{ nbf: undefined },
+				{ exp: undefined },
+				{ jti: undefined },
+				{ sub: '' },
+				{ repository: undefined },
+			]) {
+				expect(yield* Effect.flip(verify(token(overrides)))).toBeInstanceOf(OidcVerificationError);
+			}
+			expect(yield* verify(token({ iat: 4, nbf: 4 }))).toHaveProperty('iat', 4);
+			expect(yield* verify(token({ iat: -65, exp: -4 }))).toHaveProperty('exp', -4);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});
+
+test('rejects duplicate issuer configuration and keeps the Actions API pinned to GitHub and one repository', async () => {
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const duplicate = yield* Effect.flip(
+				makeOidcVerifier({
+					...publisherOptions,
+					issuers: [publisherOptions.issuers[0], publisherOptions.issuers[0]],
+				}),
+			);
+			expect(duplicate.reason).toBe('InvalidConfiguration');
+			const verify = yield* makeActionsOidcVerifier({
+				...policy,
+				fetch: async (url) => {
+					expect(url).toBe(actionsJwks);
+					return Response.json({ keys: [jwk] });
+				},
+			});
+			expect((yield* Effect.flip(verify(gitlabToken()))).reason).toBe('InvalidToken');
+			expect((yield* Effect.flip(verify(token({ repository: 'org/other' })))).reason).toBe('ClaimMismatch');
+			expect((yield* verify(token())).repository).toBe(policy.repository);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
 });
