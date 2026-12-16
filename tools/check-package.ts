@@ -119,7 +119,7 @@ runMain(
 			const attributes = entry.endsWith('.json') ? " with { type: 'json' }" : '';
 			return `import * as entry${index} from '${name}'${attributes};`;
 		});
-		const consumers = ['native.ts', 'reads.ts', 'jose.ts'];
+		const consumers = ['native.ts', 'reads.ts', 'jose.ts', 'installation.ts'];
 		for (const file of consumers)
 			yield* fs.copyFile(join(root, 'test/consumer', file), join(temporary, file));
 		yield* fs.writeFileString(join(temporary, 'imports.ts'), imports.join('\n'));
@@ -160,6 +160,7 @@ runMain(
 		yield* runCommand('node', ['native.ts'], { cwd: temporary });
 		yield* runCommand('node', ['reads.ts', 'with-graphql'], { cwd: temporary });
 		yield* runCommand('node', ['jose.ts'], { cwd: temporary });
+		yield* runCommand('node', ['installation.ts'], { cwd: temporary });
 		yield* runCommand('node', ['imports.ts'], { cwd: temporary });
 		yield* Console.log(
 			`Packed consumer verified ${imports.length} exports and ${exampleFiles.length} README and guide examples`,
@@ -197,6 +198,7 @@ runMain(
 		yield* runCommand('node', ['native.ts'], { cwd: installed });
 		yield* runCommand('node', ['reads.ts', 'without-graphql'], { cwd: installed });
 		yield* runCommand('node', ['jose.ts'], { cwd: installed });
+		yield* runCommand('node', ['installation.ts'], { cwd: installed });
 		const bundle = yield* Effect.promise(() =>
 			Bun.build({
 				entrypoints: ['reads', 'actions', 'app', 'oauth', 'etag', 'webhooks'].map((name) =>

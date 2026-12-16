@@ -92,6 +92,20 @@ function compact(d: Definition): Definition {
 const components = Object.fromEntries(
 	Object.entries(spec.components.schemas).map(([k, v]) => [k, compact(v)]),
 );
+// Keep /app independent of the REST and webhook component bundles.
+const permissionFields = components['app-permissions'].properties;
+if (!permissionFields) throw Error('Missing app-permissions properties');
+const permissionLevels = Object.fromEntries(
+	Object.entries(permissionFields).map(([name, field]) => {
+		if (!field.enum?.length || field.enum.some((level) => typeof level !== 'string'))
+			throw Error(`Expected permission levels for ${name}`);
+		return [name, field.enum];
+	}),
+);
+await write(
+	'app-permissions.ts',
+	`export const appPermissionLevels = ${JSON.stringify(permissionLevels)} as const;`,
+);
 const operations = Object.fromEntries(
 	routes.map((r) => {
 		const { parameters, response } = operationSchemas(spec, r);
@@ -110,5 +124,7 @@ execFileSync(process.execPath, [
 	'fmt',
 	'--no-script',
 	'--ignore-path=/dev/null',
-	...['endpoints.ts', 'routes.ts', 'webhook-names.ts', 'transport.ts'].map((f) => join(output, f)),
+	...['app-permissions.ts', 'endpoints.ts', 'routes.ts', 'webhook-names.ts', 'transport.ts'].map((f) =>
+		join(output, f),
+	),
 ]);
