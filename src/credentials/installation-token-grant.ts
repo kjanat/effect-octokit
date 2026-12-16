@@ -10,6 +10,7 @@ export const RepositoryFullName = Schema.String.check(
 );
 
 const grantErrorMessages = {
+	AuthorizationOverride: 'Strict installation authentication cannot be overridden',
 	InvalidScope: 'Invalid strict installation token request',
 	UnknownPermission: 'Unknown strict installation token permission',
 	InvalidPermissionLevel: 'Invalid access level for a strict installation token permission',
@@ -22,8 +23,14 @@ const grantErrorMessages = {
 export type InstallationTokenGrantErrorReason = keyof typeof grantErrorMessages;
 
 export class InstallationTokenGrantError extends GitHubError {
-	constructor(readonly reason: InstallationTokenGrantErrorReason) {
-		super({ message: grantErrorMessages[reason] });
+	constructor(
+		readonly reason: InstallationTokenGrantErrorReason,
+		requestId?: string,
+	) {
+		super({
+			message: grantErrorMessages[reason],
+			headers: requestId === undefined ? undefined : { 'x-github-request-id': requestId },
+		});
 		if (Object.hasOwn(grantErrorMessages, reason)) installationGrantReasons.set(this, reason);
 	}
 }
@@ -84,16 +91,19 @@ function compareRepositories(
 export const validateInstallationTokenGrant = Effect.fnUntraced(function* (
 	data: unknown,
 	request: StrictInstallationTokenRequest,
+	requestId: string | undefined,
 ) {
+	const failureFor = (reason: InstallationTokenGrantErrorReason) =>
+		new InstallationTokenGrantError(reason, requestId);
 	const { repositories, repository_selection } = yield* decodeRepositories(data).pipe(
-		Effect.mapError(() => new InstallationTokenGrantError('InvalidRepositoryGrant')),
+		Effect.mapError(() => failureFor('InvalidRepositoryGrant')),
 	);
-	if (repository_selection === 'all') return yield* new InstallationTokenGrantError('RepositoryMismatch');
+	if (repository_selection === 'all') return yield* failureFor('RepositoryMismatch');
 	const failure = compareRepositories(request.repositories, repositories);
-	if (failure) return yield* new InstallationTokenGrantError(failure);
+	if (failure) return yield* failureFor(failure);
 
 	const { permissions } = yield* decodePermissions(data).pipe(
-		Effect.mapError(() => new InstallationTokenGrantError('InvalidPermissionGrant')),
+		Effect.mapError(() => failureFor('InvalidPermissionGrant')),
 	);
 	const requested = request.permissions;
 	if (
@@ -104,5 +114,5 @@ export const validateInstallationTokenGrant = Effect.fnUntraced(function* (
 			([name, level]) => !Object.hasOwn(requested, name) && (name !== 'metadata' || level !== 'read'),
 		)
 	)
-		return yield* new InstallationTokenGrantError('PermissionMismatch');
+		return yield* failureFor('PermissionMismatch');
 });

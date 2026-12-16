@@ -33,7 +33,9 @@ After receiving a [verified webhook](webhooks.md), pass the event to `app.client
 
 Create the App once per process and reuse it across requests. Clients from the same App share a token for the same installation and scope. To restrict access, pass a scope such as `{ repositories: ['docs'], permissions: { contents: 'read' } }` as the second argument to `app.installation`.
 
-The cache expires tokens one minute before GitHub’s expiry time. After revocation, run `app.invalidateInstallationToken(id, scope)` with the same scope so the next request fetches a fresh token.
+The cache stops reusing tokens one minute before GitHub’s expiry time. The App checks the absolute expiry again after a shared write. If the token expires while the store is writing, everyone waiting for that mint receives a `GitHubError`. A later call can mint a fresh token.
+
+`installationToken`, `installation`, `installationLayer` and `invalidateInstallationToken` each take a snapshot of the request when called. Mutating a repository list or permissions object afterward cannot redirect a pending lookup or invalidation. Cache and network operations run when you execute the Effect. After revocation, run `app.invalidateInstallationToken(id, scope)` with the original scope so the next request fetches a fresh token.
 
 ## Validate a scoped grant
 
@@ -76,7 +78,13 @@ export function admissionCredentials(app: GitHubApp, installationId: number) {
 }
 ```
 
-For ID-only checks, use `repositories: { by: 'id', ids: [123456, 789012] }`. For name checks, use `repositories: { by: 'name', names: ['registry', 'docs'] }`. Clients and layers acquire the token when a request needs it.
+For ID-only checks, use `repositories: { by: 'id', ids: [123456, 789012] }`. For name checks, use `repositories: { by: 'name', names: ['registry', 'docs'] }`. Creating a client or building a layer checks the request shape. The App acquires a token only when an operation needs it.
+
+### Authentication on strict clients
+
+The App uses its JWT for the mint and the verified installation token for requests through `installation` and `installationLayer`. An explicit `Authorization` header in `clientOptions.headers` or request parameters fails with `AuthorizationOverride` before token acquisition. A `beforeRequest` hook can set other headers, but replacing or removing authorization stops that request before dispatch. A hook on the installation request runs after token acquisition, so a valid token may already be cached.
+
+These checks apply to the request the SDK hands to the transport. Use trusted `fetch`, `httpClient` and cache adapters that preserve the supplied credentials. The SDK cannot verify what a custom transport sends to GitHub.
 
 ### Choose permissions
 
@@ -98,6 +106,10 @@ The SDK generates both TypeScript completions and runtime checks from the same G
 - Before any cache or HTTP access, strict validation reports `UnknownPermission` for an unrecognized name, `InvalidPermissionLevel` for an unsupported level and `InvalidScope` for a missing permissions object or an invalid selection.
 - A GitHub HTTP refusal remains a `GitHubError` with its response status.
 - A successful response must identify exactly the requested repositories and permissions. A grant for all repositories fails even if the listed repositories match. A different grant produces `RepositoryMismatch` or `PermissionMismatch`. Missing or malformed grant details produce `InvalidRepositoryGrant` or `InvalidPermissionGrant`. Neither cache accepts a rejected token.
+
+A grant refusal is local. GitHub may already have issued a live token. The SDK discards it without returning it, retrying the mint or calling GitHub’s revocation endpoint. An explicit subsequent lookup can mint another token. Use `safeDiagnostic(error)` or `error.toWorkflowFailure()` to correlate the reason with GitHub’s `requestId` when available. They omit the token, grant details and other response headers.
+
+Operators decide whether to revoke credentials at GitHub. Cache invalidation only removes local and shared entries. GitHub’s [installation token revocation endpoint](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token) requires the token itself. A request ID helps with investigation and cannot revoke a discarded token.
 
 Equivalent strict requests reuse the same cache entry and can invalidate it. Each verification policy has its own entries in both caches. A plain scope continues to request restricted access with token and expiry checks. When you omit the scope, GitHub supplies the installation’s default access.
 
@@ -127,7 +139,9 @@ export function appFactory(storage: Storage) {
 }
 ```
 
-The client hashes the API base URL, App ID, installation ID and normalized request into the storage key. Only share a store between trusted clients. Records contain a plaintext bearer token and an `expiresAt` timestamp in Unix milliseconds. Restrict access, keep records out of logs and expire them at that timestamp. For Workers KV, serialize each record as JSON and return the decoded object on lookup. Return `null` or `undefined` for a miss.
+The client hashes the API base URL, App ID, installation ID and normalized request into the storage key. For strict entries the key also includes an SDK-owned validation revision. Maintainers increment it when a previously accepted grant could fail the new checks. During a rolling upgrade, each revision reads and invalidates only its own strict records. Let older records expire or remove them separately. Permissive keys omit this revision.
+
+Only share a store between trusted clients. Records contain a plaintext bearer token and an `expiresAt` timestamp in Unix milliseconds. Restrict access, keep records out of logs and expire them at that timestamp. For Workers KV, serialize each record as JSON and return the decoded object on lookup. Return `null` or `undefined` for a miss.
 
 Each lookup consults the store. Concurrent calls on one App share the pending lookup. A storage failure produces a `GitHubError`. Invalidation deletes the shared record. Create the factory once per storage owner. Apps using the same store object in one runtime serialize reads, minting, writes and invalidation per installation and normalized request. Different adapters and isolates have separate queues. Route all operations for each key through one Durable Object instance when multiple Workers share tokens. Storage consistency alone cannot order a pending write against deletion.
 

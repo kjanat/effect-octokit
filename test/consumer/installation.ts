@@ -61,12 +61,15 @@ const app = await run(
 					return Response.json({ authorization: new Headers(init.headers).get('authorization') });
 				}
 				mints++;
-				return Response.json({
-					token: `installation-${mints}`,
-					expires_at: new Date(Date.now() + 3_600_000).toISOString(),
-					repositories: [{ id: 42, full_name: 'owner/project' }],
-					permissions: request.permissions,
-				});
+				return Response.json(
+					{
+						token: `installation-${mints}`,
+						expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+						repositories: [{ id: 42, full_name: 'owner/project' }],
+						permissions: request.permissions,
+					},
+					{ headers: { 'x-github-request-id': 'REQ-123', 'set-cookie': 'private-cookie' } },
+				);
 			},
 		},
 	}),
@@ -95,6 +98,18 @@ assert.ok(failure instanceof InstallationTokenGrantError);
 assert.equal(failure.reason, 'RepositoryMismatch');
 assert.equal(safeDiagnostic(failure).reason, failure.reason);
 assert.equal(failure.toWorkflowFailure().reason, failure.reason);
+assert.equal(safeDiagnostic(failure).requestId, 'REQ-123');
+assert.equal(failure.toWorkflowFailure().requestId, 'REQ-123');
+assert.ok(!JSON.stringify(failure).includes('private-cookie'));
+const override = await run(
+	Effect.flip(
+		client.request('GET /installation/repositories', {
+			headers: { Authorization: 'Bearer override' },
+		}),
+	),
+);
+assert.ok(override instanceof InstallationTokenGrantError);
+assert.equal(override.reason, 'AuthorizationOverride');
 
 await run(app.installationToken(5, { ...request, repositories: { by: 'name', names: ['Project'] } }));
 await run(app.installationToken(5, { ...request, repositories: { by: 'id', ids: [42] } }));
