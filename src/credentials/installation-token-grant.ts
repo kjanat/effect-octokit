@@ -11,6 +11,8 @@ export const RepositoryFullName = Schema.String.check(
 
 const grantErrorMessages = {
 	InvalidScope: 'Invalid strict installation token request',
+	UnknownPermission: 'Unknown strict installation token permission',
+	InvalidPermissionLevel: 'Invalid access level for a strict installation token permission',
 	InvalidRepositoryGrant: 'GitHub returned missing or invalid installation token repository details',
 	RepositoryMismatch: 'GitHub installation token repository grant does not match the requested repositories',
 	InvalidPermissionGrant: 'GitHub returned missing or invalid installation token permission details',
@@ -28,6 +30,7 @@ export class InstallationTokenGrantError extends GitHubError {
 
 const decodeRepositories = Schema.decodeUnknownEffect(
 	Schema.Struct({
+		repository_selection: Schema.optionalKey(Schema.Literals(['all', 'selected'])),
 		repositories: Schema.Array(
 			Schema.Struct({
 				id: Schema.optional(RepositoryId),
@@ -82,9 +85,10 @@ export const validateInstallationTokenGrant = Effect.fnUntraced(function* (
 	data: unknown,
 	request: StrictInstallationTokenRequest,
 ) {
-	const { repositories } = yield* decodeRepositories(data).pipe(
+	const { repositories, repository_selection } = yield* decodeRepositories(data).pipe(
 		Effect.mapError(() => new InstallationTokenGrantError('InvalidRepositoryGrant')),
 	);
+	if (repository_selection === 'all') return yield* new InstallationTokenGrantError('RepositoryMismatch');
 	const failure = compareRepositories(request.repositories, repositories);
 	if (failure) return yield* new InstallationTokenGrantError(failure);
 

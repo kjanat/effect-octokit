@@ -1,4 +1,6 @@
 import { Array as Arr, Effect, Equal, Hash, Option, Order, Predicate, Schema } from 'effect';
+import { appPermissionLevels } from '../generated/app-permissions.ts';
+import type { Components } from '../generated/endpoints.ts';
 import { GitHubError } from '../http/model.ts';
 import {
 	hasDuplicates,
@@ -17,25 +19,34 @@ export type InstallationScope = typeof InstallationScope.Type;
 
 const InstallationId = Schema.Int.check(Schema.isGreaterThan(0));
 const RepositoryIdentity = Schema.Struct({ id: RepositoryId, fullName: RepositoryFullName });
-const StrictInstallationTokenRequest = Schema.Struct({
+const repositoryLimit = Schema.isMaxLength(500);
+const StrictRequest = Schema.Struct({
 	verification: Schema.Literal('strict'),
 	repositories: Schema.Union([
-		Schema.Struct({ by: Schema.Literal('id'), ids: Schema.NonEmptyArray(RepositoryId) }),
-		Schema.Struct({ by: Schema.Literal('name'), names: Schema.NonEmptyArray(RepositoryName) }),
-		Schema.Struct({ by: Schema.Literal('identity'), identities: Schema.NonEmptyArray(RepositoryIdentity) }),
+		Schema.Struct({
+			by: Schema.Literal('id'),
+			ids: Schema.NonEmptyArray(RepositoryId).check(repositoryLimit),
+		}),
+		Schema.Struct({
+			by: Schema.Literal('name'),
+			names: Schema.NonEmptyArray(RepositoryName).check(repositoryLimit),
+		}),
+		Schema.Struct({
+			by: Schema.Literal('identity'),
+			identities: Schema.NonEmptyArray(RepositoryIdentity).check(repositoryLimit),
+		}),
 	]),
-	permissions: Schema.Record(
-		Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]*$/u)),
-		Schema.Literals(['read', 'write', 'admin']),
-	),
+	permissions: Schema.Unknown,
 });
-export type StrictInstallationTokenRequest = typeof StrictInstallationTokenRequest.Type;
+export type StrictInstallationTokenRequest = Omit<typeof StrictRequest.Type, 'permissions'> & {
+	readonly permissions: Readonly<Components['app-permissions']>;
+};
 export type InstallationTokenRequest =
 	(InstallationScope & { readonly verification?: never }) | StrictInstallationTokenRequest;
 export type InstallationTokenArguments = [id: number, request?: InstallationTokenRequest];
 
 const decodeStrict = Schema.decodeUnknownOption(
-	Schema.Struct({ id: InstallationId, strict: StrictInstallationTokenRequest }),
+	Schema.Struct({ id: InstallationId, strict: StrictRequest }),
 	{ onExcessProperty: 'error' },
 );
 const decodePermissive = Schema.decodeUnknownOption(
@@ -109,6 +120,23 @@ function normalizeRepositories(repositories: StrictInstallationTokenRequest['rep
 	}
 }
 
+const levels: Readonly<Record<string, readonly string[]>> = appPermissionLevels;
+
+function normalizePermissions(input: unknown) {
+	if (!Predicate.isObject(input)) return 'InvalidScope';
+	// A Map or class instance must not silently become an empty permission set.
+	const prototype: unknown = Object.getPrototypeOf(input);
+	if (prototype !== null && (typeof prototype !== 'object' || Object.getPrototypeOf(prototype) !== null))
+		return 'InvalidScope';
+	const entries = Object.entries(input).sort(([a], [b]) => Order.String(a, b));
+	if (entries.length !== Reflect.ownKeys(input).length) return 'InvalidScope';
+	for (const [name, level] of entries) {
+		if (!Object.hasOwn(levels, name)) return 'UnknownPermission';
+		if (typeof level !== 'string' || !levels[name].includes(level)) return 'InvalidPermissionLevel';
+	}
+	return Object.fromEntries(entries) as StrictInstallationTokenRequest['permissions'];
+}
+
 const invalidScope = () => Effect.fail(new InstallationTokenGrantError('InvalidScope'));
 
 export function prepareInstallationRequest(...input: InstallationTokenArguments) {
@@ -120,9 +148,8 @@ export function prepareInstallationRequest(...input: InstallationTokenArguments)
 		if (Option.isNone(result)) return invalidScope();
 		const repositories = normalizeRepositories(result.value.strict.repositories);
 		if (!repositories) return invalidScope();
-		const permissions = Object.fromEntries(
-			Object.entries(result.value.strict.permissions).sort(([a], [b]) => Order.String(a, b)),
-		);
+		const permissions = normalizePermissions(result.value.strict.permissions);
+		if (typeof permissions === 'string') return Effect.fail(new InstallationTokenGrantError(permissions));
 		return Effect.succeed(
 			new PreparedInstallationRequest({
 				id,

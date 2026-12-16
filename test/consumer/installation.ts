@@ -12,11 +12,26 @@ const scope: InstallationScope = { repository_ids: [42], permissions: { actions:
 const request = {
 	verification: 'strict',
 	repositories: { by: 'identity', identities: [{ id: 42, fullName: 'Owner/Project' }] },
-	permissions: { actions: 'write' },
+	permissions: {
+		organization_events: 'read',
+		workflows: 'write',
+		actions: 'write',
+		repository_projects: 'admin',
+	},
 } satisfies StrictInstallationTokenRequest;
 
 export function invalidStrictRequests(app: GitHubApp) {
 	return [
+		// @ts-expect-error Read-only permission.
+		app.installationToken(5, { ...request, permissions: { organization_events: 'write' } }),
+		// @ts-expect-error Write-only permission.
+		app.installation(5, { ...request, permissions: { workflows: 'read' } }),
+		// @ts-expect-error Actions has no admin level.
+		app.installationLayer(5, { ...request, permissions: { actions: 'admin' } }),
+		// @ts-expect-error Project permissions have no owner level.
+		app.invalidateInstallationToken(5, { ...request, permissions: { repository_projects: 'owner' } }),
+		// @ts-expect-error Strict requests accept only known permission names.
+		app.installationToken(5, { ...request, permissions: { actions: 'read', future_name: 'read' } }),
 		// @ts-expect-error Strict requests must specify permissions.
 		app.installationToken(5, { verification: 'strict', repositories: { by: 'id', ids: [42] } }),
 		// @ts-expect-error Strict requests must pick a repository selector.
@@ -50,7 +65,7 @@ const app = await run(
 					token: `installation-${mints}`,
 					expires_at: new Date(Date.now() + 3_600_000).toISOString(),
 					repositories: [{ id: 42, full_name: 'owner/project' }],
-					permissions: scope.permissions,
+					permissions: request.permissions,
 				});
 			},
 		},
@@ -80,3 +95,8 @@ assert.ok(failure instanceof InstallationTokenGrantError);
 assert.equal(failure.reason, 'RepositoryMismatch');
 assert.equal(safeDiagnostic(failure).reason, failure.reason);
 assert.equal(failure.toWorkflowFailure().reason, failure.reason);
+
+await run(app.installationToken(5, { ...request, repositories: { by: 'name', names: ['Project'] } }));
+await run(app.installationToken(5, { ...request, repositories: { by: 'id', ids: [42] } }));
+await run(app.installationToken(5, { permissions: { future_name: 'manage' } }));
+assert.equal(mints, 8);

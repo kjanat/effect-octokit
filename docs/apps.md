@@ -37,7 +37,7 @@ The cache expires tokens one minute before GitHub’s expiry time. After revocat
 
 ## Validate a scoped grant
 
-Pass a `StrictInstallationTokenRequest` with `verification: 'strict'` as the second argument. Select a nonempty repository set by IDs, names or pinned ID and full-name pairs. Pinned requests send the IDs to GitHub and check the returned ID-to-name pairing. Repository names are case-insensitive.
+Pass a `StrictInstallationTokenRequest` with `verification: 'strict'` as the second argument. Select [1 to 500 repositories](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) by IDs, names or pinned ID and full-name pairs. Pinned requests send the IDs to GitHub and check the returned ID-to-name pairing. Repository names are case-insensitive.
 
 ```ts
 import type { GitHubApp, StrictInstallationTokenRequest } from '@kjanat/effect-octokit/app';
@@ -50,7 +50,12 @@ const request = {
     by: 'identity',
     identities: [{ id: 123456, fullName: 'example/registry' }],
   },
-  permissions: { actions: 'write' },
+  permissions: {
+    organization_events: 'read',
+    workflows: 'write',
+    actions: 'read',
+    repository_projects: 'admin',
+  },
 } satisfies StrictInstallationTokenRequest;
 
 export function admissionCredentials(app: GitHubApp, installationId: number) {
@@ -71,7 +76,28 @@ export function admissionCredentials(app: GitHubApp, installationId: number) {
 }
 ```
 
-For ID-only checks, use `repositories: { by: 'id', ids: [123456] }`. For name checks, use `repositories: { by: 'name', names: ['registry'] }`. Supply a permissions object with the exact access levels you expect. GitHub’s implicit `metadata: read` is allowed. Invalid requests fail locally with `InvalidScope`. A rejected response error identifies the repository or permission issue before either cache accepts the token. Clients and layers acquire the token when a request needs it.
+For ID-only checks, use `repositories: { by: 'id', ids: [123456, 789012] }`. For name checks, use `repositories: { by: 'name', names: ['registry', 'docs'] }`. Clients and layers acquire the token when a request needs it.
+
+### Choose permissions
+
+Request only the access the job needs. The example shows the four permission families in GitHub’s [`app-permissions` schema](https://github.com/github/rest-api-description/blob/0c949b6ae5e662b4f8bbb697f0a73bb543e400fc/descriptions/api.github.com/api.github.com.2026-03-10.json).
+
+| Permission            | Allowed levels           |
+| --------------------- | ------------------------ |
+| `organization_events` | `read`                   |
+| `workflows`           | `write`                  |
+| `actions`             | `read`, `write`          |
+| `repository_projects` | `read`, `write`, `admin` |
+
+Strict requests require an explicit `permissions` object. Use `{}` to accept only an empty grant or GitHub’s implicit `metadata: read`. If you request `metadata` explicitly, its level must match. GitHub determines which permissions the installation can grant.
+
+The SDK generates both TypeScript completions and runtime checks from the same GitHub.com REST version, `2026-03-10`. Setting `clientOptions.apiVersion` changes the request header and keeps the same local checks, including on Enterprise Server. For a newer permission, upgrade to an SDK whose generated definitions include it. A plain `InstallationScope` can forward other names and levels if you can forgo exact verification. Strict requests never fall back automatically.
+
+### Handle a refusal
+
+- Before any cache or HTTP access, strict validation reports `UnknownPermission` for an unrecognized name, `InvalidPermissionLevel` for an unsupported level and `InvalidScope` for a missing permissions object or an invalid selection.
+- A GitHub HTTP refusal remains a `GitHubError` with its response status.
+- A successful response must identify exactly the requested repositories and permissions. A grant for all repositories fails even if the listed repositories match. A different grant produces `RepositoryMismatch` or `PermissionMismatch`. Missing or malformed grant details produce `InvalidRepositoryGrant` or `InvalidPermissionGrant`. Neither cache accepts a rejected token.
 
 Equivalent strict requests reuse the same cache entry and can invalidate it. Each verification policy has its own entries in both caches. A plain scope continues to request restricted access with token and expiry checks. When you omit the scope, GitHub supplies the installation’s default access.
 
