@@ -1,20 +1,24 @@
 import { Cache, Clock, DateTime, Effect, Exit, Layer, Schema, Stream } from 'effect';
-import {
-	InstallationScope,
-	InstallationTokenGrantError,
-	InstallationTokenGrantPolicy,
-	validateInstallationTokenGrant,
-} from './credentials/installation-token-grant.ts';
+import { validateInstallationTokenGrant } from './credentials/installation-token-grant.ts';
+import type { InstallationTokenArguments } from './credentials/installation-token-request.ts';
+import { prepareInstallationRequest } from './credentials/installation-token-request.ts';
 import { installationTokenStorage } from './credentials/installation-token-store.ts';
 import type { AppCredentials } from './credentials/jwt.ts';
 import { appJwt, importAppPrivateKey } from './credentials/jwt.ts';
 import type { GitHubClient, GitHubOptions, Secret } from './index.ts';
 import { GitHub, GitHubError, makeGitHub } from './index.ts';
 
+export type { InstallationTokenGrantErrorReason } from './credentials/installation-token-grant.ts';
+export { InstallationTokenGrantError } from './credentials/installation-token-grant.ts';
+export type {
+	InstallationScope,
+	InstallationTokenRequest,
+	StrictInstallationTokenRequest,
+} from './credentials/installation-token-request.ts';
 export type { StoredInstallationToken } from './credentials/installation-token-store.ts';
 export { InstallationTokenStore } from './credentials/installation-token-store.ts';
-export type { AppCredentials, InstallationScope, InstallationTokenGrantPolicy };
-export { appJwt, InstallationTokenGrantError, importAppPrivateKey };
+export type { AppCredentials };
+export { appJwt, importAppPrivateKey };
 
 export type AppOptions = (
 	AppCredentials | { readonly appId?: string | number; readonly jwt: Effect.Effect<Secret, GitHubError> }
@@ -22,16 +26,6 @@ export type AppOptions = (
 	readonly clientOptions?: Omit<GitHubOptions, 'auth' | 'token'>;
 	readonly webBaseUrl?: string;
 };
-
-const decodeCacheKey = Schema.decodeUnknownEffect(
-	Schema.fromJsonString(
-		Schema.Struct({
-			id: Schema.Int.check(Schema.isGreaterThan(0)),
-			scope: InstallationScope,
-			grantPolicy: Schema.optional(InstallationTokenGrantPolicy),
-		}),
-	),
-);
 
 const decodeWebhookInstallation = Schema.decodeUnknownEffect(
 	Schema.Struct({
@@ -44,24 +38,6 @@ const decodeToken = Schema.decodeUnknownEffect(
 		expires_at: Schema.DateTimeUtcFromString,
 	}),
 );
-
-function cacheKey(id: number, scope: InstallationScope, grantPolicy?: InstallationTokenGrantPolicy) {
-	return JSON.stringify({
-		id,
-		scope: {
-			repositories: scope.repositories?.toSorted(),
-			repository_ids: scope.repository_ids?.toSorted(),
-			permissions:
-				scope.permissions &&
-				Object.fromEntries(Object.entries(scope.permissions).sort(([a], [b]) => a.localeCompare(b))),
-		},
-		grantPolicy: grantPolicy && {
-			expectedRepositories: grantPolicy.expectedRepositories
-				?.map(({ id, fullName }) => ({ id, fullName: fullName.toLowerCase() }))
-				.toSorted((a, b) => a.id - b.id || a.fullName.localeCompare(b.fullName)),
-		},
-	});
-}
 
 function installationPage(client: GitHubClient, webBaseUrl?: string) {
 	return Effect.fn('GitHub.installationUrl')(function* (options: { state?: string; targetId?: number } = {}) {
@@ -101,15 +77,12 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 		client.baseUrl,
 		overridesIdentity ? undefined : options.appId,
 	);
-	const lookup = Effect.fnUntraced(function* (key: string) {
-		const { id, scope, grantPolicy } = yield* decodeCacheKey(key).pipe(
-			Effect.mapError(() => new GitHubError({ message: 'Invalid GitHub installation or scope' })),
-		);
-		if (
-			grantPolicy &&
-			((!scope.repository_ids?.length && !scope.repositories?.length) || scope.permissions === undefined)
-		)
-			return yield* new InstallationTokenGrantError('InvalidScope');
+	type Request = Effect.Success<ReturnType<typeof prepareInstallationRequest>>;
+	const lookup = Effect.fnUntraced(function* (request: Request) {
+		const {
+			key,
+			data: { id, strict },
+		} = request;
 		const sharedKey = yield* storage ? storage.storageKey(key) : Effect.undefined;
 		if (storage && sharedKey) {
 			const token = yield* storage.read(sharedKey);
@@ -117,12 +90,12 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 		}
 		const { data } = yield* client.raw('POST /app/installations/{installation_id}/access_tokens', {
 			installation_id: id,
-			data: scope,
+			data: request.toScope(),
 		});
 		const parsed = yield* decodeToken(data).pipe(
 			Effect.mapError(() => new GitHubError({ message: 'Invalid GitHub installation token' })),
 		);
-		if (grantPolicy) yield* validateInstallationTokenGrant(data, scope, grantPolicy);
+		if (strict) yield* validateInstallationTokenGrant(data, strict);
 		const now = yield* Clock.currentTimeMillis;
 		const remaining = DateTime.toEpochMillis(parsed.expires_at) - now;
 		if (remaining <= 0)
@@ -135,31 +108,26 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 		return { token: parsed.token, ttl: storage ? 0 : ttl };
 	});
 	const tokens = yield* Cache.makeWith(
-		(key: string) => (storage ? storage.exclusive(key, lookup(key)) : lookup(key)),
+		(request: Request) => (storage ? storage.exclusive(request.key, lookup(request)) : lookup(request)),
 		{
 			// Shared entries expire on completion. Coalesce all pending requests within this App.
 			capacity: storage ? Number.POSITIVE_INFINITY : 1000,
 			timeToLive: (result) => (Exit.isSuccess(result) ? result.value.ttl : 0),
 		},
 	);
-	const installationToken = (
-		id: number,
-		scope: InstallationScope = {},
-		policy?: InstallationTokenGrantPolicy,
-	) => Cache.get(tokens, cacheKey(id, scope, policy)).pipe(Effect.map((entry) => entry.token));
-	const invalidateInstallationToken = Effect.fnUntraced(function* (
-		id: number,
-		scope: InstallationScope = {},
-		policy?: InstallationTokenGrantPolicy,
-	) {
-		const key = cacheKey(id, scope, policy);
+	const installationToken = (...input: InstallationTokenArguments) =>
+		Effect.flatMap(prepareInstallationRequest(...input), (request) =>
+			Cache.get(tokens, request).pipe(Effect.map((entry) => entry.token)),
+		);
+	const invalidateInstallationToken = Effect.fnUntraced(function* (...input: InstallationTokenArguments) {
+		const request = yield* prepareInstallationRequest(...input);
 		if (storage) {
-			yield* storage.exclusive(key, Effect.flatMap(storage.storageKey(key), storage.remove));
+			yield* storage.exclusive(request.key, Effect.flatMap(storage.storageKey(request.key), storage.remove));
 		}
-		yield* Cache.invalidate(tokens, key);
+		yield* Cache.invalidate(tokens, request);
 	});
-	const installation = (id: number, scope: InstallationScope = {}, policy?: InstallationTokenGrantPolicy) =>
-		makeGitHub({ ...options.clientOptions, token: installationToken(id, scope, policy) });
+	const installation = (...input: InstallationTokenArguments) =>
+		makeGitHub({ ...options.clientOptions, token: installationToken(...input) });
 	const installations = client
 		.items('GET /app/installations', { per_page: 100 })
 		.pipe(
@@ -183,8 +151,7 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 		installation,
 		installationToken,
 		invalidateInstallationToken,
-		installationLayer: (id: number, scope?: InstallationScope, policy?: InstallationTokenGrantPolicy) =>
-			Layer.effect(GitHub, installation(id, scope, policy)),
+		installationLayer: (...input: InstallationTokenArguments) => Layer.effect(GitHub, installation(...input)),
 		installationUrl: installationPage(client, options.webBaseUrl),
 		installations,
 		repositories,

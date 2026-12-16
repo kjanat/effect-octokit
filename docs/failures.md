@@ -32,7 +32,7 @@ console.log(await Effect.runPromise(lookup.pipe(Effect.provide(layer))));
 
 ## Diagnose the failure
 
-`safeDiagnostic(error)` returns only `_tag`, `status` and `requestId`. The ID comes from GitHub’s `x-github-request-id` response header. A transport failure can leave both the status and the ID undefined. Keep the full error inside your program because `data`, `headers` and `cause` can contain private information.
+`safeDiagnostic(error)` returns `_tag`, `status` and `requestId`. For [strict installation grants](apps.md#validate-a-scoped-grant), it also returns the safe failure `reason`. The ID comes from GitHub’s `x-github-request-id` response header. A transport failure can leave both the status and the ID undefined. Keep the full error inside your program because `data`, `headers` and `cause` can contain private information.
 
 ## Limit error bodies
 
@@ -63,7 +63,7 @@ Read `error.kind`, `error.isRetryable` and `error.retryAfterMs` when you control
 
 ## Save a failure in a workflow
 
-`error.toWorkflowFailure()` returns a plain object with the three diagnostic fields plus `kind`, `isRetryable` and `retryAfterMs`. Pass the one-based attempt number to `error.toWorkflowFailure(attempt)` to double the fallback for each retry. Invalid attempt numbers (nonpositive, fractional, unsafe or non-finite) use attempt one. Exponential fallback stops at 2,147,483,647 ms. Explicit server delays retain their full duration in both the client and workflow projection. Effect splits long sleeps automatically. If you use JavaScript timers directly, sleep in chunks of at most 2,147,483,647 ms until the full interval has elapsed. You can pass the result to `structuredClone` even if the original error contains a function or a symbol. Use the [Worker example](workers.md) to stop terminal failures with `NonRetryableError` and schedule the next read with `step.sleep()`.
+`error.toWorkflowFailure()` returns a plain object with the diagnostic fields plus `kind`, `isRetryable` and `retryAfterMs`. Pass the one-based attempt number to `error.toWorkflowFailure(attempt)` to double the fallback for each retry. Invalid attempt numbers (nonpositive, fractional, unsafe or non-finite) use attempt one. Exponential fallback stops at 2,147,483,647 ms. Explicit server delays retain their full duration in both the client and workflow projection. Effect splits long sleeps automatically. If you use JavaScript timers directly, sleep in chunks of at most 2,147,483,647 ms until the full interval has elapsed. You can pass the result to `structuredClone` even if the original error contains a function or a symbol. Use the [Worker example](workers.md) to stop terminal failures with `NonRetryableError` and schedule the next read with `step.sleep()`.
 
 [Make a request](start.md) · [Read multiple pages](pagination.md)
 
