@@ -35,6 +35,26 @@ Create the App once per process and reuse it across requests. Clients from the s
 
 The cache expires tokens one minute before GitHub’s expiry time. After revocation, run `app.invalidateInstallationToken(id, scope)` with the same scope so the next request fetches a fresh token.
 
+## Validate a scoped grant
+
+Pass a grant policy as the third argument to `installationToken`, `installation` or `installationLayer` to validate GitHub’s response before using or caching the token. Strict requests need at least one repository ID or name and an explicit permissions object.
+
+```ts
+import type { GitHubApp } from '@kjanat/effect-octokit/app';
+
+export function admissionToken(app: GitHubApp, installationId: number) {
+  return app.installationToken(
+    installationId,
+    { repository_ids: [123456], permissions: { actions: 'write' } },
+    { expectedRepositories: [{ id: 123456, fullName: 'example/registry' }] },
+  );
+}
+```
+
+Pass `{}` as the policy to verify the exact requested repository IDs or repository names and permission levels. Name matching is case-insensitive. Set `expectedRepositories` to also pin each numeric ID to its full `owner/repo` name. GitHub’s implicit `metadata: read` is allowed. A rejected grant yields an `InstallationTokenGrantError` with a `reason` and leaves both caches free of that token. Installation clients perform this check when they first need a token.
+
+Each strict policy has its own entries in both caches. Invalidate them with `app.invalidateInstallationToken(id, scope, policy)`. When you omit the policy, the client uses the existing token and expiry checks. When you omit both scope and policy, GitHub supplies the installation’s default access.
+
 ## Share tokens between Workers
 
 Provide `InstallationTokenStore` when you create the App to reuse tokens across isolates. The following adapter accepts a Durable Object storage binding with `get`, `put` and `delete` methods.
@@ -61,9 +81,9 @@ export function appFactory(storage: Storage) {
 }
 ```
 
-The client hashes the API base URL, App ID, installation ID and sorted scope into the storage key. Only share a store between trusted clients. Records contain a plaintext bearer token and an `expiresAt` timestamp in Unix milliseconds. Restrict access, keep records out of logs and expire them at that timestamp. For Workers KV, serialize each record as JSON and return the decoded object on lookup. Return `null` or `undefined` for a miss.
+The client hashes the API base URL, App ID, installation ID, sorted scope and any grant policy into the storage key. Only share a store between trusted clients. Records contain a plaintext bearer token and an `expiresAt` timestamp in Unix milliseconds. Restrict access, keep records out of logs and expire them at that timestamp. For Workers KV, serialize each record as JSON and return the decoded object on lookup. Return `null` or `undefined` for a miss.
 
-Each lookup consults the store. Concurrent calls on one App share the pending lookup. A storage failure produces a `GitHubError`. Invalidation deletes the shared record. Create the factory once per storage owner. Apps using the same store object in one runtime serialize reads, minting, writes and invalidation per installation and scope. Different adapters and isolates have separate queues. Route all operations for each key through one Durable Object instance when multiple Workers share tokens. Storage consistency alone cannot order a pending write against deletion.
+Each lookup consults the store. Concurrent calls on one App share the pending lookup. A storage failure produces a `GitHubError`. Invalidation deletes the shared record. Create the factory once per storage owner. Apps using the same store object in one runtime serialize reads, minting, writes and invalidation per installation, scope and grant policy. Different adapters and isolates have separate queues. Route all operations for each key through one Durable Object instance when multiple Workers share tokens. Storage consistency alone cannot order a pending write against deletion.
 
 If you supply a custom `jwt` Effect, also supply its stable `appId` to enable shared storage. Clients with an injected `httpClient`, a `beforeRequest` hook or an explicit authorization header keep tokens local. A custom `fetch` can still use shared storage. If it replaces credentials, provide a separate store for each identity.
 
