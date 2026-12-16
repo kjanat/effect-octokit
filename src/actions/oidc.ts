@@ -1,14 +1,17 @@
 import { Clock, Config, Data, Effect, Redacted, Schema } from 'effect';
-import type { OidcVerificationError } from '../credentials/oidc.ts';
-import {
-	decodeOidcClaims,
-	makeRs256OidcVerifier,
-	OidcMetadata,
-	oidcTokenValue,
-} from '../credentials/oidc.ts';
+import type { OidcVerificationError, SignedOidcClaims } from '../credentials/oidc.ts';
+import { decodeOidcClaims, makeRs256OidcVerifier, oidcTokenValue } from '../credentials/oidc.ts';
 import type { GitHubOptions, Secret } from '../index.ts';
 
-const issuer = 'https://token.actions.githubusercontent.com';
+import {
+	ActionsOidcClaims,
+	actionsOidcIssuer as issuer,
+	RepositoryBoundActionsOidcClaims,
+} from './oidc-claims.ts';
+
+export type { ActionsOidcConditions } from './oidc-claims.ts';
+export { ActionsOidcClaims, actionsOidcPolicy } from './oidc-claims.ts';
+
 type Transport = Pick<GitHubOptions, 'fetch'>;
 
 export class ActionsOidcError extends Data.TaggedError('ActionsOidcError')<{
@@ -68,37 +71,25 @@ export const requestActionsOidcToken = Effect.fn('GitHub.requestActionsOidcToken
 	});
 });
 
-const Claims = Schema.Struct({
-	...OidcMetadata.fields,
-	iss: Schema.Literal(issuer),
-	// The Actions contract uses integer NumericDates.
-	iat: Schema.Int,
-	nbf: Schema.Int,
-	exp: Schema.Int,
-	repository: Schema.NonEmptyString,
-	repository_id: Schema.NonEmptyString,
-	repository_owner_id: Schema.NonEmptyString,
-	ref: Schema.NonEmptyString,
-	sha: Schema.NonEmptyString,
-	run_id: Schema.NonEmptyString,
-	run_attempt: Schema.NonEmptyString,
-	workflow_ref: Schema.NonEmptyString,
-	workflow_sha: Schema.NonEmptyString,
-	event_name: Schema.NonEmptyString,
-	job_workflow_ref: Schema.optional(Schema.NonEmptyString),
-	job_workflow_sha: Schema.optional(Schema.NonEmptyString),
-	environment: Schema.optional(Schema.NonEmptyString),
-});
-export type ActionsOidcClaims = typeof Claims.Type;
-export interface ActionsOidcVerifierOptions extends Transport {
+export interface ActionsOidcIdentityVerifierOptions extends Transport {
 	readonly audience: string;
+}
+
+export interface ActionsOidcIdentity {
+	readonly claims: ActionsOidcClaims;
+	/** Original signed values, including additional and repository property claims. */
+	readonly signedClaims: SignedOidcClaims;
+}
+
+export interface ActionsOidcVerifierOptions extends ActionsOidcIdentityVerifierOptions {
 	readonly repository: string;
 	readonly repositoryId?: string;
 	readonly ref?: string;
 	readonly workflowRef?: string;
 }
 
-const decodeClaims = decodeOidcClaims(Claims);
+const decodeIdentityClaims = decodeOidcClaims(ActionsOidcClaims);
+const decodeRepositoryClaims = decodeOidcClaims(RepositoryBoundActionsOidcClaims);
 
 function actionsVerificationFailure(error: OidcVerificationError) {
 	switch (error.reason) {
@@ -116,19 +107,38 @@ function actionsVerificationFailure(error: OidcVerificationError) {
 	}
 }
 
-export const makeActionsOidcVerifier = Effect.fn('GitHub.makeActionsOidcVerifier')(function* (
-	options: ActionsOidcVerifierOptions,
-) {
-	if (!options.audience.trim() || !options.repository.trim()) return yield* invalidConfiguration();
+const actionsOidcVerification = Effect.fnUntraced(function* (options: ActionsOidcIdentityVerifierOptions) {
+	if (!options.audience.trim()) return yield* invalidConfiguration();
 	const clock = yield* Clock.Clock;
-	// Preserve the Actions freshness policy using the signed times and zero clock tolerance.
-	const verify = makeRs256OidcVerifier(`${issuer}/.well-known/jwks`, options.fetch, clock, {
+	// Both Actions helpers use the signed validity times and zero clock tolerance.
+	return makeRs256OidcVerifier(`${issuer}/.well-known/jwks`, options.fetch, clock, {
 		issuer,
 		audience: options.audience,
 	});
+});
+
+/** Verifies the pinned Actions issuer and audience. Apply the caller's trust policy to the result. */
+export const makeActionsOidcIdentityVerifier = Effect.fn('GitHub.makeActionsOidcIdentityVerifier')(function* (
+	options: ActionsOidcIdentityVerifierOptions,
+) {
+	const verify = yield* actionsOidcVerification(options);
+	return Effect.fn('GitHub.verifyActionsOidcIdentity')(function* (
+		token: Secret,
+	): Effect.fn.Return<ActionsOidcIdentity, OidcVerificationError> {
+		const { claims: signedClaims } = yield* verify(oidcTokenValue(token));
+		const claims = yield* decodeIdentityClaims(signedClaims);
+		return { claims, signedClaims };
+	}, Effect.mapError(actionsVerificationFailure));
+});
+
+export const makeActionsOidcVerifier = Effect.fn('GitHub.makeActionsOidcVerifier')(function* (
+	options: ActionsOidcVerifierOptions,
+) {
+	if (!options.repository.trim()) return yield* invalidConfiguration();
+	const verify = yield* actionsOidcVerification(options);
 	return Effect.fn('GitHub.verifyActionsOidcToken')(function* (token: Secret) {
 		const claims = yield* verify(oidcTokenValue(token)).pipe(
-			Effect.flatMap((verified) => decodeClaims(verified.claims)),
+			Effect.flatMap((verified) => decodeRepositoryClaims(verified.claims)),
 			Effect.mapError(actionsVerificationFailure),
 		);
 		if (

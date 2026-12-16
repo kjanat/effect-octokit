@@ -68,15 +68,61 @@ Cloudflare ties network I/O to the request that starts it. Register verification
 
 Each verifier shares concurrent key requests and caches GitHub’s keys for up to five minutes. It respects shorter cache lifetimes and refuses redirects. The resolver waits at least 30 seconds between request starts, including after a failed request or when a new key ID appears. An unknown key during this interval produces `UnknownKey` while the cached set is fresh. An unavailable or expired set produces `KeyRequestFailed` when a refresh cannot run. Both helpers accept a custom `fetch` function for testing.
 
+## Authorize Actions identities with claim policies
+
+Use `makeActionsOidcIdentityVerifier` to verify GitHub’s pinned issuer and your audience once, then evaluate the verified claims against your application’s policies. `ActionsOidcClaims` is the provider schema and the type of the decoded claims. The identity also carries the original `signedClaims`, including custom properties and future fields.
+
+Conditions use GitHub’s wire claim names. Use a value for an exact match, an array for membership, `{ presence: 'required' }` or `{ presence: 'absent' }` for presence checks, and `{ test: predicate }` for a typed value predicate. A value condition requires the claim to be present. All conditions in one policy must pass. Compose policies with Effect’s `Predicate.and` and `Predicate.or`.
+
+```ts
+import { actionsOidcPolicy, makeActionsOidcIdentityVerifier } from '@kjanat/effect-octokit/actions';
+import { Effect, Predicate } from 'effect';
+
+const verify = await Effect.runPromise(
+  makeActionsOidcIdentityVerifier({
+    audience: 'https://worker.example.com/deploy',
+  }),
+);
+
+const release = actionsOidcPolicy({
+  repository_owner_id: '6353477',
+  repository_visibility: 'public',
+  ref_type: 'tag',
+  ref_protected: 'true',
+  runner_environment: 'github-hosted',
+  environment: 'production',
+  event_name: ['push', 'workflow_dispatch'],
+  job_workflow_ref: { presence: 'required' },
+});
+const automation = actionsOidcPolicy({
+  job_workflow_ref: {
+    test: (ref) => ref.startsWith('example/automation/.github/workflows/release.yml@'),
+  },
+  repo_property_team: 'release-engineering',
+});
+const acceptsRelease = Predicate.and(release, automation);
+
+export function authorizeRelease(token: string) {
+  return verify(token).pipe(
+    Effect.map((identity) => (acceptsRelease(identity.claims) ? identity : undefined)),
+  );
+}
+```
+
+`head_ref` and `base_ref` can be empty strings outside pull requests. ID and run counter claims are strings. GitHub sends repository property values as strings, including boolean values and comma-separated selections. The verifier treats `sub` as the signed string so default, customized and immutable subjects can all be matched exactly. [GitHub claims and subject formats](https://docs.github.com/en/actions/reference/security/oidc) · [Representative token](https://docs.github.com/en/actions/concepts/security/openid-connect#understanding-the-oidc-token)
+
+The schema models all 36 advertised claims. Conditional fields and additional fields whose presence GitHub does not specify remain optional. `issuer_scope`, `enterprise`, `enterprise_id` and `environment_node_id` use opaque strings when present. Run `bun tools/check-actions-oidc-discovery.ts` to compare the checked-in snapshot with GitHub’s current claim list, issuer, JWKS URL and signing algorithms. Verification and ordinary tests use configured URLs and offline fixtures. [Discovery document](https://token.actions.githubusercontent.com/.well-known/openid-configuration)
+
 ## Accept GitHub Actions and GitLab CI publishers
 
 Use `makeWorkloadOidcVerifier` from `@kjanat/effect-octokit/oidc` for the strict workload identity profile. It works independently of the GitHub client. The Effect adapter uses `micro509/jose` for signature verification, remote key resolution and refresh.
 
 Declare each provider once with its trusted issuer, JWKS URL and claims schema. Create the verifier once so publishers from the same issuer reuse its key resolver. Unknown issuers fail before key lookup. The verifier requires an RS256 signature and key ID. The JWT type header may be absent or exactly `JWT`. It checks the signed issuer, a single exact audience string and the required `sub`, `jti`, `iat`, `nbf` and `exp` claims. It accepts finite numeric timestamps and requires expiration after issuance. Set a positive maximum age and optional clock tolerance in seconds.
 
-The returned `provider` narrows `claims` to that provider’s decoder output. The result also contains verified standard `metadata`, which you can use for replay checks even when the provider decoder projects or transforms fields. Supply the repository or project ID from your application’s publisher record.
+The returned `provider` narrows `claims` to that provider’s decoder output. The result also contains verified standard `metadata`, which you can use for replay checks even when the provider decoder projects or transforms fields. The separate `signedClaims` field carries the original signed payload, including claims omitted by the projection. Supply the repository or project ID from your application’s publisher record.
 
 ```ts
+import { ActionsOidcClaims } from '@kjanat/effect-octokit/actions';
 import { makeWorkloadOidcVerifier } from '@kjanat/effect-octokit/oidc';
 import { Effect, Schema } from 'effect';
 
@@ -93,12 +139,7 @@ const verify = await Effect.runPromise(
       github: {
         issuer: github,
         jwksUrl: `${github}/.well-known/jwks`,
-        claims: Schema.Struct({
-          repository: text,
-          repository_id: text,
-          ref: text,
-          workflow_ref: text,
-        }),
+        claims: ActionsOidcClaims,
       },
       gitlab: {
         issuer: gitlab,

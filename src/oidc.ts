@@ -2,6 +2,7 @@ import type { Redacted } from 'effect';
 import { Clock, Effect, Predicate, Schema } from 'effect';
 import type { JwksTransport } from 'micro509/jose';
 import { decodeJwtUnverified, MAX_CLOCK_TOLERANCE_SECONDS } from 'micro509/jose';
+import type { SignedOidcClaims } from './credentials/oidc.ts';
 import {
 	decodeOidcClaims,
 	invalidOidcToken,
@@ -28,6 +29,7 @@ export type WorkloadOidcIdentity<Issuers extends WorkloadIssuers> = {
 		readonly provider: `${Provider}`;
 		readonly metadata: WorkloadOidcMetadata;
 		readonly claims: Issuers[Provider]['claims']['Type'];
+		readonly signedClaims: SignedOidcClaims;
 	};
 }[ProviderKey<Issuers>];
 
@@ -99,9 +101,10 @@ export const makeWorkloadOidcVerifier = Effect.fn('makeWorkloadOidcVerifier')(fu
 				const metadata = yield* decodeMetadata(verified.registered);
 				if (metadata.exp <= metadata.iat)
 					return yield* new OidcVerificationError({ reason: 'ClaimMismatch' });
-				const claims = yield* decode(verified.claims);
+				const signedClaims = verified.claims;
+				const claims = yield* decode(structuredClone(signedClaims));
 				// Each stored verifier closes over the decoder from its own provider entry.
-				return { provider, metadata, claims } as WorkloadOidcIdentity<Issuers>;
+				return { provider, metadata, claims, signedClaims } as WorkloadOidcIdentity<Issuers>;
 			}),
 		);
 	}

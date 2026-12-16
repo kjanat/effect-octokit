@@ -51,7 +51,8 @@ const signedGithub = (overrides: object = {}) =>
 	github.token({ ...githubMetadata, ...githubClaims, ...overrides });
 const signedGitlab = (overrides: object = {}) =>
 	gitlab.token({ ...gitlabMetadata, ...gitlabClaims, ...overrides });
-const signedBuild = build.token({ ...buildMetadata, ...buildClaims });
+const future = { labels: ['signed'] };
+const signedBuild = build.token({ ...buildMetadata, ...buildClaims, future });
 
 function acceptsPublisher(identity: WorkloadOidcIdentity<typeof issuers>, project: string, ref: string) {
 	switch (identity.provider) {
@@ -107,11 +108,17 @@ test('routes disjoint claims to each configured provider and shares only that is
 			expect(acceptsPublisher(project, gitlabClaims.job_project_path, gitlabClaims.ref_path)).toBe(true);
 			expect(acceptsPublisher(project, 'group/another-project', gitlabClaims.ref_path)).toBe(false);
 			expect(acceptsPublisher(project, gitlabClaims.job_project_path, 'refs/tags/wrong')).toBe(false);
-			expect(project).toEqual({ provider: 'gitlab', claims: gitlabClaims, metadata: gitlabMetadata });
+			expect(project).toEqual({
+				provider: 'gitlab',
+				claims: gitlabClaims,
+				metadata: gitlabMetadata,
+				signedClaims: { ...gitlabMetadata, ...gitlabClaims },
+			});
 			expect(third).toEqual({
 				provider: 'build',
 				claims: { ...buildClaims, jti: 123 },
 				metadata: buildMetadata,
+				signedClaims: { ...buildMetadata, ...buildClaims, future },
 			});
 			if (third.provider !== 'build') throw Error('Expected build identity');
 			expect(third.claims.jti.toFixed(0)).toBe(third.metadata.jti);
@@ -148,6 +155,7 @@ test('retains verified metadata for a project-only projection and redacts failin
 				provider: 'build',
 				metadata: buildMetadata,
 				claims: buildClaims,
+				signedClaims: { ...buildMetadata, ...buildClaims, future },
 			});
 
 			const failingProject = Schema.String.pipe(

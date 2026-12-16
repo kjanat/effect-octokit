@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign, verify } from 'node:crypto';
-import { makeActionsOidcVerifier, requestActionsOidcToken } from '@kjanat/effect-octokit/actions';
+import {
+	ActionsOidcClaims,
+	actionsOidcPolicy,
+	makeActionsOidcIdentityVerifier,
+	makeActionsOidcVerifier,
+	requestActionsOidcToken,
+} from '@kjanat/effect-octokit/actions';
 import { appJwt, importAppPrivateKey, makeApp } from '@kjanat/effect-octokit/app';
 import { makeWorkloadOidcVerifier } from '@kjanat/effect-octokit/oidc';
 import { ConfigProvider, Effect, Redacted, Schema } from 'effect';
@@ -91,7 +97,7 @@ const workloadIssuers = {
 	github: {
 		issuer,
 		jwksUrl: `${issuer}/.well-known/jwks`,
-		claims: Schema.Struct({ repository: Schema.String }),
+		claims: ActionsOidcClaims,
 	},
 	gitlab: {
 		issuer: gitlabIssuer,
@@ -131,6 +137,7 @@ const githubIdentity = await run(
 	verifyWorkload(
 		signWorkload(
 			{
+				...claims,
 				...standard,
 				iss: issuer,
 				sub: 'repo:example/project',
@@ -146,6 +153,7 @@ const secondGitHubIdentity = await run(
 	verifyWorkload(
 		signWorkload(
 			{
+				...claims,
 				...standard,
 				iss: issuer,
 				sub: 'repo:example/other',
@@ -217,3 +225,54 @@ export const checkMissingDecoder = makeWorkloadOidcVerifier({
 		build: { issuer: buildIssuer, jwksUrl: workloadIssuers.build.jwksUrl },
 	},
 });
+
+const verifyActionsIdentity = await run(
+	makeActionsOidcIdentityVerifier({
+		audience: 'registry',
+		fetch: async () => Response.json({ keys: [jwk] }),
+	}),
+);
+const fullActionsIdentity = await run(
+	verifyActionsIdentity(
+		signWorkload(
+			{
+				...claims,
+				...standard,
+				ref_protected: 'true',
+				repository_visibility: 'public',
+				run_number: '10',
+				runner_environment: 'github-hosted',
+				repo_property_team: 'platform',
+				future_addition: ['signed'],
+			},
+			privateKey,
+		),
+	),
+);
+const protection: 'true' | 'false' | undefined = fullActionsIdentity.claims.ref_protected;
+assert.equal(protection, 'true');
+assert.equal(fullActionsIdentity.claims.run_number, '10');
+assert.deepEqual(fullActionsIdentity.signedClaims.future_addition, ['signed']);
+assert.ok(
+	actionsOidcPolicy({
+		ref_protected: 'true',
+		event_name: ['push', 'workflow_dispatch'],
+		runner_environment: { presence: 'required' },
+		repo_property_team: { test: (team) => team.startsWith('platform') },
+	})(fullActionsIdentity.claims),
+);
+
+export const invalidActionsPolicies = [
+	// @ts-expect-error Claim names use GitHub's wire spelling.
+	actionsOidcPolicy({ runnerEnvironment: 'github-hosted' }),
+	// @ts-expect-error GitHub emits ref_protected as a string.
+	actionsOidcPolicy({ ref_protected: true }),
+	// @ts-expect-error Claim membership must use values from the same claim type.
+	actionsOidcPolicy({ repository_visibility: ['public', 'external'] }),
+	// @ts-expect-error GitHub's run number is a string.
+	actionsOidcPolicy({ run_number: { test: (number: number) => number > 0 } }),
+	// @ts-expect-error Repository property values are strings.
+	actionsOidcPolicy({ repo_property_team: [42] }),
+	// @ts-expect-error The signed audience is a required claim.
+	actionsOidcPolicy({ aud: { presence: 'absent' } }),
+];

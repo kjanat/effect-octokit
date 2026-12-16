@@ -1,7 +1,9 @@
 import type { Clock } from 'effect';
 import { Data, Effect, Redacted, Schema } from 'effect';
-import type { JwksTransport, JwtClaimsPolicy, VerifyJwtErrorCode } from 'micro509/jose';
+import type { JsonValue, JwksTransport, JwtClaimsPolicy, VerifyJwtErrorCode } from 'micro509/jose';
 import { createRemoteJwksKeyResolver, verifyJwt } from 'micro509/jose';
+
+export type SignedOidcClaims = Readonly<Record<string, JsonValue | undefined>>;
 
 export const OidcMetadata = Schema.Struct({
 	iss: Schema.NonEmptyString,
