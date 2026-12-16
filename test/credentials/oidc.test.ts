@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { ConfigProvider, Effect, Redacted } from 'effect';
 import { TestClock } from 'effect/testing';
 import { makeActionsOidcVerifier, requestActionsOidcToken } from '../../src/actions.ts';
+import { encodeClaims, oidcSigningFixture } from './oidc-fixtures.ts';
 
 const audience = 'https://worker.example/receive?a=1&b=2';
 const runner = 'https://runner.actions.githubusercontent.com/job?api-version=2&audience=stale';
@@ -89,12 +89,9 @@ const claims = {
 	run_attempt: '1',
 	event_name: 'push',
 } as const;
-const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'one', use: 'sig', alg: 'RS256' };
-const encode = (data: object) => Buffer.from(JSON.stringify(data)).toString('base64url');
+const { jwk, token: signToken } = oidcSigningFixture();
 function token(overrides: object = {}, header: object = {}) {
-	const input = `${encode({ kid: 'one', alg: 'RS256', typ: 'JWT', ...header })}.${encode({ ...claims, ...overrides })}`;
-	return `${input}.${sign('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url')}`;
+	return signToken({ ...claims, ...overrides }, header);
 }
 
 test('uses the pinned JWKS, shares concurrent fetches, throttles unknown keys and expires cached keys', async () => {
@@ -164,7 +161,7 @@ test('checks signatures, signed claims, times and policy on every call', async (
 				fetch: async () => Response.json({ keys: [jwk] }),
 			});
 			const original = token();
-			const forged = original.replace(encode(claims), encode({ ...claims, run_id: '90' }));
+			const forged = original.replace(encodeClaims(claims), encodeClaims({ ...claims, run_id: '90' }));
 			for (const jwt of [
 				forged,
 				'invalid',
@@ -305,4 +302,24 @@ test('interrupting the last verification cancels the JWKS request', async () => 
 	controller.abort();
 	expect((await verification)._tag).toBe('Failure');
 	expect(request.aborted).toBe(true);
+});
+
+test('keeps the Actions issuer, integer times and existing freshness rules', async () => {
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const verify = yield* makeActionsOidcVerifier({
+				...policy,
+				fetch: async (url) => {
+					expect(url).toBe(`${issuer}/.well-known/jwks`);
+					return Response.json({ keys: [jwk] });
+				},
+			});
+			expect(yield* verify(token({ iat: -86_400 }))).toEqual({ ...claims, iat: -86_400 });
+			for (const overrides of [{ iss: 'https://gitlab.com' }, { iat: -0.5 }, { nbf: -0.5 }, { exp: 60.5 }]) {
+				expect((yield* Effect.flip(verify(token(overrides)))).reason).toBe('InvalidToken');
+			}
+			expect((yield* Effect.flip(verify(token({ nbf: 0.1 })))).reason).toBe('ClaimMismatch');
+			expect((yield* Effect.flip(verify(token({ repository: 'org/other' })))).reason).toBe('ClaimMismatch');
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
 });

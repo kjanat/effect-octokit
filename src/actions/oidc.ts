@@ -1,9 +1,22 @@
 import { Clock, Config, Data, Effect, Redacted, Schema } from 'effect';
-import type { VerifyJwtErrorCode } from 'micro509/jose';
-import { createRemoteJwksKeyResolver, verifyJwt } from 'micro509/jose';
+import type { SignedOidcClaims } from '../credentials/oidc.ts';
+import {
+	decodeOidcClaims,
+	makeRs256OidcVerifier,
+	OidcVerificationError,
+	oidcTokenValue,
+} from '../credentials/oidc.ts';
 import type { GitHubOptions, Secret } from '../index.ts';
 
-const issuer = 'https://token.actions.githubusercontent.com';
+import {
+	ActionsOidcClaims,
+	actionsOidcIssuer as issuer,
+	RepositoryBoundActionsOidcClaims,
+} from './oidc-claims.ts';
+
+export type { ActionsOidcConditions } from './oidc-claims.ts';
+export { ActionsOidcClaims, actionsOidcPolicy } from './oidc-claims.ts';
+
 type Transport = Pick<GitHubOptions, 'fetch'>;
 
 export class ActionsOidcError extends Data.TaggedError('ActionsOidcError')<{
@@ -17,7 +30,6 @@ export class ActionsOidcError extends Data.TaggedError('ActionsOidcError')<{
 }> {}
 
 const invalidConfiguration = () => new ActionsOidcError({ reason: 'InvalidConfiguration' });
-const invalidToken = () => new ActionsOidcError({ reason: 'InvalidToken' });
 const requestTokenResponse = Schema.decodeUnknownSync(
 	Schema.Struct({
 		value: Schema.RedactedFromValue(Schema.NonEmptyString),
@@ -64,97 +76,76 @@ export const requestActionsOidcToken = Effect.fn('GitHub.requestActionsOidcToken
 	});
 });
 
-const Header = Schema.Struct({
-	kid: Schema.NonEmptyString,
-	crit: Schema.optional(Schema.Never),
-	b64: Schema.optional(Schema.Never),
-});
-const Claims = Schema.Struct({
-	iss: Schema.Literal(issuer),
-	sub: Schema.NonEmptyString,
-	aud: Schema.NonEmptyString,
-	iat: Schema.Int,
-	nbf: Schema.Int,
-	exp: Schema.Int,
-	jti: Schema.NonEmptyString,
-	repository: Schema.NonEmptyString,
-	repository_id: Schema.NonEmptyString,
-	repository_owner_id: Schema.NonEmptyString,
-	ref: Schema.NonEmptyString,
-	sha: Schema.NonEmptyString,
-	run_id: Schema.NonEmptyString,
-	run_attempt: Schema.NonEmptyString,
-	workflow_ref: Schema.NonEmptyString,
-	workflow_sha: Schema.NonEmptyString,
-	event_name: Schema.NonEmptyString,
-	job_workflow_ref: Schema.optional(Schema.NonEmptyString),
-	job_workflow_sha: Schema.optional(Schema.NonEmptyString),
-	environment: Schema.optional(Schema.NonEmptyString),
-});
-export type ActionsOidcClaims = typeof Claims.Type;
-export interface ActionsOidcVerifierOptions extends Transport {
+export interface ActionsOidcIdentityVerifierOptions extends Transport {
 	readonly audience: string;
+}
+
+export interface ActionsOidcIdentity {
+	readonly claims: ActionsOidcClaims;
+	/** Original signed values, including additional and repository property claims. */
+	readonly signedClaims: SignedOidcClaims;
+}
+
+export interface ActionsOidcVerifierOptions extends ActionsOidcIdentityVerifierOptions {
 	readonly repository: string;
 	readonly repositoryId?: string;
 	readonly ref?: string;
 	readonly workflowRef?: string;
 }
 
-const decodeClaims = Schema.decodeUnknownEffect(Claims);
-const validHeader = Schema.is(Header);
+const decodeIdentityClaims = decodeOidcClaims(ActionsOidcClaims);
+const decodeRepositoryClaims = decodeOidcClaims(RepositoryBoundActionsOidcClaims);
 
-function verificationFailure(code: VerifyJwtErrorCode) {
-	switch (code) {
-		case 'jwks_unavailable':
-		case 'jwks_malformed':
-		case 'key_resolution_failed':
-		case 'key_unsuitable':
-		case 'ambiguous_key':
+function repositoryVerificationFailure(error: OidcVerificationError) {
+	switch (error.reason) {
+		case 'JwksUnavailable':
+		case 'MalformedJwks':
+		case 'AmbiguousKey':
+		case 'UnsuitableKey':
+		case 'KeyResolutionFailed':
 			return new ActionsOidcError({ reason: 'KeyRequestFailed' });
-		case 'key_not_found':
-			return new ActionsOidcError({ reason: 'UnknownKey' });
-		case 'expired':
-		case 'not_yet_valid':
-		case 'issued_in_future':
-		case 'audience_mismatch':
-			return new ActionsOidcError({ reason: 'ClaimMismatch' });
+		case 'UnknownKey':
+		case 'ClaimMismatch':
+			return new ActionsOidcError({ reason: error.reason });
 		default:
-			return invalidToken();
+			return new ActionsOidcError({ reason: 'InvalidToken' });
 	}
 }
+
+const actionsOidcVerification = Effect.fnUntraced(function* (options: ActionsOidcIdentityVerifierOptions) {
+	if (!options.audience.trim()) return yield* new OidcVerificationError({ reason: 'InvalidConfiguration' });
+	const clock = yield* Clock.Clock;
+	// Both Actions helpers use the signed validity times and zero clock tolerance.
+	return makeRs256OidcVerifier(`${issuer}/.well-known/jwks`, options.fetch, clock, {
+		issuer,
+		audience: options.audience,
+	});
+});
+
+/** Verifies the pinned Actions issuer and audience. Apply the caller's trust policy to the result. */
+export const makeActionsOidcIdentityVerifier = Effect.fn('GitHub.makeActionsOidcIdentityVerifier')(function* (
+	options: ActionsOidcIdentityVerifierOptions,
+) {
+	const verify = yield* actionsOidcVerification(options);
+	return Effect.fn('GitHub.verifyActionsOidcIdentity')(function* (
+		token: Secret,
+	): Effect.fn.Return<ActionsOidcIdentity, OidcVerificationError> {
+		const { claims: signedClaims } = yield* verify(oidcTokenValue(token));
+		const claims = yield* decodeIdentityClaims(signedClaims);
+		return { claims, signedClaims };
+	});
+});
 
 export const makeActionsOidcVerifier = Effect.fn('GitHub.makeActionsOidcVerifier')(function* (
 	options: ActionsOidcVerifierOptions,
 ) {
-	if (!options.audience.trim() || !options.repository.trim()) return yield* invalidConfiguration();
-	const clock = yield* Clock.Clock;
-	const key = createRemoteJwksKeyResolver({
-		url: `${issuer}/.well-known/jwks`,
-		transport: options.fetch,
-		now: () => clock.currentTimeMillisUnsafe(),
-		defaultTtlMs: 300_000,
-		maxTtlMs: 300_000,
-		cooldownMs: 30_000,
-	});
+	if (!options.repository.trim()) return yield* invalidConfiguration();
+	const verify = yield* actionsOidcVerification(options).pipe(Effect.mapError(invalidConfiguration));
 	return Effect.fn('GitHub.verifyActionsOidcToken')(function* (token: Secret) {
-		const verified = yield* Effect.tryPromise({
-			try: (signal) =>
-				verifyJwt(typeof token === 'string' ? token : Redacted.value(token), {
-					algorithms: ['RS256'],
-					key,
-					tokenType: { ifPresent: 'JWT', match: 'exact' },
-					claims: {
-						issuer,
-						audience: options.audience,
-						now: () => new Date(clock.currentTimeMillisUnsafe()),
-					},
-					signal,
-				}),
-			catch: invalidToken,
-		});
-		if (!verified.ok) return yield* verificationFailure(verified.code);
-		if (!validHeader(verified.value.header.members)) return yield* invalidToken();
-		const claims = yield* decodeClaims(verified.value.claims).pipe(Effect.mapError(invalidToken));
+		const claims = yield* verify(oidcTokenValue(token)).pipe(
+			Effect.flatMap((verified) => decodeRepositoryClaims(verified.claims)),
+			Effect.mapError(repositoryVerificationFailure),
+		);
 		if (
 			claims.repository !== options.repository ||
 			(options.repositoryId !== undefined && claims.repository_id !== options.repositoryId) ||
