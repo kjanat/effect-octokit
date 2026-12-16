@@ -1,66 +1,88 @@
-import { Clock, Data, Effect, Redacted, Schema } from 'effect';
+import type { Redacted } from 'effect';
+import { Clock, Effect, Predicate, Schema } from 'effect';
+import type { JwksTransport } from 'micro509/jose';
 import { decodeJwtUnverified, MAX_CLOCK_TOLERANCE_SECONDS } from 'micro509/jose';
-import type { OidcVerificationFailure } from './credentials/oidc.ts';
-import { makeIssuerJwtVerifier } from './credentials/oidc.ts';
-import type { GitHubOptions, Secret } from './http/model.ts';
+import {
+	decodeOidcClaims,
+	invalidOidcToken,
+	makeRs256OidcVerifier,
+	OidcMetadata,
+	OidcVerificationError,
+	oidcTokenValue,
+} from './credentials/oidc.ts';
 
-/** Common signed OIDC claims. Extend this schema with the claims your authorization uses. */
-export const OidcClaims = Schema.Struct({
-	iss: Schema.NonEmptyString,
-	sub: Schema.NonEmptyString,
-	aud: Schema.NonEmptyString,
-	iat: Schema.Finite,
-	nbf: Schema.Finite,
-	exp: Schema.Finite,
-	jti: Schema.NonEmptyString,
-});
-export type OidcClaims = typeof OidcClaims.Type;
+export { OidcVerificationError };
+export type WorkloadOidcMetadata = typeof OidcMetadata.Type;
 
-export interface OidcIssuer {
+export interface WorkloadOidcIssuer {
 	readonly issuer: string;
 	readonly jwksUrl: string;
+	readonly claims: Schema.Decoder<unknown>;
 }
 
-export interface OidcVerifierOptions<Claims> extends Pick<GitHubOptions, 'fetch'> {
+type WorkloadIssuers = Readonly<Record<string, WorkloadOidcIssuer>>;
+type ProviderKey<Issuers> = keyof Issuers & (string | number);
+
+export type WorkloadOidcIdentity<Issuers extends WorkloadIssuers> = {
+	[Provider in ProviderKey<Issuers>]: {
+		readonly provider: `${Provider}`;
+		readonly metadata: WorkloadOidcMetadata;
+		readonly claims: Issuers[Provider]['claims']['Type'];
+	};
+}[ProviderKey<Issuers>];
+
+export interface WorkloadOidcVerifierOptions<Issuers extends WorkloadIssuers = WorkloadIssuers> {
 	readonly audience: string;
-	readonly issuers: readonly OidcIssuer[];
+	readonly issuers: Issuers;
 	readonly maxAgeSeconds: number;
 	readonly clockToleranceSeconds?: number;
-	readonly claims: Schema.Decoder<Claims>;
+	readonly fetch?: JwksTransport;
 }
 
-export class OidcVerificationError extends Data.TaggedError('OidcVerificationError')<{
-	readonly reason: OidcVerificationFailure | 'InvalidConfiguration' | 'UnknownIssuer';
-}> {}
-
 const invalidConfiguration = () => new OidcVerificationError({ reason: 'InvalidConfiguration' });
-const invalidToken = () => new OidcVerificationError({ reason: 'InvalidToken' });
-const decodeCommonClaims = Schema.decodeUnknownEffect(OidcClaims);
+const decodeMetadata = decodeOidcClaims(OidcMetadata);
+const decodeOptions = Schema.decodeUnknownEffect(
+	Schema.Struct({
+		audience: Schema.String.check(Schema.isPattern(/\S/u)),
+		maxAgeSeconds: Schema.Finite.check(Schema.isGreaterThan(0)),
+		clockToleranceSeconds: Schema.optional(
+			Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: MAX_CLOCK_TOLERANCE_SECONDS })),
+		),
+		issuers: Schema.Record(
+			Schema.String.check(Schema.isPattern(/\S/u)),
+			Schema.Struct({
+				issuer: Schema.String.check(Schema.isPattern(/^https:\/\/[^/?#@\\\s]+(?:\/[^?#\\\s]*)?$/u)),
+				jwksUrl: Schema.NonEmptyString,
+				claims: Schema.declare((input): input is WorkloadOidcIssuer['claims'] => Schema.isSchema(input)),
+			}),
+		),
+		fetch: Schema.optional(Schema.declare((input): input is JwksTransport => Predicate.isFunction(input))),
+	}),
+	{ onExcessProperty: 'error' },
+);
 
-export const makeOidcVerifier = Effect.fn('GitHub.makeOidcVerifier')(function* <Claims>(
-	options: OidcVerifierOptions<Claims>,
-) {
-	const { audience, maxAgeSeconds, clockToleranceSeconds = 0 } = options;
-	if (
-		!audience.trim() ||
-		!options.issuers.length ||
-		!Number.isFinite(maxAgeSeconds) ||
-		maxAgeSeconds <= 0 ||
-		!Number.isFinite(clockToleranceSeconds) ||
-		clockToleranceSeconds < 0 ||
-		clockToleranceSeconds > MAX_CLOCK_TOLERANCE_SECONDS
-	)
-		return yield* invalidConfiguration();
+/** Verifies the RS256 workload profile and decodes each issuer's application claims. */
+export const makeWorkloadOidcVerifier = Effect.fn('makeWorkloadOidcVerifier')(function* <
+	const Issuers extends WorkloadIssuers,
+>(options: WorkloadOidcVerifierOptions<Issuers>) {
+	const {
+		audience,
+		maxAgeSeconds,
+		clockToleranceSeconds = 0,
+		issuers,
+		fetch,
+	} = yield* decodeOptions(options).pipe(Effect.mapError(invalidConfiguration));
 	const clock = yield* Clock.Clock;
-	const verifiers = new Map<string, ReturnType<typeof makeIssuerJwtVerifier>>();
-	for (const { issuer, jwksUrl } of options.issuers) {
+	const verifiers = new Map<
+		string,
+		(token: string) => Effect.Effect<WorkloadOidcIdentity<Issuers>, OidcVerificationError>
+	>();
+	for (const [provider, { issuer, jwksUrl, claims }] of Object.entries(issuers)) {
 		if (verifiers.has(issuer)) return yield* invalidConfiguration();
 		const verify = yield* Effect.try({
 			try: () => {
-				const url = new URL(issuer);
-				if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
-					throw Error();
-				return makeIssuerJwtVerifier(jwksUrl, options.fetch, clock, {
+				new URL(issuer);
+				return makeRs256OidcVerifier(jwksUrl, fetch, clock, {
 					issuer,
 					audience,
 					maxAgeSeconds,
@@ -69,23 +91,30 @@ export const makeOidcVerifier = Effect.fn('GitHub.makeOidcVerifier')(function* <
 			},
 			catch: invalidConfiguration,
 		});
-		verifiers.set(issuer, verify);
+		const decode = decodeOidcClaims(claims);
+		verifiers.set(
+			issuer,
+			Effect.fnUntraced(function* (token: string) {
+				const verified = yield* verify(token);
+				const metadata = yield* decodeMetadata(verified.registered);
+				if (metadata.exp <= metadata.iat)
+					return yield* new OidcVerificationError({ reason: 'ClaimMismatch' });
+				const claims = yield* decode(verified.claims);
+				// Each stored verifier closes over the decoder from its own provider entry.
+				return { provider, metadata, claims } as WorkloadOidcIdentity<Issuers>;
+			}),
+		);
 	}
-	const decodeClaims = Schema.decodeUnknownEffect(options.claims);
-	return Effect.fn('GitHub.verifyOidcToken')(function* (secret: Secret) {
-		const token = typeof secret === 'string' ? secret : Redacted.value(secret);
+	if (!verifiers.size) return yield* invalidConfiguration();
+
+	return Effect.fn('verifyWorkloadOidcToken')(function* (secret: string | Redacted.Redacted<string>) {
+		const token = oidcTokenValue(secret);
 		const decoded = decodeJwtUnverified(token);
-		if (!decoded.ok) return yield* invalidToken();
-		// The unsigned issuer is used only to select a configured verifier.
+		if (!decoded.ok) return yield* invalidOidcToken();
+		// The unsigned issuer only selects the verifier. That verifier checks the signed issuer.
 		const issuer = decoded.value.claims.iss;
 		const verify = typeof issuer === 'string' ? verifiers.get(issuer) : undefined;
 		if (!verify) return yield* new OidcVerificationError({ reason: 'UnknownIssuer' });
-		const verified = yield* verify(token).pipe(
-			Effect.mapError((reason) => new OidcVerificationError({ reason })),
-		);
-		const claims = yield* decodeCommonClaims(verified).pipe(Effect.mapError(invalidToken));
-		if (claims.aud !== audience || claims.exp <= claims.iat)
-			return yield* new OidcVerificationError({ reason: 'ClaimMismatch' });
-		return yield* decodeClaims(verified).pipe(Effect.mapError(invalidToken));
+		return yield* verify(token);
 	});
 });

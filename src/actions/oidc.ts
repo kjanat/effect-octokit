@@ -1,5 +1,11 @@
 import { Clock, Config, Data, Effect, Redacted, Schema } from 'effect';
-import { makeIssuerJwtVerifier } from '../credentials/oidc.ts';
+import type { OidcVerificationError } from '../credentials/oidc.ts';
+import {
+	decodeOidcClaims,
+	makeRs256OidcVerifier,
+	OidcMetadata,
+	oidcTokenValue,
+} from '../credentials/oidc.ts';
 import type { GitHubOptions, Secret } from '../index.ts';
 
 const issuer = 'https://token.actions.githubusercontent.com';
@@ -16,7 +22,6 @@ export class ActionsOidcError extends Data.TaggedError('ActionsOidcError')<{
 }> {}
 
 const invalidConfiguration = () => new ActionsOidcError({ reason: 'InvalidConfiguration' });
-const invalidToken = () => new ActionsOidcError({ reason: 'InvalidToken' });
 const requestTokenResponse = Schema.decodeUnknownSync(
 	Schema.Struct({
 		value: Schema.RedactedFromValue(Schema.NonEmptyString),
@@ -64,13 +69,12 @@ export const requestActionsOidcToken = Effect.fn('GitHub.requestActionsOidcToken
 });
 
 const Claims = Schema.Struct({
+	...OidcMetadata.fields,
 	iss: Schema.Literal(issuer),
-	sub: Schema.NonEmptyString,
-	aud: Schema.NonEmptyString,
+	// The Actions contract uses integer NumericDates.
 	iat: Schema.Int,
 	nbf: Schema.Int,
 	exp: Schema.Int,
-	jti: Schema.NonEmptyString,
 	repository: Schema.NonEmptyString,
 	repository_id: Schema.NonEmptyString,
 	repository_owner_id: Schema.NonEmptyString,
@@ -94,22 +98,39 @@ export interface ActionsOidcVerifierOptions extends Transport {
 	readonly workflowRef?: string;
 }
 
-const decodeClaims = Schema.decodeUnknownEffect(Claims);
+const decodeClaims = decodeOidcClaims(Claims);
+
+function actionsVerificationFailure(error: OidcVerificationError) {
+	switch (error.reason) {
+		case 'JwksUnavailable':
+		case 'MalformedJwks':
+		case 'AmbiguousKey':
+		case 'UnsuitableKey':
+		case 'KeyResolutionFailed':
+			return new ActionsOidcError({ reason: 'KeyRequestFailed' });
+		case 'UnknownKey':
+		case 'ClaimMismatch':
+			return new ActionsOidcError({ reason: error.reason });
+		default:
+			return new ActionsOidcError({ reason: 'InvalidToken' });
+	}
+}
 
 export const makeActionsOidcVerifier = Effect.fn('GitHub.makeActionsOidcVerifier')(function* (
 	options: ActionsOidcVerifierOptions,
 ) {
 	if (!options.audience.trim() || !options.repository.trim()) return yield* invalidConfiguration();
 	const clock = yield* Clock.Clock;
-	const verify = makeIssuerJwtVerifier(`${issuer}/.well-known/jwks`, options.fetch, clock, {
+	// Preserve the Actions freshness policy using the signed times and zero clock tolerance.
+	const verify = makeRs256OidcVerifier(`${issuer}/.well-known/jwks`, options.fetch, clock, {
 		issuer,
 		audience: options.audience,
 	});
 	return Effect.fn('GitHub.verifyActionsOidcToken')(function* (token: Secret) {
-		const verified = yield* verify(typeof token === 'string' ? token : Redacted.value(token)).pipe(
-			Effect.mapError((reason) => new ActionsOidcError({ reason })),
+		const claims = yield* verify(oidcTokenValue(token)).pipe(
+			Effect.flatMap((verified) => decodeClaims(verified.claims)),
+			Effect.mapError(actionsVerificationFailure),
 		);
-		const claims = yield* decodeClaims(verified).pipe(Effect.mapError(invalidToken));
 		if (
 			claims.repository !== options.repository ||
 			(options.repositoryId !== undefined && claims.repository_id !== options.repositoryId) ||

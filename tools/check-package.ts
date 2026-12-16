@@ -199,7 +199,7 @@ runMain(
 		yield* runCommand('node', ['jose.ts'], { cwd: installed });
 		const bundle = yield* Effect.promise(() =>
 			Bun.build({
-				entrypoints: ['reads', 'actions', 'app', 'oauth', 'etag', 'webhooks'].map((name) =>
+				entrypoints: ['reads', 'actions', 'app', 'oauth', 'oidc', 'etag', 'webhooks'].map((name) =>
 					join(installed, 'node_modules', packed.name, 'dist', `${name}.mjs`),
 				),
 				target: 'browser',

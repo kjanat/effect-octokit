@@ -1,8 +1,46 @@
 import type { Clock } from 'effect';
-import { Effect, Schema } from 'effect';
-import type { JwtClaimsPolicy, VerifyJwtErrorCode } from 'micro509/jose';
+import { Data, Effect, Redacted, Schema } from 'effect';
+import type { JwksTransport, JwtClaimsPolicy, VerifyJwtErrorCode } from 'micro509/jose';
 import { createRemoteJwksKeyResolver, verifyJwt } from 'micro509/jose';
-import type { GitHubOptions } from '../http/model.ts';
+
+export const OidcMetadata = Schema.Struct({
+	iss: Schema.NonEmptyString,
+	sub: Schema.NonEmptyString,
+	aud: Schema.NonEmptyString,
+	iat: Schema.Finite,
+	nbf: Schema.Finite,
+	exp: Schema.Finite,
+	jti: Schema.NonEmptyString,
+});
+
+export class OidcVerificationError extends Data.TaggedError('OidcVerificationError')<{
+	readonly reason:
+		| 'InvalidConfiguration'
+		| 'UnknownIssuer'
+		| 'InvalidToken'
+		| 'ClaimMismatch'
+		| 'JwksUnavailable'
+		| 'MalformedJwks'
+		| 'UnknownKey'
+		| 'AmbiguousKey'
+		| 'UnsuitableKey'
+		| 'KeyResolutionFailed';
+}> {}
+
+export const invalidOidcToken = () => new OidcVerificationError({ reason: 'InvalidToken' });
+
+export function oidcTokenValue(token: string | Redacted.Redacted<string>) {
+	return typeof token === 'string' ? token : Redacted.value(token);
+}
+
+export function decodeOidcClaims<Claims>(schema: Schema.Decoder<Claims>) {
+	const decode = Schema.decodeUnknownEffect(schema);
+	return (input: unknown) =>
+		Effect.suspend(() => decode(input)).pipe(
+			Effect.mapError(invalidOidcToken),
+			Effect.catchDefect(() => Effect.fail(invalidOidcToken())),
+		);
+}
 
 const validHeader = Schema.is(
 	Schema.Struct({
@@ -12,16 +50,18 @@ const validHeader = Schema.is(
 	}),
 );
 
-export type OidcVerificationFailure = 'InvalidToken' | 'KeyRequestFailed' | 'UnknownKey' | 'ClaimMismatch';
-
-function verificationFailure(code: VerifyJwtErrorCode): OidcVerificationFailure {
+function verificationReason(code: VerifyJwtErrorCode): OidcVerificationError['reason'] {
 	switch (code) {
 		case 'jwks_unavailable':
+			return 'JwksUnavailable';
 		case 'jwks_malformed':
+			return 'MalformedJwks';
 		case 'key_resolution_failed':
+			return 'KeyResolutionFailed';
 		case 'key_unsuitable':
+			return 'UnsuitableKey';
 		case 'ambiguous_key':
-			return 'KeyRequestFailed';
+			return 'AmbiguousKey';
 		case 'key_not_found':
 			return 'UnknownKey';
 		case 'expired':
@@ -35,9 +75,10 @@ function verificationFailure(code: VerifyJwtErrorCode): OidcVerificationFailure 
 	}
 }
 
-export function makeIssuerJwtVerifier(
+/** The Actions and workload profiles share compact RS256 signing and remote key handling. */
+export function makeRs256OidcVerifier(
 	url: string,
-	transport: GitHubOptions['fetch'],
+	transport: JwksTransport | undefined,
 	clock: Clock.Clock,
 	claims: Omit<JwtClaimsPolicy, 'now'>,
 ) {
@@ -59,10 +100,10 @@ export function makeIssuerJwtVerifier(
 					claims: { ...claims, now: () => new Date(clock.currentTimeMillisUnsafe()) },
 					signal,
 				}),
-			catch: (): OidcVerificationFailure => 'InvalidToken',
+			catch: invalidOidcToken,
 		});
-		if (!verified.ok) return yield* Effect.fail(verificationFailure(verified.code));
-		if (!validHeader(verified.value.header.members)) return yield* Effect.fail('InvalidToken' as const);
-		return verified.value.claims;
+		if (!verified.ok) return yield* new OidcVerificationError({ reason: verificationReason(verified.code) });
+		if (!validHeader(verified.value.header.members)) return yield* invalidOidcToken();
+		return verified.value;
 	});
 }
