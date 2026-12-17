@@ -1,5 +1,5 @@
 import { Cache, Clock, DateTime, Effect, Exit, Layer, Schema, Stream } from 'effect';
-import { HttpClientRequest } from 'effect/http';
+import { HttpClientRequest, HttpClientResponse } from 'effect/http';
 import {
 	InstallationTokenGrantError,
 	validateInstallationTokenGrant,
@@ -9,9 +9,10 @@ import { prepareInstallationRequest } from './credentials/installation-token-req
 import { installationTokenStorage } from './credentials/installation-token-store.ts';
 import type { AppCredentials } from './credentials/jwt.ts';
 import { appJwt, importAppPrivateKey } from './credentials/jwt.ts';
+import type { Authorize } from './http/client.ts';
 import { makeClientFactory } from './http/client.ts';
 import type { GitHubClient, GitHubOptions, Secret } from './index.ts';
-import { GitHub, GitHubError, makeGitHub } from './index.ts';
+import { GitHub, GitHubError } from './index.ts';
 
 export type { InstallationTokenGrantErrorReason } from './credentials/installation-token-grant.ts';
 export type {
@@ -61,21 +62,64 @@ function installationPage(client: GitHubClient, webBaseUrl?: string) {
 	});
 }
 
-// Sign inside the hook so explicit headers fail before acquisition, then check the caller's hook.
 function strictAuthentication(
 	options: AppOptions['clientOptions'],
-	token: Effect.Effect<Secret, GitHubError>,
-): NonNullable<GitHubOptions['beforeRequest']> {
-	return Effect.fnUntraced(function* (request) {
+	credential: Effect.Effect<{ token: Secret; expiresAt?: number }, GitHubError>,
+	mint = false,
+): Authorize {
+	return Effect.fnUntraced(function* (request, queue) {
 		if (request.headers.authorization !== undefined)
 			return yield* new InstallationTokenGrantError('AuthorizationOverride');
-		const signed = HttpClientRequest.bearerToken(request, yield* token);
-		const authorization = signed.headers.authorization;
-		const outgoing = options?.beforeRequest ? yield* options.beforeRequest(signed) : signed;
-		if (outgoing.headers.authorization !== authorization)
-			return yield* new InstallationTokenGrantError('AuthorizationOverride');
-		return outgoing;
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const { token, expiresAt } = yield* credential;
+			const signed = HttpClientRequest.bearerToken(request, token);
+			const outgoing = options?.beforeRequest
+				? yield* strictHook(signed, options.beforeRequest, mint)
+				: signed;
+			const ready = yield* queue(outgoing);
+			if (expiresAt === undefined || (yield* Clock.currentTimeMillis) < expiresAt) return ready;
+		}
+		return yield* new GitHubError({ message: 'GitHub installation token expired before dispatch' });
 	});
+}
+
+const strictHook = Effect.fnUntraced(function* (
+	signed: HttpClientRequest.HttpClientRequest,
+	hook: NonNullable<GitHubOptions['beforeRequest']>,
+	mint: boolean,
+) {
+	const authorization = signed.headers.authorization;
+	// A mint hook can decorate headers without receiving the mutable scope bytes.
+	const view = mint ? HttpClientRequest.make('POST')(signed.url, { headers: { ...signed.headers } }) : signed;
+	const outgoing = yield* hook(view);
+	if (outgoing.headers.authorization !== authorization)
+		return yield* new InstallationTokenGrantError('AuthorizationOverride');
+	if (!mint) return outgoing;
+	if (
+		outgoing.method !== signed.method ||
+		outgoing.url !== signed.url ||
+		outgoing.urlParams.params.length ||
+		outgoing.hash._tag !== 'None' ||
+		outgoing.body._tag !== 'Empty'
+	)
+		return yield* new GitHubError({ message: 'Strict installation mint hooks may only set headers' });
+	return HttpClientRequest.setBody(
+		HttpClientRequest.make('POST')(signed.url, { headers: { ...signed.headers, ...outgoing.headers } }),
+		signed.body,
+	);
+});
+
+// Build a separate response so even native response access cannot expose the grant or JWT.
+function strictMintObserver(observe: GitHubOptions['afterResponse']): GitHubOptions['afterResponse'] {
+	if (!observe) return;
+	return ({ request, status, headers }) => {
+		const requestId = headers['x-github-request-id'];
+		const metadata = new Response(null, {
+			status,
+			headers: requestId === undefined ? undefined : { 'x-github-request-id': requestId },
+		});
+		return observe(HttpClientResponse.fromWeb(HttpClientRequest.make('POST')(request.url), metadata));
+	};
 }
 
 export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOptions) {
@@ -91,7 +135,14 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 				);
 	const createAppClient = yield* makeClientFactory(options.clientOptions);
 	const client = createAppClient({ token: jwt });
-	const strictMinter = createAppClient({ beforeRequest: strictAuthentication(options.clientOptions, jwt) });
+	const strictMinter = createAppClient(
+		{ afterResponse: strictMintObserver(options.clientOptions?.afterResponse) },
+		strictAuthentication(
+			options.clientOptions,
+			Effect.map(jwt, (token) => ({ token })),
+			true,
+		),
+	);
 	const overridesIdentity =
 		options.clientOptions?.httpClient ||
 		options.clientOptions?.beforeRequest ||
@@ -108,8 +159,8 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 		} = request;
 		const sharedKey = yield* storage ? storage.storageKey(key) : Effect.undefined;
 		if (storage && sharedKey) {
-			const token = yield* storage.read(sharedKey);
-			if (token) return { token, ttl: 0 };
+			const record = yield* storage.read(sharedKey);
+			if (record) return { ...record, ttl: 0 };
 		}
 		const { data, headers } = yield* (strict ? strictMinter : client).raw(
 			'POST /app/installations/{installation_id}/access_tokens',
@@ -132,7 +183,7 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 		// The write may have consumed the entire lifetime, including the refresh margin.
 		if (expiresAt <= (yield* Clock.currentTimeMillis))
 			return yield* new GitHubError({ message: 'GitHub returned an expired installation token' });
-		return { token: parsed.token, ttl: storage ? 0 : ttl };
+		return { token: parsed.token, expiresAt, ttl: storage ? 0 : ttl };
 	});
 	const tokens = yield* Cache.makeWith(
 		(request: Request) => (storage ? storage.exclusive(request.key, lookup(request)) : lookup(request)),
@@ -155,13 +206,11 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 		Effect.flatMap(prepareInstallationRequest(...input), invalidate);
 	const installation = (...input: InstallationTokenArguments) =>
 		Effect.flatMap(prepareInstallationRequest(...input), (request) => {
-			const token = tokenFor(request);
-			return makeGitHub({
-				...options.clientOptions,
-				...(request.data.strict
-					? { beforeRequest: strictAuthentication(options.clientOptions, token) }
-					: { token }),
-			});
+			return Effect.map(makeClientFactory(options.clientOptions), (create) =>
+				request.data.strict
+					? create(undefined, strictAuthentication(options.clientOptions, Cache.get(tokens, request)))
+					: create({ token: tokenFor(request) }),
+			);
 		});
 	const installations = client
 		.items('GET /app/installations', { per_page: 100 })

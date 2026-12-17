@@ -32,8 +32,9 @@ function nextPage(response: GitHubResponse<unknown>) {
 function pageItems(data: unknown) {
 	if (Array.isArray(data)) return data;
 	if (!Predicate.isObject(data)) return undefined;
-	if (Predicate.hasProperty(data, 'items') && Array.isArray(data.items)) return data.items;
-	if (Predicate.hasProperty(data, 'commits') && Array.isArray(data.commits)) return data.commits;
+	for (const key of ['items', 'commits'] as const) {
+		if (Predicate.hasProperty(data, key) && Array.isArray(data[key])) return data[key];
+	}
 	return Object.values(data).find(Array.isArray);
 }
 
