@@ -71,6 +71,7 @@ function createClient(
 	waitForTurn: Effect.Effect<void>,
 	authorize?: Authorize,
 ): GitHubClient {
+	const { beforeRequest, afterResponse, etagCache, decodeErrorBody, retries } = options;
 	const scopedClient = HttpClient.withScope(http);
 	const token = options.token ?? Effect.succeed(options.auth);
 	const execute = Effect.fnUntraced(function* (
@@ -83,20 +84,24 @@ function createClient(
 			try: () => prepare(baseUrl, options, route, parameters),
 			catch: invalidRequest,
 		});
-		const secret = yield* token;
-		const signed =
-			secret && !prepared.headers.authorization ? HttpClientRequest.bearerToken(prepared, secret) : prepared;
 		const queue = Effect.fnUntraced(function* (request: Request) {
 			const cache =
-				bufferedAttempt && !options.httpClient && options.etagCache
-					? yield* options.etagCache(request, http)
-					: undefined;
+				bufferedAttempt && !options.httpClient && etagCache ? yield* etagCache(request, http) : undefined;
 			yield* waitForTurn;
 			return { request, cache };
 		});
-		const { request, cache } = yield* authorize
-			? authorize(signed, queue)
-			: queue(options.beforeRequest ? yield* options.beforeRequest(signed) : signed);
+		let dispatch: Dispatch;
+		if (authorize) {
+			dispatch = yield* authorize(prepared, queue);
+		} else {
+			const secret = yield* token;
+			const signed =
+				secret && !prepared.headers.authorization
+					? HttpClientRequest.bearerToken(prepared, secret)
+					: prepared;
+			dispatch = yield* queue(beforeRequest ? yield* beforeRequest(signed) : signed);
+		}
+		const { request, cache } = dispatch;
 		const read = request.method === 'GET' || request.method === 'HEAD';
 		if (bufferedAttempt) bufferedAttempt.read = read;
 		const follow = read && (policy?.followRedirects ?? options.followRedirects ?? true);
@@ -121,7 +126,7 @@ function createClient(
 		const response = yield* transport
 			? exchange.pipe(Effect.provideService(FetchHttpClient.Fetch, transport))
 			: exchange;
-		if (options.afterResponse) yield* options.afterResponse(response);
+		if (afterResponse) yield* afterResponse(response);
 		const { status, headers } = response;
 		if (status === 304 && cache) {
 			const restored = yield* cache.restore(response);
@@ -131,14 +136,14 @@ function createClient(
 			const redirect = [301, 302, 303, 307, 308].includes(status) && headers.location;
 			const data = redirect
 				? undefined
-				: yield* options.decodeErrorBody?.(response) ??
+				: yield* decodeErrorBody?.(response) ??
 						readBody(response).pipe(Effect.orElseSucceed(() => undefined));
 			const primary = (status === 403 || status === 429) && headers['x-ratelimit-remaining'] === '0';
 			const limited =
 				primary ||
 				status === 429 ||
 				(status === 403 &&
-					(headers['retry-after'] !== undefined || secondaryLimit(response, data, options.decodeErrorBody)));
+					(headers['retry-after'] !== undefined || secondaryLimit(response, data, decodeErrorBody)));
 			const reset = primary ? milliseconds(headers['x-ratelimit-reset']) : undefined;
 			const untilReset = reset === undefined ? undefined : reset - (yield* Clock.currentTimeMillis);
 			const delay = milliseconds(headers['retry-after']);
@@ -175,9 +180,9 @@ function createClient(
 				}),
 			).pipe(redactedSpan('GitHub.attempt'));
 			// GraphQL labels cannot prove read safety. A query can send a mutation.
-			return options.retries && /^(GET|HEAD) /.test(route)
+			return retries && /^(GET|HEAD) /.test(route)
 				? Effect.retry(operation, {
-						schedule: Schedule.recurs(options.retries).pipe(Schedule.modifyDelay(retryDelay)),
+						schedule: Schedule.recurs(retries).pipe(Schedule.modifyDelay(retryDelay)),
 						while: (failure: GitHubError) => attempt.read && failure.isRetryable,
 					})
 				: operation;
@@ -186,7 +191,7 @@ function createClient(
 	return {
 		baseUrl,
 		credentialMode:
-			authorize || options.token || options.headers || options.httpClient || options.beforeRequest
+			authorize || options.token || options.headers || options.httpClient || beforeRequest
 				? 'dynamic'
 				: options.auth
 					? 'token'
@@ -222,8 +227,8 @@ export const makeClientFactory = Effect.fn('GitHub.make')(function* (options: Gi
 		return yield* new GitHubError({ message: 'Invalid request interval' });
 	const factory =
 		(waitForTurn: Effect.Effect<void>) =>
-		(authentication?: Pick<GitHubOptions, 'token' | 'afterResponse'>, authorize?: Authorize) =>
-			createClient(baseUrl, { ...options, ...authentication }, http, waitForTurn, authorize);
+		(authorize?: Authorize, overrides?: Pick<GitHubOptions, 'afterResponse'>) =>
+			createClient(baseUrl, { ...options, ...overrides }, http, waitForTurn, authorize);
 	if (!interval) return factory(Effect.void);
 	const nextStart = yield* SynchronizedRef.make(0);
 	const waitForTurn = SynchronizedRef.updateEffect(

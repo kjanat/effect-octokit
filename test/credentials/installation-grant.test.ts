@@ -3,78 +3,24 @@ import { inspect } from 'node:util';
 import { Array as Arr, Clock, Effect, Fiber, Latch, Redacted } from 'effect';
 import { HttpClientRequest } from 'effect/http';
 import { TestClock } from 'effect/testing';
-import type { StoredInstallationToken, StrictInstallationTokenRequest } from '../../src/app.ts';
+import type { StrictInstallationTokenRequest } from '../../src/app.ts';
 import { InstallationTokenGrantError, InstallationTokenStore, makeApp } from '../../src/app.ts';
 import { appPermissionLevels } from '../../src/generated/app-permissions.ts';
 import components from '../../src/generated/rest/components-other-webhooks.json' with { type: 'json' };
 import type { Endpoints } from '../../src/index.ts';
 import { GitHub, GitHubError, safeDiagnostic } from '../../src/index.ts';
 
-const scope = { repository_ids: [42], permissions: { actions: 'write' } } as const;
-const repository = { id: 42, full_name: 'owner/project' };
-const otherRepository = { id: 77, full_name: 'owner/other' };
-const byId = {
-	verification: 'strict',
-	repositories: { by: 'id', ids: [42] },
-	permissions: scope.permissions,
-} as const satisfies StrictInstallationTokenRequest;
-const pinned = {
-	...byId,
-	repositories: { by: 'identity', identities: [{ id: 42, fullName: 'Owner/Project' }] },
-} as const satisfies StrictInstallationTokenRequest;
-const bothPinned = {
-	...pinned,
-	repositories: {
-		by: 'identity',
-		identities: [
-			{ id: 42, fullName: 'Owner/Project' },
-			{ id: 77, fullName: 'Owner/Other' },
-		],
-	},
-} as const satisfies StrictInstallationTokenRequest;
-const exact = { repositories: [repository], permissions: scope.permissions };
-const both = { ...exact, repositories: [repository, otherRepository] };
-
-function fixture(grants: object[], headers?: Record<string, string>) {
-	const methods: string[] = [];
-	const requests: { body: unknown; authorization: string | null }[] = [];
-	const records = new Map<string, StoredInstallationToken>();
-	let reads = 0;
-	let writes = 0;
-	const store = InstallationTokenStore.of({
-		get: (key) =>
-			Effect.sync(() => {
-				reads++;
-				return records.get(key);
-			}),
-		put: (key, value) =>
-			Effect.sync(() => {
-				writes++;
-				records.set(key, value);
-			}),
-		delete: (key) =>
-			Effect.sync(() => {
-				records.delete(key);
-			}),
-	});
-	const fetch = async (url: string, init: RequestInit) => {
-		methods.push(init.method ?? 'GET');
-		const authorization = new Headers(init.headers).get('authorization');
-		if (!url.endsWith('/access_tokens')) return Response.json({ authorization });
-		requests.push({ authorization, body: await new Response(init.body).json() });
-		return Response.json(
-			{
-				token: `secret-installation-${requests.length}`,
-				expires_at: '1970-01-01T01:00:00Z',
-				...grants.shift(),
-			},
-			{ headers },
-		);
-	};
-	const make = (appId = 3, baseUrl?: string) =>
-		makeApp({ appId, jwt: Effect.succeed('app-jwt'), clientOptions: { fetch, baseUrl } });
-	return { make, fetch, methods, requests, records, store, reads: () => reads, writes: () => writes };
-}
+import {
+	both,
+	bothPinned,
+	byId,
+	exact,
+	fixture,
+	otherRepository,
+	pinned,
+	repository,
+	scope,
+} from './installation-fixture.ts';
 
 test('reuses one pinned request through token, client, layer and invalidation and mints lazily', async () => {
 	const { make, requests } = fixture([
@@ -1041,43 +987,46 @@ test.each(['url', 'method', 'scope', 'query'] as const)(
 	},
 );
 
-test.each([false, true])('strict mint veto prevents caching and dispatch (shared=%s)', async (shared) => {
-	const { fetch, store, methods, records, writes } = fixture([exact, exact], {
-		'x-github-request-id': 'mint-id',
-		'set-cookie': 'private=secret',
-	});
-	const refusal = new GitHubError({ message: 'Rejected by caller' });
-	let mints = 0;
-	await Effect.runPromise(
-		Effect.gen(function* () {
-			const make = makeApp({
-				appId: 3,
-				jwt: Effect.succeed('app-jwt'),
-				clientOptions: {
-					fetch,
-					afterResponse: (response) =>
-						Effect.gen(function* () {
-							if (response.request.method !== 'POST') return;
-							expect(response.request.url).toBe('https://api.github.com/app/installations/5/access_tokens');
-							expect(response.status).toBe(200);
-							expect(response.headers['x-github-request-id']).toBe('mint-id');
-							expect(response.headers['set-cookie']).toBeUndefined();
-							expect(response.request.headers.authorization).toBeUndefined();
-							expect(yield* Effect.orDie(response.text)).toBe('');
-							if (++mints === 1) return yield* refusal;
-						}),
-				},
-			});
-			const app = yield* shared ? make.pipe(Effect.provideService(InstallationTokenStore, store)) : make;
-			const client = yield* app.installation(5, byId);
-			const operation = client.raw<{ authorization: string }>('GET /installation/repositories');
-			expect(yield* Effect.flip(operation)).toBe(refusal);
-			expect(methods).toEqual(['POST']);
-			expect(records.size).toBe(0);
-			expect(writes()).toBe(0);
-			expect((yield* operation).data.authorization).toBe('Bearer secret-installation-2');
-			expect(methods).toEqual(['POST', 'POST', 'GET']);
-			expect(writes()).toBe(shared ? 1 : 0);
-		}).pipe(Effect.provide(TestClock.layer())),
-	);
-});
+test.each([false, true])(
+	'strict mint veto prevents caching and dispatch (store supplied=%s)',
+	async (shared) => {
+		const { fetch, store, methods, records, writes } = fixture([exact, exact], {
+			'x-github-request-id': 'mint-id',
+			'set-cookie': 'private=secret',
+		});
+		const refusal = new GitHubError({ message: 'Rejected by caller' });
+		let mints = 0;
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				const make = makeApp({
+					appId: 3,
+					jwt: Effect.succeed('app-jwt'),
+					clientOptions: {
+						fetch,
+						afterResponse: (response) =>
+							Effect.gen(function* () {
+								if (response.request.method !== 'POST') return;
+								expect(response.request.url).toBe('https://api.github.com/app/installations/5/access_tokens');
+								expect(response.status).toBe(200);
+								expect(response.headers['x-github-request-id']).toBe('mint-id');
+								expect(response.headers['set-cookie']).toBeUndefined();
+								expect(response.request.headers.authorization).toBeUndefined();
+								expect(yield* Effect.orDie(response.text)).toBe('');
+								if (++mints === 1) return yield* refusal;
+							}),
+					},
+				});
+				const app = yield* shared ? make.pipe(Effect.provideService(InstallationTokenStore, store)) : make;
+				const client = yield* app.installation(5, byId);
+				const operation = client.raw<{ authorization: string }>('GET /installation/repositories');
+				expect(yield* Effect.flip(operation)).toBe(refusal);
+				expect(methods).toEqual(['POST']);
+				expect(records.size).toBe(0);
+				expect(writes()).toBe(0);
+				expect((yield* operation).data.authorization).toBe('Bearer secret-installation-2');
+				expect(methods).toEqual(['POST', 'POST', 'GET']);
+				expect(writes()).toBe(0);
+			}).pipe(Effect.provide(TestClock.layer())),
+		);
+	},
+);

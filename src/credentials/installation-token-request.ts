@@ -60,7 +60,7 @@ type RequestData =
 // Bump when a strict grant accepted by an earlier validator must no longer be reused.
 const validationRevision = 1;
 
-class PreparedInstallationRequest implements Equal.Equal {
+export class PreparedInstallationRequest implements Equal.Equal {
 	readonly key: string;
 
 	constructor(readonly data: RequestData) {
