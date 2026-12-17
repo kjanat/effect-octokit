@@ -21,13 +21,20 @@ export function appAuthorization(
 		for (let attempt = 0; attempt < 2; attempt++) {
 			const { token, expiresAt } = yield* credential;
 			const signed = request.headers.authorization ? request : HttpClientRequest.bearerToken(request, token);
+			const bearer = signed.headers.authorization;
 			const outgoing = !hook
 				? signed
 				: strict
 					? yield* strictHook(signed, hook, use === 'strict-mint')
 					: yield* hook(signed);
 			const ready = yield* queue(outgoing);
-			if (expiresAt === undefined || (yield* Clock.currentTimeMillis) < expiresAt) return ready;
+			if (
+				expiresAt === undefined ||
+				request.headers.authorization ||
+				ready.request.headers.authorization !== bearer ||
+				(yield* Clock.currentTimeMillis) < expiresAt
+			)
+				return ready;
 		}
 		const kind = use === 'app' || use === 'strict-mint' ? 'App JWT' : 'installation token';
 		return yield* new GitHubError({ message: `GitHub ${kind} expired before dispatch` });
@@ -66,6 +73,8 @@ export function strictMintObserver(observe: GitHubOptions['afterResponse']): Git
 	return ({ request, status, headers }) =>
 		Effect.try({
 			try: () => {
+				if (!Number.isInteger(status) || status < 200 || status > 599)
+					throw new RangeError('Invalid HTTP status');
 				const requestId = headers['x-github-request-id'];
 				const metadata = new Response(null, {
 					status,

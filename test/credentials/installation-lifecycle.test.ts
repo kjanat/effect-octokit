@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { generateKeyPairSync } from 'node:crypto';
 import { Effect, Fiber, Latch, Redacted } from 'effect';
+import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { InstallationTokenStore, makeApp } from '../../src/app.ts';
 import { makeETagCache } from '../../src/etag.ts';
@@ -159,7 +160,7 @@ test('an ETag lookup crossing expiry discards the old conditional request', asyn
 test.each(['strict', 'permissive', 'app'] as const)(
 	'SDK JWT refresh after App queue contention (%s)',
 	async (mode) => {
-		const { fetch, methods, requests } = fixture([exact]);
+		const { fetch, methods } = fixture([exact]);
 		const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048 })
 			.privateKey.export({ format: 'pem', type: 'pkcs8' })
 			.toString();
@@ -167,11 +168,15 @@ test.each(['strict', 'permissive', 'app'] as const)(
 			Effect.gen(function* () {
 				const refresh = yield* Latch.make();
 				const headers: string[] = [];
+				const dispatched: (string | null)[] = [];
 				const app = yield* makeApp({
 					appId: 5,
 					privateKey,
 					clientOptions: {
-						fetch,
+						fetch: (url, init) => {
+							dispatched.push(new Headers(init.headers).get('authorization'));
+							return fetch(url, init);
+						},
 						minRequestInterval: 300000,
 						beforeRequest: (request) =>
 							Effect.sync(() => {
@@ -197,7 +202,7 @@ test.each(['strict', 'permissive', 'app'] as const)(
 				expect(headers[2]).toBe(headers[0]);
 				expect(headers[3]).not.toBe(headers[0]);
 				expect(methods).toEqual(['GET', 'GET', mode === 'app' ? 'GET' : 'POST']);
-				if (mode !== 'app') expect(requests[0].authorization).toBe(headers[3]);
+				expect(dispatched).toEqual([headers[0], headers[1], headers[3]]);
 			}).pipe(Effect.provide(TestClock.layer())),
 		);
 	},
@@ -267,6 +272,115 @@ test('an observer can obtain a token for an independent installation', async () 
 			expect(Redacted.value(yield* app.installationToken(5, byId))).toBe('secret-installation-1');
 			expect(Redacted.value(yield* app.installationToken(6, byId))).toBe('secret-installation-2');
 			expect(methods).toEqual(['POST', 'POST']);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});
+
+test.each([200.5, 65736])('a strict observer never receives a coerced status (%s)', async (status) => {
+	let calls = 0;
+	const httpClient = HttpClient.make((request) => {
+		const response = HttpClientResponse.fromWeb(request, Response.json({}));
+		return Effect.succeed(Object.defineProperty(response, 'status', { value: status }));
+	});
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const app = yield* makeApp({
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					httpClient,
+					afterResponse: () =>
+						Effect.sync(() => {
+							calls++;
+						}),
+				},
+			});
+			expect((yield* Effect.flip(app.installationToken(5, byId))).message).toContain('metadata');
+			expect(calls).toBe(0);
+		}),
+	);
+});
+
+test.each(['configured', 'hook'] as const)('a %s bearer has its own lifetime', async (mode) => {
+	const { fetch, methods } = fixture([exact]);
+	let calls = 0;
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const app = yield* makeApp({
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					fetch,
+					headers: mode === 'configured' ? { authorization: 'Bearer custom' } : {},
+					beforeRequest: (request) =>
+						Effect.gen(function* () {
+							if (request.method === 'POST') return request;
+							calls++;
+							yield* TestClock.adjust(3600000);
+							return mode === 'hook'
+								? HttpClientRequest.setHeader(request, 'authorization', 'Bearer custom')
+								: request;
+						}),
+				},
+			});
+			const client = yield* app.installation(5, scope);
+			const response = yield* client.raw('GET /installation/repositories');
+			expect(response.data).toEqual({ authorization: 'Bearer custom' });
+			expect(methods).toEqual(['POST', 'GET']);
+			expect(calls).toBe(1);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});
+
+test('a pending mint survives pressure on the completed cache', async () => {
+	const { fetch, store, methods } = fixture([]);
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const started = yield* Latch.make();
+			const finish = yield* Latch.make();
+			const app = yield* makeApp({
+				appId: 3,
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					fetch,
+					afterResponse: () =>
+						methods.length === 1 ? started.open.pipe(Effect.andThen(finish.await)) : Effect.void,
+				},
+			});
+			const pending = yield* Effect.forkChild(app.installationToken(1));
+			yield* started.await;
+			for (let id = 2; id <= 1001; id++) yield* app.installationToken(id);
+			const duplicate = yield* Effect.forkChild(app.installationToken(1), { startImmediately: true });
+			yield* finish.open;
+			expect(yield* Fiber.join(duplicate)).toBe(yield* Fiber.join(pending));
+			expect(methods.length).toBe(1001);
+			yield* app.installationToken(2);
+			expect(methods.length).toBe(1002);
+		}).pipe(Effect.provideService(InstallationTokenStore, store), Effect.provide(TestClock.layer())),
+	);
+});
+
+test('an invalidated pending mint cannot replace a newer completed grant', async () => {
+	const { fetch, methods } = fixture([exact, exact]);
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const started = yield* Latch.make();
+			const finish = yield* Latch.make();
+			const app = yield* makeApp({
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					fetch,
+					afterResponse: () =>
+						methods.length === 1 ? started.open.pipe(Effect.andThen(finish.await)) : Effect.void,
+				},
+			});
+			const lookup = app.installationToken(1, byId);
+			const old = yield* Effect.forkChild(lookup);
+			yield* started.await;
+			yield* app.invalidateInstallationToken(1, byId);
+			const current = yield* lookup;
+			yield* finish.open;
+			expect(yield* Fiber.join(old)).not.toBe(current);
+			expect(yield* lookup).toBe(current);
+			expect(methods.length).toBe(2);
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
 });

@@ -117,7 +117,7 @@ Equivalent strict requests reuse the same cache entry and can invalidate it. Eac
 
 The SDK checks credentials after the request hook, conditional cache lookup and queue wait. App requests and both kinds of token mint use the signed JWT’s `exp`. Installation requests use GitHub’s expiry for a fresh token or the earlier deadline recorded by a shared store. If a deadline passes, the client obtains another credential and repeats preparation once, including the hook and queue. If that credential also expires, the client fails locally. This refresh never replays a write sent to GitHub. Design hooks to tolerate a second invocation.
 
-The check covers the first handoff to the transport. It cannot account for redirect hops or delays inside a custom transport. A custom `jwt` Effect supplies only a secret. Its provider is responsible for freshness, including time spent in the queue.
+The check covers the SDK bearer at the first handoff to the transport. If you supply an explicit authorization header or replace the bearer in a permissive hook, you own that credential’s lifetime. The SDK cannot account for redirect hops or delays inside a custom transport. A custom `jwt` Effect supplies only a secret. Its provider is responsible for freshness, including time spent in the queue.
 
 Treat hooks and custom transports as trusted code. A signed request exposes its bearer credential. For strict mints, `beforeRequest` receives a bodyless view of the signed POST. It can add headers. Changing authorization, method, destination, query, fragment or body fails locally. The SDK sends the original scope.
 
@@ -164,9 +164,13 @@ The client hashes the API base URL, App ID, installation ID and normalized reque
 
 Only share a store between trusted clients. Records contain a plaintext bearer token and an `expiresAt` timestamp in Unix milliseconds. Restrict access, keep records out of logs and expire them at that timestamp. For Workers KV, serialize each record as JSON and return the decoded object on lookup. Return `null` or `undefined` for a miss.
 
-Each lookup consults the store. Concurrent calls on one App share the pending lookup. A storage failure produces a `GitHubError`. Invalidation deletes the shared record. Create the factory once per storage owner. Apps using the same store object in one runtime serialize reads, minting, writes and invalidation per installation and normalized request. Different adapters and isolates have separate queues. Route all operations for each key through one Durable Object instance when multiple Workers share tokens. Storage consistency alone cannot order a pending write against deletion.
+Each lookup consults the store. Concurrent calls on one App share the pending lookup. The limit of 1,000 local tokens applies only to completed lookups. A storage failure produces a `GitHubError`. Invalidation deletes the shared record. Create the factory once per storage owner. Apps using the same store object in one runtime serialize reads, minting, writes and invalidation per installation and normalized request. Different adapters and isolates have separate queues. Route all operations for each key through one Durable Object instance when multiple Workers share tokens. Storage consistency alone cannot order a pending write against deletion.
 
 If you supply a custom `jwt` Effect, also supply its stable `appId` to enable shared storage. An injected `httpClient`, a `beforeRequest` or `afterResponse` hook, or an explicit authorization header makes both strict and permissive tokens local to the App. These Apps never read, write or invalidate shared records. A hook can reject a mint, so a token accepted by another App cannot substitute for one minted under this App’s policy. A custom `fetch` can still use shared storage. If it replaces credentials, provide a separate store for each identity.
+
+### Upgrading an App with a response hook
+
+Older versions could share tokens when only `afterResponse` was configured. After upgrading, invalidating through that App clears only its local token. If you revoke a token or plan to roll back, drain outstanding writes from old workers first. Then invalidate the same scope through a store-enabled App with the same base URL and App ID, or have the storage owner delete the old record. Alternatively, wait for its stored deadline before restarting shared readers.
 
 ## Reuse a signing key
 

@@ -1,4 +1,4 @@
-import { Cache, Clock, Effect, Redacted } from 'effect';
+import { Clock, Effect, Redacted } from 'effect';
 import { signJwt } from 'micro509/jose';
 import { importPrivateKeyPemOrThrow } from 'micro509/keys';
 import { sha256CacheKey } from '../cache-key.ts';
@@ -61,5 +61,5 @@ export const appJwt = (credentials: AppCredentials) =>
 export const appJwtProvider = (credentials: AppCredentials) =>
 	Effect.map(
 		credentialCache(() => signAppJwt(credentials), 1),
-		(cache) => Cache.get(cache, 'jwt'),
+		(cache) => cache.get('jwt'),
 	);

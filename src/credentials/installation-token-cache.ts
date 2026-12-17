@@ -1,4 +1,4 @@
-import { Cache, Clock, Context, Effect } from 'effect';
+import { Clock, Context, Effect } from 'effect';
 import type { GitHubOptions } from '../http/model.ts';
 import { GitHubError } from '../http/model.ts';
 import type { ExpiringCredential } from './credential-cache.ts';
@@ -75,17 +75,17 @@ export const installationTokenCache = Effect.fnUntraced(function* (
 	});
 	const entries = yield* credentialCache(
 		(request: PreparedInstallationRequest) => owned(request, lookup(request)),
-		storage ? 'pending' : 1000,
+		storage ? 0 : 1000,
 	);
 	return {
 		get: Effect.fnUntraced(function* (request: PreparedInstallationRequest) {
 			yield* check(request);
-			return yield* Cache.get(entries, request);
+			return yield* entries.get(request);
 		}),
 		invalidate: Effect.fnUntraced(function* (request: PreparedInstallationRequest) {
 			yield* check(request);
 			if (storage) yield* owned(request, Effect.flatMap(storage.storageKey(request.key), storage.remove));
-			yield* Cache.invalidate(entries, request);
+			yield* entries.invalidate(request);
 		}),
 	};
 });
