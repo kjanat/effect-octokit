@@ -1,0 +1,78 @@
+import { Clock, Effect } from 'effect';
+import { HttpClientRequest, HttpClientResponse } from 'effect/http';
+import type { Authorize } from '../http/client.ts';
+import type { GitHubOptions, Secret } from '../http/model.ts';
+import { GitHubError } from '../http/model.ts';
+import { InstallationTokenGrantError } from './installation-token-grant.ts';
+
+type Credential = { readonly token: Secret; readonly expiresAt?: number };
+type Use = 'app' | 'strict-mint' | 'installation' | 'strict-installation';
+
+// Preparation can repeat, but only the HTTP client owns transport.
+export function appAuthorization(
+	use: Use,
+	credential: Effect.Effect<Credential, GitHubError>,
+	hook: GitHubOptions['beforeRequest'],
+): Authorize {
+	const strict = use === 'strict-mint' || use === 'strict-installation';
+	return Effect.fnUntraced(function* (request, queue) {
+		if (strict && request.headers.authorization !== undefined)
+			return yield* new InstallationTokenGrantError('AuthorizationOverride');
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const { token, expiresAt } = yield* credential;
+			const signed = request.headers.authorization ? request : HttpClientRequest.bearerToken(request, token);
+			const outgoing = !hook
+				? signed
+				: strict
+					? yield* strictHook(signed, hook, use === 'strict-mint')
+					: yield* hook(signed);
+			const ready = yield* queue(outgoing);
+			if (expiresAt === undefined || (yield* Clock.currentTimeMillis) < expiresAt) return ready;
+		}
+		const kind = use === 'app' || use === 'strict-mint' ? 'App JWT' : 'installation token';
+		return yield* new GitHubError({ message: `GitHub ${kind} expired before dispatch` });
+	});
+}
+
+const strictHook = Effect.fnUntraced(function* (
+	signed: HttpClientRequest.HttpClientRequest,
+	hook: NonNullable<GitHubOptions['beforeRequest']>,
+	mint: boolean,
+) {
+	const authorization = signed.headers.authorization;
+	// A mint hook can decorate headers without receiving the mutable scope bytes.
+	const view = mint ? HttpClientRequest.make('POST')(signed.url, { headers: { ...signed.headers } }) : signed;
+	const outgoing = yield* hook(view);
+	if (outgoing.headers.authorization !== authorization)
+		return yield* new InstallationTokenGrantError('AuthorizationOverride');
+	if (!mint) return outgoing;
+	if (
+		outgoing.method !== signed.method ||
+		outgoing.url !== signed.url ||
+		outgoing.urlParams.params.length ||
+		outgoing.hash._tag !== 'None' ||
+		outgoing.body._tag !== 'Empty'
+	)
+		return yield* new GitHubError({ message: 'Strict installation mint hooks may only set headers' });
+	return HttpClientRequest.setBody(
+		HttpClientRequest.make('POST')(signed.url, { headers: { ...signed.headers, ...outgoing.headers } }),
+		signed.body,
+	);
+});
+
+// Build a separate response so even native response access cannot expose the grant or JWT.
+export function strictMintObserver(observe: GitHubOptions['afterResponse']): GitHubOptions['afterResponse'] {
+	if (!observe) return;
+	return ({ request, status, headers }) =>
+		Effect.try({
+			try: () => {
+				const requestId = headers['x-github-request-id'];
+				const metadata = new Response(null, {
+					status,
+					headers: requestId === undefined ? undefined : { 'x-github-request-id': requestId },
+				});
+				return HttpClientResponse.fromWeb(HttpClientRequest.make('POST')(request.url), metadata);
+			},
+			catch: () => new GitHubError({ message: 'Invalid GitHub mint response metadata' }),
+		}).pipe(Effect.flatMap(observe));
+}

@@ -115,11 +115,15 @@ Equivalent strict requests reuse the same cache entry and can invalidate it. Eac
 
 ## Dispatch and request pacing
 
-A strict installation request checks the token again after the request hook, conditional cache lookup and queue wait. A freshly minted token is usable until GitHub’s expiry. A shared hit uses the earlier deadline stored by the adapter. If the deadline passes, the client acquires a token again and repeats preparation once, including the hook and queue. If the second deadline passes, the client fails locally. This refresh never replays a write sent to GitHub. Design hooks to tolerate a second invocation.
+The SDK checks credentials after the request hook, conditional cache lookup and queue wait. App requests and both kinds of token mint use the signed JWT’s `exp`. Installation requests use GitHub’s expiry for a fresh token or the earlier deadline recorded by a shared store. If a deadline passes, the client obtains another credential and repeats preparation once, including the hook and queue. If that credential also expires, the client fails locally. This refresh never replays a write sent to GitHub. Design hooks to tolerate a second invocation.
+
+The check covers the first handoff to the transport. It cannot account for redirect hops or delays inside a custom transport. A custom `jwt` Effect supplies only a secret. Its provider is responsible for freshness, including time spent in the queue.
 
 Treat hooks and custom transports as trusted code. A signed request exposes its bearer credential. For strict mints, `beforeRequest` receives a bodyless view of the signed POST. It can add headers. Changing authorization, method, destination, query, fragment or body fails locally. The SDK sends the original scope.
 
-For strict mints, `afterResponse` runs before decoding, grant validation and caching. It receives a separate response with the HTTP status, the unsigned POST URL and `x-github-request-id` when present. Both bodies are empty. The hook can fail with a `GitHubError` to stop the installation operation and prevent caching. This cannot revoke a token GitHub already issued. A cache hit makes no mint request and skips this hook for the mint.
+For strict mints, `afterResponse` runs before decoding, grant validation and caching. It receives a separate response with the HTTP status, the unsigned POST URL and `x-github-request-id` when present. Both bodies are empty. If the transport returns metadata that a Web response cannot represent, such as status zero, the SDK returns a `GitHubError` before calling the hook. The hook can fail with a `GitHubError` to stop the installation operation and prevent caching. This cannot revoke a token GitHub already issued. A cache hit makes no mint request and skips this hook for the mint.
+
+A mint waits for its hooks to finish. Within the same Effect call chain, looking up, using or invalidating the same normalized installation request fails with a `GitHubError`. This also applies to adapters that call back through another App using the same store and key. Independent callers can still share the pending result. Avoid cycles between lookups and never await a recursive request from a detached runtime, which loses the call context.
 
 When upgrading, review any policy that reads the mint body or other headers. Fail closed if required metadata is unavailable. The hook cannot inspect the grant. Use strict scope verification for repository and permission checks.
 
@@ -162,7 +166,7 @@ Only share a store between trusted clients. Records contain a plaintext bearer t
 
 Each lookup consults the store. Concurrent calls on one App share the pending lookup. A storage failure produces a `GitHubError`. Invalidation deletes the shared record. Create the factory once per storage owner. Apps using the same store object in one runtime serialize reads, minting, writes and invalidation per installation and normalized request. Different adapters and isolates have separate queues. Route all operations for each key through one Durable Object instance when multiple Workers share tokens. Storage consistency alone cannot order a pending write against deletion.
 
-If you supply a custom `jwt` Effect, also supply its stable `appId` to enable shared storage. Clients with an injected `httpClient`, a `beforeRequest` hook or an explicit authorization header keep tokens local. A custom `fetch` can still use shared storage. If it replaces credentials, provide a separate store for each identity.
+If you supply a custom `jwt` Effect, also supply its stable `appId` to enable shared storage. An injected `httpClient`, a `beforeRequest` or `afterResponse` hook, or an explicit authorization header makes both strict and permissive tokens local to the App. These Apps never read, write or invalidate shared records. A hook can reject a mint, so a token accepted by another App cannot substitute for one minted under this App’s policy. A custom `fetch` can still use shared storage. If it replaces credentials, provide a separate store for each identity.
 
 ## Reuse a signing key
 

@@ -1,9 +1,10 @@
-import { Clock, Effect, Redacted } from 'effect';
+import { Cache, Clock, Effect, Redacted } from 'effect';
 import { signJwt } from 'micro509/jose';
 import { importPrivateKeyPemOrThrow } from 'micro509/keys';
 import { sha256CacheKey } from '../cache-key.ts';
 import type { Secret } from '../index.ts';
 import { GitHubError } from '../index.ts';
+import { credentialCache } from './credential-cache.ts';
 
 export interface AppCredentials {
 	readonly appId: number | string;
@@ -35,20 +36,30 @@ export const importAppPrivateKey = Effect.fn('GitHub.importAppPrivateKey')(funct
 	});
 });
 
-export const appJwt = Effect.fn('GitHub.appJwt')(function* ({ appId, privateKey }: AppCredentials) {
+const signAppJwt = Effect.fn('GitHub.appJwt')(function* ({ appId, privateKey }: AppCredentials) {
 	const key =
 		typeof privateKey === 'string' || Redacted.isRedacted(privateKey)
 			? yield* importAppPrivateKey(privateKey)
 			: privateKey;
 	const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
+	const exp = now + 540;
 	const jwt = yield* Effect.tryPromise({
 		try: () =>
 			signJwt({
 				algorithm: 'RS256',
 				privateKey: key,
-				claims: { iat: now - 60, exp: now + 540, iss: appId },
+				claims: { iat: now - 60, exp, iss: appId },
 			}),
 		catch: signingFailure,
 	});
-	return Redacted.make(jwt);
+	return { token: Redacted.make(jwt), expiresAt: exp * 1000 };
 });
+
+export const appJwt = (credentials: AppCredentials) =>
+	Effect.map(signAppJwt(credentials), (entry) => entry.token);
+
+export const appJwtProvider = (credentials: AppCredentials) =>
+	Effect.map(
+		credentialCache(() => signAppJwt(credentials), 1),
+		(cache) => Cache.get(cache, 'jwt'),
+	);

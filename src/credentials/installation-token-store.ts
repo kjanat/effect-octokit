@@ -45,6 +45,8 @@ export const installationTokenStorage = Effect.fnUntraced(function* (
 			catch: storeError,
 		});
 	return {
+		owner: store,
+		identity,
 		storageKey,
 		exclusive: <A, E>(key: string, work: Effect.Effect<A, E>) => withStoreLock(store, identity(key), work),
 		read: Effect.fnUntraced(function* (key: string) {
