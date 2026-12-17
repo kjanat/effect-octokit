@@ -973,7 +973,7 @@ test.each([
 	},
 );
 
-test('strict requests refresh after a slow hook and hide mint responses from observers', async () => {
+test('strict requests refresh after a slow hook and expose only mint metadata', async () => {
 	const { fetch, methods } = fixture([{ ...exact, expires_at: '1970-01-01T00:00:01Z' }, exact, {}]);
 	const observed: string[] = [];
 	await Effect.runPromise(
@@ -985,8 +985,13 @@ test('strict requests refresh after a slow hook and hide mint responses from obs
 					beforeRequest: (request) =>
 						request.method === 'GET' ? Effect.as(Effect.sleep(1000), request) : Effect.succeed(request),
 					afterResponse: (response) =>
-						Effect.sync(() => {
+						Effect.gen(function* () {
 							observed.push(response.request.method);
+							if (response.request.method === 'POST') {
+								expect(yield* Effect.orDie(response.text)).toBe('');
+								expect(response.request.headers.authorization).toBeUndefined();
+								expect(response.request.body._tag).toBe('Empty');
+							}
 						}),
 				},
 			});
@@ -999,7 +1004,7 @@ test('strict requests refresh after a slow hook and hide mint responses from obs
 			expect((yield* Fiber.join(task)).data.authorization).toBe('Bearer secret-installation-2');
 			yield* Effect.flip(app.installationToken(6, byId));
 			expect(methods).toEqual(['POST', 'POST', 'GET', 'POST']);
-			expect(observed).toEqual(['GET']);
+			expect(observed).toEqual(['POST', 'POST', 'GET', 'POST']);
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
 });
@@ -1035,3 +1040,44 @@ test.each(['url', 'method', 'scope', 'query'] as const)(
 		);
 	},
 );
+
+test.each([false, true])('strict mint veto prevents caching and dispatch (shared=%s)', async (shared) => {
+	const { fetch, store, methods, records, writes } = fixture([exact, exact], {
+		'x-github-request-id': 'mint-id',
+		'set-cookie': 'private=secret',
+	});
+	const refusal = new GitHubError({ message: 'Rejected by caller' });
+	let mints = 0;
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const make = makeApp({
+				appId: 3,
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					fetch,
+					afterResponse: (response) =>
+						Effect.gen(function* () {
+							if (response.request.method !== 'POST') return;
+							expect(response.request.url).toBe('https://api.github.com/app/installations/5/access_tokens');
+							expect(response.status).toBe(200);
+							expect(response.headers['x-github-request-id']).toBe('mint-id');
+							expect(response.headers['set-cookie']).toBeUndefined();
+							expect(response.request.headers.authorization).toBeUndefined();
+							expect(yield* Effect.orDie(response.text)).toBe('');
+							if (++mints === 1) return yield* refusal;
+						}),
+				},
+			});
+			const app = yield* shared ? make.pipe(Effect.provideService(InstallationTokenStore, store)) : make;
+			const client = yield* app.installation(5, byId);
+			const operation = client.raw<{ authorization: string }>('GET /installation/repositories');
+			expect(yield* Effect.flip(operation)).toBe(refusal);
+			expect(methods).toEqual(['POST']);
+			expect(records.size).toBe(0);
+			expect(writes()).toBe(0);
+			expect((yield* operation).data.authorization).toBe('Bearer secret-installation-2');
+			expect(methods).toEqual(['POST', 'POST', 'GET']);
+			expect(writes()).toBe(shared ? 1 : 0);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});

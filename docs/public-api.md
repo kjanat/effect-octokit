@@ -22,7 +22,7 @@ The default client uses `https://api.github.com` and sends `2026-03-10` in the `
 | `userAgent`, `headers`          | Set client defaults. Request headers override matching defaults.                                                                                     |
 | `httpClient`, `fetch`           | Supply an Effect HTTP client or replace the fetch function used by the default transport.                                                            |
 | `beforeRequest`                 | Receives the signed request and returns an Effect with the request to send.                                                                          |
-| `afterResponse`                 | Runs before status checks and body reads, except for [strict mints](apps.md#dispatch-and-request-pacing).                                            |
+| `afterResponse`                 | Runs before status checks and body reads. [Strict mints](apps.md#dispatch-and-request-pacing) provide metadata only.                                 |
 | `followRedirects`               | Follow up to five redirects on GET and HEAD by default. Writes never follow redirects.                                                               |
 | `decodeErrorBody`               | Choose how to [read HTTP error bodies](failures.md#limit-error-bodies).                                                                              |
 | `etagCache`                     | [Revalidate cached GET responses](conditional-requests.md) with `If-None-Match`.                                                                     |

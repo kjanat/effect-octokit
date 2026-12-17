@@ -1,5 +1,5 @@
 import { Cache, Clock, DateTime, Effect, Exit, Layer, Schema, Stream } from 'effect';
-import { HttpClientRequest } from 'effect/http';
+import { HttpClientRequest, HttpClientResponse } from 'effect/http';
 import {
 	InstallationTokenGrantError,
 	validateInstallationTokenGrant,
@@ -109,6 +109,19 @@ const strictHook = Effect.fnUntraced(function* (
 	);
 });
 
+// Build a separate response so even native response access cannot expose the grant or JWT.
+function strictMintObserver(observe: GitHubOptions['afterResponse']): GitHubOptions['afterResponse'] {
+	if (!observe) return;
+	return ({ request, status, headers }) => {
+		const requestId = headers['x-github-request-id'];
+		const metadata = new Response(null, {
+			status,
+			headers: requestId === undefined ? undefined : { 'x-github-request-id': requestId },
+		});
+		return observe(HttpClientResponse.fromWeb(HttpClientRequest.make('POST')(request.url), metadata));
+	};
+}
+
 export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOptions) {
 	const jwt =
 		'jwt' in options
@@ -123,7 +136,7 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 	const createAppClient = yield* makeClientFactory(options.clientOptions);
 	const client = createAppClient({ token: jwt });
 	const strictMinter = createAppClient(
-		{ afterResponse: undefined },
+		{ afterResponse: strictMintObserver(options.clientOptions?.afterResponse) },
 		strictAuthentication(
 			options.clientOptions,
 			Effect.map(jwt, (token) => ({ token })),

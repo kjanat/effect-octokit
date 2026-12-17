@@ -117,7 +117,13 @@ Equivalent strict requests reuse the same cache entry and can invalidate it. Eac
 
 A strict installation request checks the token again after the request hook, conditional cache lookup and queue wait. A freshly minted token is usable until GitHub’s expiry. A shared hit uses the earlier deadline stored by the adapter. If the deadline passes, the client acquires a token again and repeats preparation once, including the hook and queue. If the second deadline passes, the client fails locally. This refresh never replays a write sent to GitHub. Design hooks to tolerate a second invocation.
 
-Treat hooks and custom transports as trusted code. A signed request exposes its bearer credential. For strict mints, `beforeRequest` receives a bodyless view of the signed POST. It can add headers. Changing authorization, method, destination, query, fragment or body fails locally. The SDK sends the original scope and skips `afterResponse` for strict mints, including rejected grants. Ordinary operations and permissive mints still expose raw responses to that hook before decoding. Avoid logging those responses.
+Treat hooks and custom transports as trusted code. A signed request exposes its bearer credential. For strict mints, `beforeRequest` receives a bodyless view of the signed POST. It can add headers. Changing authorization, method, destination, query, fragment or body fails locally. The SDK sends the original scope.
+
+For strict mints, `afterResponse` runs before decoding, grant validation and caching. It receives a separate response with the HTTP status, the unsigned POST URL and `x-github-request-id` when present. Both bodies are empty. The hook can fail with a `GitHubError` to stop the installation operation and prevent caching. This cannot revoke a token GitHub already issued. A cache hit makes no mint request and skips this hook for the mint.
+
+When upgrading, review any policy that reads the mint body or other headers. Fail closed if required metadata is unavailable. The hook cannot inspect the grant. Use strict scope verification for repository and permission checks.
+
+Ordinary operations and permissive mints still expose raw responses to that hook before decoding. Avoid logging those responses.
 
 `minRequestInterval` spaces attempts on one client. Both mint paths and `app.client` share one queue. Each call to `app.installation` creates a separate queue for that client’s operations. Reuse a client to pace its traffic together. A read retry takes another turn. Redirects followed within a single attempt use that attempt’s turn.
 
