@@ -834,6 +834,7 @@ test.each(['client', 'layer'] as const)(
 					if (source === 'unchanged') {
 						expect((yield* run).data).toEqual({ authorization: 'Bearer secret-installation-1' });
 						expect(requests[0].authorization).toBe('Bearer app-jwt');
+						expect(requests[0].body).toEqual(scope);
 						expect(methods).toEqual(['POST', 'GET']);
 					} else {
 						const failure = yield* Effect.flip(run);
@@ -903,3 +904,134 @@ test.each([
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
 });
+
+test.each([
+	[false, false],
+	[true, false],
+	[false, true],
+	[true, true],
+] as const)(
+	'strict write rechecks a queued token (shared=%s, second expiry=%s)',
+	async (shared, expiresAgain) => {
+		const { fetch, store, methods, requests } = fixture([
+			{ ...exact, expires_at: '1970-01-01T00:01:01Z' },
+			expiresAgain ? { ...exact, expires_at: '1970-01-01T00:02:03Z' } : exact,
+		]);
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				// Exercise the earlier shared deadline while GitHub would still accept the token.
+				const interval = shared && !expiresAgain ? 1000 : 62000;
+				const sharedRead = yield* Latch.make();
+				const refreshed = yield* Latch.make();
+				const make = makeApp({
+					appId: 3,
+					jwt: Effect.succeed('app-jwt'),
+					clientOptions: {
+						fetch: async (url, init) => {
+							const response = await fetch(url, init);
+							if (requests.length === 2) refreshed.openUnsafe();
+							return response;
+						},
+						minRequestInterval: interval,
+					},
+				});
+				const app = yield* shared
+					? make.pipe(
+							Effect.provideService(InstallationTokenStore, {
+								...store,
+								get: (key) =>
+									store.get(key).pipe(Effect.tap((value) => (value ? sharedRead.open : Effect.void))),
+							}),
+						)
+					: make;
+				const client = yield* app.installation(5, byId);
+				yield* client.raw('GET /installation/repositories');
+				const write = yield* Effect.forkChild(
+					Effect.result(
+						client.raw<{ authorization: string }>('POST /repos/owner/project/issues', { title: 'once' }),
+					),
+					{ startImmediately: true },
+				);
+				if (shared) yield* sharedRead.await;
+				yield* TestClock.adjust(interval);
+				yield* refreshed.await;
+				yield* TestClock.adjust(interval);
+				const result = yield* Fiber.join(write);
+				expect(requests).toHaveLength(2);
+				if (result._tag === 'Failure') {
+					expect(expiresAgain).toBe(true);
+					expect(result.failure.message).toContain('expired before dispatch');
+					expect(result.failure.isRetryable).toBe(false);
+					expect(methods).toEqual(['POST', 'GET', 'POST']);
+				} else {
+					expect(expiresAgain).toBe(false);
+					expect(result.success.data.authorization).toBe('Bearer secret-installation-2');
+					expect(methods).toEqual(['POST', 'GET', 'POST', 'POST']);
+				}
+			}).pipe(Effect.provide(TestClock.layer())),
+		);
+	},
+);
+
+test('strict requests refresh after a slow hook and hide mint responses from observers', async () => {
+	const { fetch, methods } = fixture([{ ...exact, expires_at: '1970-01-01T00:00:01Z' }, exact, {}]);
+	const observed: string[] = [];
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const app = yield* makeApp({
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					fetch,
+					beforeRequest: (request) =>
+						request.method === 'GET' ? Effect.as(Effect.sleep(1000), request) : Effect.succeed(request),
+					afterResponse: (response) =>
+						Effect.sync(() => {
+							observed.push(response.request.method);
+						}),
+				},
+			});
+			const client = yield* app.installation(5, byId);
+			const task = yield* Effect.forkChild(
+				client.raw<{ authorization: string }>('GET /installation/repositories'),
+				{ startImmediately: true },
+			);
+			yield* TestClock.adjust(2000);
+			expect((yield* Fiber.join(task)).data.authorization).toBe('Bearer secret-installation-2');
+			yield* Effect.flip(app.installationToken(6, byId));
+			expect(methods).toEqual(['POST', 'POST', 'GET', 'POST']);
+			expect(observed).toEqual(['GET']);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});
+
+test.each(['url', 'method', 'scope', 'query'] as const)(
+	'strict mint refuses changes to %s',
+	async (change) => {
+		const { fetch, methods } = fixture([exact]);
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				const app = yield* makeApp({
+					jwt: Effect.succeed('app-jwt'),
+					clientOptions: {
+						fetch,
+						beforeRequest: (request) =>
+							Effect.succeed(
+								change === 'url'
+									? HttpClientRequest.make('POST')('https://example.invalid/', { headers: request.headers })
+									: change === 'method'
+										? HttpClientRequest.make('GET')(request.url, { headers: request.headers })
+										: change === 'scope'
+											? HttpClientRequest.bodyJsonUnsafe(request, {})
+											: HttpClientRequest.make('POST')(request.url, {
+													headers: request.headers,
+													urlParams: { extra: 'value' },
+												}),
+							),
+					},
+				});
+				expect((yield* Effect.flip(app.installationToken(5, byId))).message).toContain('only set headers');
+				expect(methods).toEqual([]);
+			}).pipe(Effect.provide(TestClock.layer())),
+		);
+	},
+);

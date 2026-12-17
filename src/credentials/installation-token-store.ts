@@ -51,7 +51,7 @@ export const installationTokenStorage = Effect.fnUntraced(function* (
 			const raw = yield* store.get(key).pipe(Effect.mapError(storeError));
 			if (raw == null) return;
 			const record = yield* decodeRecord(raw).pipe(Effect.mapError(storeError));
-			if (record.expiresAt > (yield* Clock.currentTimeMillis)) return record.token;
+			if (record.expiresAt > (yield* Clock.currentTimeMillis)) return record;
 		}),
 		write: (key: string, token: Redacted.Redacted<string>, expiresAt: number) =>
 			store.put(key, { token: Redacted.value(token), expiresAt }).pipe(Effect.mapError(storeError)),

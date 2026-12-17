@@ -1,14 +1,5 @@
-import {
-	Clock,
-	Duration,
-	Effect,
-	Exit,
-	Predicate,
-	Redacted,
-	Schedule,
-	Stream,
-	SynchronizedRef,
-} from 'effect';
+import type { Scope } from 'effect';
+import { Clock, Duration, Effect, Exit, Predicate, Schedule, Stream, SynchronizedRef } from 'effect';
 import type { HttpClientError, HttpClientResponse } from 'effect/http';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 import { scopedFetch } from '../scoped-fetch.ts';
@@ -29,9 +20,9 @@ function transportFailure() {
 function readBody(
 	response: HttpClientResponse.HttpClientResponse,
 ): Effect.Effect<unknown, HttpClientError.HttpClientError> {
-	if (response.status === 204 || response.status === 205 || response.request.method === 'HEAD')
-		return Effect.undefined;
-	const contentType = response.headers['content-type'] ?? '';
+	const { status, headers, request } = response;
+	if (status === 204 || status === 205 || request.method === 'HEAD') return Effect.undefined;
+	const contentType = headers['content-type'] ?? '';
 	if (/json/i.test(contentType)) return response.json;
 	if (!contentType) return Effect.map(response.text, (text) => (text === '' ? undefined : text));
 	if (contentType.startsWith('text/') || contentType.startsWith('application/octocat-stream'))
@@ -63,11 +54,22 @@ function retryDelay({ input, attempt }: Schedule.Metadata<number, GitHubError>) 
 	return Effect.succeed(input.retryDelayMs(attempt) ?? 0);
 }
 
+type Request = HttpClientRequest.HttpClientRequest;
+type Dispatch = {
+	request: Request;
+	cache: Effect.Success<ReturnType<NonNullable<GitHubOptions['etagCache']>>> | undefined;
+};
+export type Authorize = (
+	request: Request,
+	queue: (request: Request) => Effect.Effect<Dispatch, never, Scope.Scope>,
+) => Effect.Effect<Dispatch, GitHubError, Scope.Scope>;
+
 function createClient(
 	baseUrl: string,
 	options: GitHubOptions,
 	http: HttpClient.HttpClient,
 	waitForTurn: Effect.Effect<void>,
+	authorize?: Authorize,
 ): GitHubClient {
 	const scopedClient = HttpClient.withScope(http);
 	const token = options.token ?? Effect.succeed(options.auth);
@@ -83,23 +85,23 @@ function createClient(
 		});
 		const secret = yield* token;
 		const signed =
-			secret && !prepared.headers.authorization
-				? HttpClientRequest.bearerToken(
-						prepared,
-						Predicate.isString(secret) ? secret : Redacted.value(secret),
-					)
-				: prepared;
-		const request = options.beforeRequest ? yield* options.beforeRequest(signed) : signed;
+			secret && !prepared.headers.authorization ? HttpClientRequest.bearerToken(prepared, secret) : prepared;
+		const queue = Effect.fnUntraced(function* (request: Request) {
+			const cache =
+				bufferedAttempt && !options.httpClient && options.etagCache
+					? yield* options.etagCache(request, http)
+					: undefined;
+			yield* waitForTurn;
+			return { request, cache };
+		});
+		const { request, cache } = yield* authorize
+			? authorize(signed, queue)
+			: queue(options.beforeRequest ? yield* options.beforeRequest(signed) : signed);
 		const read = request.method === 'GET' || request.method === 'HEAD';
 		if (bufferedAttempt) bufferedAttempt.read = read;
-		const cache =
-			bufferedAttempt && !options.httpClient && options.etagCache
-				? yield* options.etagCache(request, http)
-				: undefined;
 		const follow = read && (policy?.followRedirects ?? options.followRedirects ?? true);
 		const client = cache?.client ?? scopedClient;
 		const transportClient = follow ? HttpClient.followRedirects(client, 5) : client;
-		yield* waitForTurn;
 		const fetch = options.fetch && (yield* scopedFetch(options.fetch));
 		const transport =
 			fetch &&
@@ -184,7 +186,7 @@ function createClient(
 	return {
 		baseUrl,
 		credentialMode:
-			options.token || options.headers || options.httpClient || options.beforeRequest
+			authorize || options.token || options.headers || options.httpClient || options.beforeRequest
 				? 'dynamic'
 				: options.auth
 					? 'token'
@@ -206,21 +208,22 @@ export const makeClientFactory = Effect.fn('GitHub.make')(function* (options: Gi
 	const { retries } = options;
 	if (retries !== undefined && (!Number.isSafeInteger(retries) || retries < 0))
 		return yield* new GitHubError({ message: 'Invalid retry count' });
-	const baseUrl = yield* Effect.try({
-		try: () => normalizeBaseUrl(options.baseUrl ?? 'https://api.github.com'),
+	const [baseUrl, interval] = yield* Effect.try({
+		try: () =>
+			[
+				normalizeBaseUrl(options.baseUrl ?? 'https://api.github.com'),
+				Duration.toMillis(options.minRequestInterval ?? 0),
+			] as const,
 		catch: invalidRequest,
 	});
 	const http =
 		options.httpClient ?? (yield* HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer)));
-	const interval = yield* Effect.try({
-		try: () => Duration.toMillis(options.minRequestInterval ?? 0),
-		catch: invalidRequest,
-	});
 	if (!Number.isFinite(interval) || interval < 0)
 		return yield* new GitHubError({ message: 'Invalid request interval' });
 	const factory =
-		(waitForTurn: Effect.Effect<void>) => (authentication?: Pick<GitHubOptions, 'token' | 'beforeRequest'>) =>
-			createClient(baseUrl, authentication ? { ...options, ...authentication } : options, http, waitForTurn);
+		(waitForTurn: Effect.Effect<void>) =>
+		(authentication?: Pick<GitHubOptions, 'token' | 'afterResponse'>, authorize?: Authorize) =>
+			createClient(baseUrl, { ...options, ...authentication }, http, waitForTurn, authorize);
 	if (!interval) return factory(Effect.void);
 	const nextStart = yield* SynchronizedRef.make(0);
 	const waitForTurn = SynchronizedRef.updateEffect(

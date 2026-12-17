@@ -113,9 +113,17 @@ Operators decide whether to revoke credentials at GitHub. Cache invalidation onl
 
 Equivalent strict requests reuse the same cache entry and can invalidate it. Each verification policy has its own entries in both caches. A plain scope continues to request restricted access with token and expiry checks. When you omit the scope, GitHub supplies the installation’s default access.
 
+## Dispatch and request pacing
+
+A strict installation request checks the token again after the request hook, conditional cache lookup and queue wait. A freshly minted token is usable until GitHub’s expiry. A shared hit uses the earlier deadline stored by the adapter. If the deadline passes, the client acquires a token again and repeats preparation once, including the hook and queue. If the second deadline passes, the client fails locally. This refresh never replays a write sent to GitHub. Design hooks to tolerate a second invocation.
+
+Treat hooks and custom transports as trusted code. A signed request exposes its bearer credential. For strict mints, `beforeRequest` receives a bodyless view of the signed POST. It can add headers. Changing authorization, method, destination, query, fragment or body fails locally. The SDK sends the original scope and skips `afterResponse` for strict mints, including rejected grants. Ordinary operations and permissive mints still expose raw responses to that hook before decoding. Avoid logging those responses.
+
+`minRequestInterval` spaces attempts on one client. Both mint paths and `app.client` share one queue. Each call to `app.installation` creates a separate queue for that client’s operations. Reuse a client to pace its traffic together. A read retry takes another turn. Redirects followed within a single attempt use that attempt’s turn.
+
 ## Share tokens between Workers
 
-Provide `InstallationTokenStore` when you create the App to reuse tokens across isolates. The following adapter accepts a Durable Object storage binding with `get`, `put` and `delete` methods.
+Provide `InstallationTokenStore` when you create the App to reuse tokens across isolates. This example requires a storage driver that honors cancellation and supports absolute expiry in milliseconds. The driver must settle a cancelled write only once it can no longer change storage.
 
 ```ts
 import { InstallationTokenStore, makeApp } from '@kjanat/effect-octokit/app';
@@ -123,23 +131,26 @@ import type { AppCredentials, StoredInstallationToken } from '@kjanat/effect-oct
 import { Effect } from 'effect';
 
 interface Storage {
-  get(key: string): Promise<unknown>;
-  put(key: string, value: StoredInstallationToken): Promise<void>;
-  delete(key: string): Promise<boolean>;
+  get(key: string, signal: AbortSignal): Promise<unknown>;
+  put(key: string, value: StoredInstallationToken, expiresAt: number, signal: AbortSignal): Promise<void>;
+  delete(key: string, signal: AbortSignal): Promise<boolean>;
 }
 
 export function appFactory(storage: Storage) {
   const store = InstallationTokenStore.of({
-    get: (key) => Effect.tryPromise(() => storage.get(key)),
-    put: (key, value) => Effect.tryPromise(() => storage.put(key, value)),
-    delete: (key) => Effect.asVoid(Effect.tryPromise(() => storage.delete(key))),
+    get: (key) => Effect.tryPromise(() => storage.get(key, AbortSignal.timeout(2000))),
+    put: (key, value) =>
+      Effect.tryPromise(() => storage.put(key, value, value.expiresAt, AbortSignal.timeout(2000))),
+    delete: (key) => Effect.asVoid(Effect.tryPromise(() => storage.delete(key, AbortSignal.timeout(2000)))),
   });
   return (credentials: AppCredentials) =>
     makeApp(credentials).pipe(Effect.provideService(InstallationTokenStore, store));
 }
 ```
 
-The client hashes the API base URL, App ID, installation ID and normalized request into the storage key. For strict entries the key also includes an SDK-owned validation revision. Maintainers increment it when a previously accepted grant could fail the new checks. During a rolling upgrade, each revision reads and invalidates only its own strict records. Let older records expire or remove them separately. Permissive keys omit this revision.
+A slow write can finish after expiry. The SDK refuses an expired shared hit and leaves physical deletion to the driver. Use native expiry or periodically delete records whose stored deadline has passed, checking the deadline and deleting atomically to avoid deleting a newer record. A timeout implemented with `Promise.race` alone lets a late write undo invalidation.
+
+The client hashes the API base URL, App ID, installation ID and normalized request into the storage key. For strict entries the key also includes an SDK-owned validation revision. Maintainers increment it when a previously accepted grant could fail the new checks. During a rolling upgrade, each revision reads and invalidates only its own strict records. Stop all writers running the old revision and drain their pending writes before purging that revision’s records. Otherwise an old writer can recreate them. Purging storage does not revoke a token at GitHub. Permissive keys omit this revision.
 
 Only share a store between trusted clients. Records contain a plaintext bearer token and an `expiresAt` timestamp in Unix milliseconds. Restrict access, keep records out of logs and expire them at that timestamp. For Workers KV, serialize each record as JSON and return the decoded object on lookup. Return `null` or `undefined` for a miss.
 
