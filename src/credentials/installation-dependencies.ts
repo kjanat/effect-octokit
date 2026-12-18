@@ -1,80 +1,77 @@
-import { Context, Effect } from 'effect';
+import { Context, Effect, Equal } from 'effect';
 import { GitHubError } from '../http/model.ts';
 
-// A local lookup generation or a shared store lock. Edges point to the exact
-// node joined by a caller, even after invalidation replaces the current node.
-interface Node {
-	users: number;
-	readonly waits: Set<Operation>;
+// Resources are actual pending lookups and store semaphores. Each holder
+// owns its outgoing edges, including calls made by children of its hooks.
+interface Resource {
+	readonly resource: object;
+	readonly cache?: object;
+	readonly key?: unknown;
 }
 
-interface Operation {
-	readonly node: Node;
-	active: boolean;
+interface Owner extends Resource {
+	readonly waits: Set<{ target: object }>;
 }
 
-const current = Context.Reference<Operation | undefined>('@kjanat/effect-octokit/InstallationOperation', {
-	defaultValue: () => undefined,
-});
-const shared = new WeakMap<object, Map<string, Node>>();
+export const currentOwner = Context.Reference<Owner | undefined>(
+	'@kjanat/effect-octokit/InstallationOperation',
+	{
+		defaultValue: () => undefined,
+	},
+);
+const owners = new WeakMap<object, Owner>();
 
-function reaches(target: Node, source: Node) {
+function reaches(target: object, source: object) {
 	const pending = new Set([target]);
-	for (const node of pending) {
-		if (node === source) return true;
-		for (const wait of node.waits) pending.add(wait.node);
+	for (const resource of pending) {
+		if (resource === source) return true;
+		for (const wait of owners.get(resource)?.waits ?? []) pending.add(wait.target);
 	}
 	return false;
 }
 
-// Only the lookup fiber or store lock holder owns the outgoing waits. A caller
-// can leave while other callers still need the same pending result.
-export const runInstallationOperation = Effect.fnUntraced(function* <A>(work: Effect.Effect<A, GitHubError>) {
-	const owner = yield* current;
-	if (!owner) return yield* work;
-	return yield* work.pipe(
-		Effect.ensuring(
-			Effect.sync(() => {
-				owner.active = false;
-				owner.node.waits.clear();
-			}),
-		),
-	);
+const recursive = () => new GitHubError({ message: 'Recursive installation token lookup or invalidation' });
+
+export const detachLocal = Effect.fnUntraced(function* (cache: object, key: unknown, detach: () => void) {
+	const source = yield* currentOwner;
+	if (source?.cache === cache && owners.get(source.resource) === source && Equal.equals(source.key, key))
+		return yield* recursive();
+	detach();
 });
 
-export function installationDependencies(store?: object) {
-	const nodes = (store && shared.get(store)) ?? new Map<string, Node>();
-	if (store) shared.set(store, nodes);
-
-	return Effect.fnUntraced(function* <A>(
-		key: string,
-		work: Effect.Effect<A, GitHubError>,
-		invalidate = false,
-	) {
-		const source = yield* current;
-		return yield* Effect.acquireUseRelease(
-			Effect.suspend(() => {
-				const node = nodes.get(key) ?? { users: 0, waits: new Set<Operation>() };
-				if (source?.active && reaches(node, source.node))
-					return Effect.fail(
-						new GitHubError({ message: 'Recursive installation token lookup or invalidation' }),
-					);
-				// Local invalidation retires this generation. Shared operations
-				// serialize on one lock across lookups, deletions and Apps.
-				if (!store && invalidate) nodes.delete(key);
-				else nodes.set(key, node);
-				node.users++;
-				const operation = { node, active: true };
-				if (source?.active) source.node.waits.add(operation);
-				return Effect.succeed(operation);
+export const own = <A>(resource: Resource, work: Effect.Effect<A, GitHubError>) =>
+	Effect.acquireUseRelease(
+		Effect.sync(() => {
+			const owner: Owner = { ...resource, waits: new Set() };
+			owners.set(owner.resource, owner);
+			return owner;
+		}),
+		(owner) => Effect.provideService(work, currentOwner, owner),
+		(owner) =>
+			Effect.sync(() => {
+				owners.delete(owner.resource);
+				owner.waits.clear();
 			}),
-			(operation) => Effect.provideService(work, current, operation),
-			(operation) =>
-				Effect.sync(() => {
-					source?.node.waits.delete(operation);
-					const { node } = operation;
-					if (--node.users === 0 && nodes.get(key) === node) nodes.delete(key);
-				}),
-		);
-	});
+	);
+
+// Register synchronously with the waiter, before a new worker can call back.
+// Two concurrent waits from the same owner must be removable independently.
+export function beginWait(source: Owner | undefined, target: object) {
+	if (!source || owners.get(source.resource) !== source) return;
+	if (reaches(target, source.resource)) return recursive();
+	const edge = { target };
+	source.waits.add(edge);
+	return () => {
+		source.waits.delete(edge);
+	};
 }
+
+export const waitFor = <A>(target: object, work: Effect.Effect<A, GitHubError>) =>
+	Effect.acquireUseRelease(
+		Effect.flatMap(currentOwner, (source) => {
+			const release = beginWait(source, target);
+			return release instanceof GitHubError ? Effect.fail(release) : Effect.succeed(release);
+		}),
+		() => work,
+		(release) => Effect.sync(() => release?.()),
+	);

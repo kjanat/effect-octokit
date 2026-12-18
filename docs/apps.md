@@ -127,13 +127,17 @@ When upgrading, review any policy that reads the mint body or other headers. Fai
 
 Ordinary operations and permissive mints still expose raw responses to that hook before decoding. Avoid logging those responses.
 
-`minRequestInterval` spaces request starts on one client. If a bearer expires while a request waits, the queue leaves the turn available. Preparation runs again outside the queue lock. The replacement can start immediately unless another request has taken that turn. Both mint paths and `app.client` share one queue. Each call to `app.installation` creates a separate queue for that client’s operations. Reuse a client to pace its traffic together. A read retry takes another turn. Redirects followed within a single attempt use that attempt’s turn.
+`minRequestInterval` spaces request starts on one client. If the bearer will expire by the next available start, the request releases the queue immediately. The SDK can start signing a fresh App JWT up to a minute before the projected start, once the previous JWT expires. Installation tokens can have very short lifetimes, so the SDK requests a replacement at the projected start itself. This gives another ready request a chance to go first. The replacement must pass the same admission check. Both mint paths and `app.client` share one queue. Each call to `app.installation` creates a separate queue for that client’s operations. Reuse a client to pace its traffic together. A read retry takes another turn. Redirects followed within a single attempt use that attempt’s turn.
 
 ### Avoid circular waits in hooks and storage adapters
 
 Suppose installations A and B start minting independently. A’s response hook requests B’s token. B’s hook requests A’s token. Each mint needs its hook to finish before it can return a token.
 
 The SDK tracks which installation operations are waiting for each other. A lookup or invalidation that would close a cycle fails with a `GitHubError`. This includes direct recursion and calls through another App using the same store and normalized key. Independent callers can still join the same lookup.
+
+Local invalidation detaches a pending lookup immediately. In the example above, B can invalidate A while A waits for B. A hook still cannot invalidate its own key. Shared invalidation waits for the store lock, so it participates in cycle detection.
+
+When the last caller cancels, a new caller can start a fresh lookup even if the old hook is still winding down. Existing waiters on an explicitly invalidated lookup can receive its result, but that result cannot overwrite a newer entry.
 
 Bound waits in hooks and adapters, including any external I/O. Use the same Effect runtime for nested calls. A detached runtime loses the caller context, and the SDK cannot see waits through other processes or arbitrary promises. A storage driver must finish cancellation before reporting a timed-out write or deletion.
 

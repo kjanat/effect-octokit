@@ -307,3 +307,206 @@ test('existing waiters still detect a cycle through a retired lookup', async () 
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
 }, 2000);
+
+test.each(['cancel', 'invalidate'] as const)(
+	'%s detaches A while its uninterruptible hook still waits on B',
+	async (mode) => {
+		const { fetch, methods } = fixture([exact, exact, exact]);
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				const bStarted = yield* Latch.make();
+				const proceed = yield* Latch.make();
+				const waiting = yield* Latch.make();
+				let first = true;
+				const app: GitHubApp = yield* makeApp({
+					jwt: Effect.succeed('app-jwt'),
+					clientOptions: {
+						fetch,
+						afterResponse: ({ request }) =>
+							Effect.gen(function* () {
+								if (request.url.endsWith('/2/access_tokens')) {
+									yield* bStarted.open;
+									yield* proceed.await;
+									if (mode === 'invalidate') yield* app.invalidateInstallationToken(1, byId);
+									expect(Redacted.value(yield* app.installationToken(1, byId))).toBe('secret-installation-3');
+								} else if (first) {
+									first = false;
+									yield* Effect.uninterruptible(
+										waiting.open.pipe(Effect.andThen(app.installationToken(2, byId))),
+									);
+								}
+							}),
+					},
+				});
+				const a = app.installationToken(1, byId);
+				const b = yield* Effect.forkChild(app.installationToken(2, byId));
+				yield* bStarted.await;
+				const old = yield* Effect.forkChild(a);
+				yield* waiting.await;
+				if (mode === 'cancel') yield* Effect.forkChild(Fiber.interrupt(old), { startImmediately: true });
+				yield* proceed.open;
+				yield* Fiber.join(b);
+				if (mode === 'cancel') expect((yield* Fiber.await(old))._tag).toBe('Failure');
+				else expect(Redacted.value(yield* Fiber.join(old))).toBe('secret-installation-2');
+				expect(Redacted.value(yield* a)).toBe('secret-installation-3');
+				expect(methods).toHaveLength(3);
+			}).pipe(Effect.provide(TestClock.layer())),
+		);
+	},
+	2000,
+);
+
+test.each(['alone', 'contended', 'cancelled', 'long interval'] as const)(
+	'JWT refresh runs outside admission before the next start (%s)',
+	async (scenario) => {
+		const interval = scenario === 'long interval' ? 1_200_000 : 300_000;
+		const turn = interval === 300_000 ? 600_000 : interval;
+		const contended = scenario === 'contended' || scenario === 'cancelled';
+		const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048 })
+			.privateKey.export({ format: 'pem', type: 'pkcs8' })
+			.toString();
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				const clock = yield* Clock.Clock;
+				const starts: [string, number][] = [];
+				const hooks: number[] = [];
+				const refreshing = yield* Latch.make();
+				const app = yield* makeApp({
+					appId: 5,
+					privateKey,
+					clientOptions: {
+						minRequestInterval: interval,
+						beforeRequest: (request) =>
+							Effect.gen(function* () {
+								if (request.url.endsWith('/pending')) {
+									hooks.push(yield* Clock.currentTimeMillis);
+									if (hooks.length === 2) {
+										yield* refreshing.open;
+										yield* Effect.sleep(60_000);
+									}
+								}
+								return request;
+							}),
+						fetch: async (url) => {
+							const path = new URL(url).pathname;
+							if (path !== '/app') starts.push([path, clock.currentTimeMillisUnsafe()]);
+							return Response.json({});
+						},
+					},
+				});
+				yield* app.client.raw('GET /app');
+				if (turn !== interval) {
+					yield* TestClock.adjust(interval);
+					yield* app.client.raw('GET /app');
+				}
+				const pending = yield* Effect.forkChild(app.client.raw('GET /pending'), { startImmediately: true });
+				yield* TestClock.adjust(interval - 60_000);
+				yield* refreshing.await;
+				expect(hooks).toEqual([turn - interval, turn - 60_000]);
+				const other = contended
+					? yield* Effect.forkChild(app.client.raw('GET /other'), { startImmediately: true })
+					: undefined;
+				if (scenario === 'cancelled') yield* Fiber.interrupt(pending);
+				yield* TestClock.adjust(60_000);
+				if (other) {
+					yield* Fiber.join(other);
+					expect(starts).toEqual([['/other', turn]]);
+					yield* TestClock.adjust(interval);
+				}
+				if (scenario === 'cancelled') {
+					expect(starts).toEqual([['/other', turn]]);
+				} else {
+					yield* Fiber.join(pending);
+					expect(starts).toEqual(
+						contended
+							? [
+									['/other', turn],
+									['/pending', turn + interval],
+								]
+							: [['/pending', turn]],
+					);
+				}
+				expect(hooks).toHaveLength(2);
+			}).pipe(Effect.provide(TestClock.layer())),
+		);
+	},
+	2500,
+);
+
+test('a short-lived installation replacement gets its full lifetime at admission', async () => {
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const clock = yield* Clock.Clock;
+			const mints: number[] = [];
+			const starts: number[] = [];
+			const app = yield* makeApp({
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					minRequestInterval: 300_000,
+					fetch: async (url, init) => {
+						const now = clock.currentTimeMillisUnsafe();
+						if (url.endsWith('/access_tokens')) {
+							mints.push(now);
+							const lifetime = mints.length === 1 ? 420_000 : 30_000;
+							return Response.json({
+								...exact,
+								token: `grant-${mints.length}`,
+								expires_at: new Date(now + lifetime).toISOString(),
+							});
+						}
+						starts.push(now);
+						return Response.json({ authorization: new Headers(init.headers).get('authorization') });
+					},
+				},
+			});
+			yield* app.installationToken(1, byId);
+			yield* TestClock.adjust(300_000);
+			const client = yield* app.installation(1, byId);
+			const call = client.raw<{ authorization: string }>('GET /installation/repositories');
+			yield* call;
+			const next = yield* Effect.forkChild(call, { startImmediately: true });
+			yield* TestClock.adjust(300_000);
+			expect((yield* Fiber.join(next)).data.authorization).toBe('Bearer grant-2');
+			expect(mints).toEqual([0, 600_000]);
+			expect(starts).toEqual([300_000, 600_000]);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+}, 2000);
+
+test('the last caller still waits on an interrupted worker until its hook exits', async () => {
+	const { fetch } = fixture([exact, exact]);
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const entered = yield* Latch.make();
+			const reverse = yield* Latch.make();
+			let failure: string | undefined;
+			const app: GitHubApp = yield* makeApp({
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					fetch,
+					afterResponse: ({ request }) =>
+						Effect.gen(function* () {
+							if (request.url.endsWith('/1/access_tokens')) {
+								const child = yield* Effect.forkChild(app.installationToken(2, byId));
+								yield* entered.await;
+								const shutdown = yield* Effect.forkChild(Fiber.interrupt(child), { startImmediately: true });
+								yield* reverse.open;
+								yield* Fiber.join(shutdown);
+							} else {
+								yield* Effect.uninterruptible(
+									Effect.gen(function* () {
+										yield* entered.open;
+										yield* reverse.await;
+										const nested = yield* Effect.result(app.installationToken(1, byId));
+										if (nested._tag === 'Failure') failure = nested.failure.message;
+									}),
+								);
+							}
+						}),
+				},
+			});
+			yield* app.installationToken(1, byId);
+			expect(failure).toContain('Recursive');
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+}, 2000);

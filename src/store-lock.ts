@@ -5,6 +5,14 @@ const stores = new WeakMap<object, Map<string, Lock>>();
 
 // Count waiters as well as the holder so cancellation cannot split one queue into two.
 export function withStoreLock<A, E, R>(store: object, key: string, work: Effect.Effect<A, E, R>) {
+	return withStoreSemaphore(store, key, (lock) => lock.withPermits(1)(work));
+}
+
+export function withStoreSemaphore<A, E, R>(
+	store: object,
+	key: string,
+	use: (lock: Semaphore.Semaphore) => Effect.Effect<A, E, R>,
+) {
 	return Effect.acquireUseRelease(
 		Effect.sync(() => {
 			let locks = stores.get(store);
@@ -20,7 +28,7 @@ export function withStoreLock<A, E, R>(store: object, key: string, work: Effect.
 			lock.users++;
 			return { locks, lock };
 		}),
-		({ lock }) => lock.semaphore.withPermits(1)(work),
+		({ lock }) => use(lock.semaphore),
 		({ locks, lock }) =>
 			Effect.sync(() => {
 				if (--lock.users === 0) locks.delete(key);

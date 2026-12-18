@@ -1,7 +1,8 @@
 import { Clock, Context, Effect, Option, Redacted, Schema } from 'effect';
 import { sha256CacheKey } from '../cache-key.ts';
 import { GitHubError } from '../index.ts';
-import { withStoreLock } from '../store-lock.ts';
+import { withStoreSemaphore } from '../store-lock.ts';
+import { own, waitFor } from './installation-dependencies.ts';
 
 export interface StoredInstallationToken {
 	readonly token: string;
@@ -45,10 +46,11 @@ export const installationTokenStorage = Effect.fnUntraced(function* (
 			catch: storeError,
 		});
 	return {
-		owner: store,
-		identity,
 		storageKey,
-		exclusive: <A, E>(key: string, work: Effect.Effect<A, E>) => withStoreLock(store, identity(key), work),
+		exclusive: <A>(key: string, work: Effect.Effect<A, GitHubError>) =>
+			withStoreSemaphore(store, identity(key), (lock) =>
+				waitFor(lock, lock.withPermits(1)(own({ resource: lock }, work))),
+			),
 		read: Effect.fnUntraced(function* (key: string) {
 			const raw = yield* store.get(key).pipe(Effect.mapError(storeError));
 			if (raw == null) return;
