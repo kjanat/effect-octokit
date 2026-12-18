@@ -873,11 +873,15 @@ test.each([
 					appId: 3,
 					jwt: Effect.succeed('app-jwt'),
 					clientOptions: {
-						fetch: async (url, init) => {
-							const response = await fetch(url, init);
-							if (requests.length === 2) refreshed.openUnsafe();
-							return response;
-						},
+						fetch,
+						// Only a real delay during replacement preparation can consume its lifetime.
+						etagCache: (request) =>
+							request.headers.authorization === 'Bearer secret-installation-2'
+								? refreshed.open.pipe(
+										Effect.andThen(expiresAgain ? Effect.sleep(interval) : Effect.void),
+										Effect.as(undefined),
+									)
+								: Effect.undefined,
 						minRequestInterval: interval,
 					},
 				});
@@ -901,7 +905,7 @@ test.each([
 				if (shared) yield* sharedRead.await;
 				yield* TestClock.adjust(interval);
 				yield* refreshed.await;
-				yield* TestClock.adjust(interval);
+				if (expiresAgain) yield* TestClock.adjust(interval);
 				const result = yield* Fiber.join(write);
 				expect(requests).toHaveLength(2);
 				if (result._tag === 'Failure') {

@@ -1,21 +1,13 @@
-import { Clock, Context, Effect } from 'effect';
+import { Clock, Effect } from 'effect';
 import type { GitHubOptions } from '../http/model.ts';
 import { GitHubError } from '../http/model.ts';
 import type { ExpiringCredential } from './credential-cache.ts';
 import { credentialCache, refreshAt } from './credential-cache.ts';
+import { awaitInstallation, runInstallationOperation } from './installation-dependencies.ts';
 import type { PreparedInstallationRequest } from './installation-token-request.ts';
 import { installationTokenStorage } from './installation-token-store.ts';
 
 type Mint = (request: PreparedInstallationRequest) => Effect.Effect<ExpiringCredential, GitHubError>;
-
-interface Operation {
-	readonly owner: object;
-	readonly key: string;
-	active: boolean;
-}
-const operations = Context.Reference<readonly Operation[]>('@kjanat/effect-octokit/InstallationOperations', {
-	defaultValue: () => [],
-});
 
 export const installationTokenCache = Effect.fnUntraced(function* (
 	baseUrl: string,
@@ -31,31 +23,15 @@ export const installationTokenCache = Effect.fnUntraced(function* (
 		Object.keys(options.headers ?? {}).some((name) => name.toLowerCase() === 'authorization');
 	const storage = localOnly ? undefined : yield* installationTokenStorage(baseUrl, appId);
 	const owner = storage?.owner ?? {};
-	const identity = (request: PreparedInstallationRequest) =>
-		storage ? storage.identity(request.key) : request.key;
+	const target = (request: PreparedInstallationRequest) => ({
+		owner,
+		key: storage ? storage.identity(request.key) : request.key,
+	});
 
-	// Scope ownership to the lookup fiber, independent of individual waiters.
-	const owned = Effect.fnUntraced(function* <A>(
-		request: PreparedInstallationRequest,
-		work: Effect.Effect<A, GitHubError>,
-	) {
-		const stack = yield* operations;
-		const current = { owner, key: identity(request), active: true };
-		const run = storage ? storage.exclusive(request.key, work) : work;
-		return yield* run.pipe(
-			Effect.provideService(operations, [...stack, current]),
-			Effect.ensuring(
-				Effect.sync(() => {
-					current.active = false;
-				}),
-			),
-		);
-	});
-	const check = Effect.fnUntraced(function* (request: PreparedInstallationRequest) {
-		const key = identity(request);
-		if ((yield* operations).some((op) => op.active && op.owner === owner && op.key === key))
-			return yield* new GitHubError({ message: 'Recursive installation token lookup or invalidation' });
-	});
+	const owned = <A>(request: PreparedInstallationRequest, work: Effect.Effect<A, GitHubError>) => {
+		const run = runInstallationOperation(target(request), work);
+		return storage ? storage.exclusive(request.key, run) : run;
+	};
 
 	const lookup = Effect.fnUntraced(function* (request: PreparedInstallationRequest) {
 		const sharedKey = yield* storage ? storage.storageKey(request.key) : Effect.undefined;
@@ -77,15 +53,19 @@ export const installationTokenCache = Effect.fnUntraced(function* (
 		(request: PreparedInstallationRequest) => owned(request, lookup(request)),
 		storage ? 0 : 1000,
 	);
+	const invalidate = (request: PreparedInstallationRequest) => {
+		const detach = entries.invalidate(request);
+		if (!storage) return detach;
+		// Detach before deletion starts. Calls during deletion join the next lookup
+		// behind the same lock, even when its grant is too short to persist.
+		return owned(
+			request,
+			detach.pipe(Effect.andThen(storage.storageKey(request.key)), Effect.flatMap(storage.remove)),
+		);
+	};
 	return {
-		get: Effect.fnUntraced(function* (request: PreparedInstallationRequest) {
-			yield* check(request);
-			return yield* entries.get(request);
-		}),
-		invalidate: Effect.fnUntraced(function* (request: PreparedInstallationRequest) {
-			yield* check(request);
-			if (storage) yield* owned(request, Effect.flatMap(storage.storageKey(request.key), storage.remove));
-			yield* entries.invalidate(request);
-		}),
+		get: (request: PreparedInstallationRequest) => awaitInstallation(target(request), entries.get(request)),
+		invalidate: (request: PreparedInstallationRequest) =>
+			awaitInstallation(target(request), invalidate(request)),
 	};
 });
