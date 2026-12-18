@@ -33,8 +33,6 @@ export const installationTokenCache = Effect.fnUntraced(function* (
 			const deadline = Math.min(refreshAt(grant), now + 59 * 60_000);
 			if (deadline > now) yield* Effect.uninterruptible(storage.write(sharedKey, grant.token, deadline));
 		}
-		if (grant.expiresAt <= (yield* Clock.currentTimeMillis))
-			return yield* new GitHubError({ message: 'GitHub returned an expired installation token' });
 		return grant;
 	});
 	const entries = yield* credentialCache(
@@ -52,5 +50,13 @@ export const installationTokenCache = Effect.fnUntraced(function* (
 			detach.pipe(Effect.andThen(storage.storageKey(request.key)), Effect.flatMap(storage.remove)),
 		);
 	};
-	return { get: entries.get, invalidate };
+	// A hook or store adapter can delay settlement while its children shut down.
+	// Check the deadline for each waiter, including callers joining a shared hit.
+	const get = Effect.fnUntraced(function* (request: PreparedInstallationRequest) {
+		const grant = yield* entries.get(request);
+		if (grant.expiresAt <= (yield* Clock.currentTimeMillis))
+			return yield* new GitHubError({ message: 'GitHub returned an expired installation token' });
+		return grant;
+	});
+	return { get, invalidate };
 });

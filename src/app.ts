@@ -1,5 +1,6 @@
-import { DateTime, Effect, Layer, Schema, Stream } from 'effect';
+import { Context, DateTime, Effect, Layer, Schema, Stream } from 'effect';
 import { appAuthorization, strictMintObserver } from './credentials/app-authorization.ts';
+import { currentOwner } from './credentials/installation-dependencies.ts';
 import { installationTokenCache } from './credentials/installation-token-cache.ts';
 import {
 	InstallationTokenGrantError,
@@ -12,6 +13,7 @@ import type {
 import { prepareInstallationRequest } from './credentials/installation-token-request.ts';
 import type { AppCredentials } from './credentials/jwt.ts';
 import { appJwt, appJwtProvider, importAppPrivateKey } from './credentials/jwt.ts';
+import type { Authorize } from './http/client.ts';
 import { makeClientFactory } from './http/client.ts';
 import type { GitHubClient, GitHubOptions, Secret } from './index.ts';
 import { GitHub, GitHubError } from './index.ts';
@@ -65,12 +67,21 @@ function installationPage(client: GitHubClient, webBaseUrl?: string) {
 }
 
 export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOptions) {
+	// A lookup owner belongs to the calling operation, never to the App.
+	const defaults = Context.omit(currentOwner)(yield* Effect.context<never>());
+	const withAppContext = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+		Effect.updateContext(work, (caller: Context.Context<R>) => Context.merge(defaults, caller));
+	const authorize = (...options: Parameters<typeof appAuthorization>): Authorize => {
+		const prepare = appAuthorization(...options);
+		return (...args) => withAppContext(prepare(...args));
+	};
+
 	const clientOptions = { ...options.clientOptions, headers: { ...options.clientOptions?.headers } };
 	const jwt =
 		'jwt' in options ? Effect.map(options.jwt, (token) => ({ token })) : yield* appJwtProvider(options);
 	const createAppClient = yield* makeClientFactory(clientOptions);
-	const client = createAppClient(appAuthorization('app', jwt, clientOptions.beforeRequest));
-	const strictMinter = createAppClient(appAuthorization('strict-mint', jwt, clientOptions.beforeRequest), {
+	const client = createAppClient(authorize('app', jwt, clientOptions.beforeRequest));
+	const strictMinter = createAppClient(authorize('strict-mint', jwt, clientOptions.beforeRequest), {
 		afterResponse: strictMintObserver(clientOptions.afterResponse),
 	});
 	const mint = Effect.fnUntraced(function* (request: PreparedInstallationRequest) {
@@ -94,14 +105,15 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 		prepareInstallationRequest(...input).pipe(
 			Effect.flatMap(tokens.get),
 			Effect.map((entry) => entry.token),
+			withAppContext,
 		);
 	const invalidateInstallationToken = (...input: InstallationTokenArguments) =>
-		Effect.flatMap(prepareInstallationRequest(...input), tokens.invalidate);
+		prepareInstallationRequest(...input).pipe(Effect.flatMap(tokens.invalidate), withAppContext);
 	const installation = (...input: InstallationTokenArguments) =>
 		Effect.flatMap(prepareInstallationRequest(...input), (request) =>
 			Effect.map(makeClientFactory(clientOptions), (create) =>
 				create(
-					appAuthorization(
+					authorize(
 						request.data.strict ? 'strict-installation' : 'installation',
 						tokens.get(request),
 						clientOptions.beforeRequest,
