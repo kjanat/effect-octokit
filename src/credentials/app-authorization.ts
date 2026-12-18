@@ -1,4 +1,4 @@
-import { Clock, Effect } from 'effect';
+import { Effect } from 'effect';
 import { HttpClientRequest, HttpClientResponse } from 'effect/http';
 import type { Authorize } from '../http/client.ts';
 import type { GitHubOptions, Secret } from '../http/model.ts';
@@ -15,7 +15,7 @@ export function appAuthorization(
 	hook: GitHubOptions['beforeRequest'],
 ): Authorize {
 	const strict = use === 'strict-mint' || use === 'strict-installation';
-	return Effect.fnUntraced(function* (request, queue) {
+	return Effect.fnUntraced(function* (request, prepareDispatch, admit) {
 		if (strict && request.headers.authorization !== undefined)
 			return yield* new InstallationTokenGrantError('AuthorizationOverride');
 		for (let attempt = 0; attempt < 2; attempt++) {
@@ -27,14 +27,9 @@ export function appAuthorization(
 				: strict
 					? yield* strictHook(signed, hook, use === 'strict-mint')
 					: yield* hook(signed);
-			const ready = yield* queue(outgoing);
-			if (
-				expiresAt === undefined ||
-				request.headers.authorization ||
-				ready.request.headers.authorization !== bearer ||
-				(yield* Clock.currentTimeMillis) < expiresAt
-			)
-				return ready;
+			const ready = yield* prepareDispatch(outgoing);
+			const sdkBearer = !request.headers.authorization && ready.request.headers.authorization === bearer;
+			if (yield* admit(sdkBearer ? expiresAt : undefined)) return ready;
 		}
 		const kind = use === 'app' || use === 'strict-mint' ? 'App JWT' : 'installation token';
 		return yield* new GitHubError({ message: `GitHub ${kind} expired before dispatch` });

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { generateKeyPairSync } from 'node:crypto';
-import { Effect, Fiber, Latch, Redacted } from 'effect';
+import { Clock, Effect, Fiber, Latch, Redacted } from 'effect';
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { InstallationTokenStore, makeApp } from '../../src/app.ts';
@@ -166,7 +166,6 @@ test.each(['strict', 'permissive', 'app'] as const)(
 			.toString();
 		await Effect.runPromise(
 			Effect.gen(function* () {
-				const refresh = yield* Latch.make();
 				const headers: string[] = [];
 				const dispatched: (string | null)[] = [];
 				const app = yield* makeApp({
@@ -181,7 +180,7 @@ test.each(['strict', 'permissive', 'app'] as const)(
 						beforeRequest: (request) =>
 							Effect.sync(() => {
 								headers.push(request.headers.authorization);
-								if (headers.length === 4) refresh.openUnsafe();
+
 								return request;
 							}),
 					},
@@ -195,10 +194,8 @@ test.each(['strict', 'permissive', 'app'] as const)(
 						: Effect.asVoid(app.installationToken(5, mode === 'strict' ? byId : scope));
 				const pending = yield* Effect.forkChild(operation, { startImmediately: true });
 				yield* TestClock.adjust(300000);
-				expect(methods).toEqual(['GET', 'GET']);
-				yield* refresh.await;
-				yield* TestClock.adjust(300000);
 				yield* Fiber.join(pending);
+				expect(yield* Clock.currentTimeMillis).toBe(600000);
 				expect(headers[2]).toBe(headers[0]);
 				expect(headers[3]).not.toBe(headers[0]);
 				expect(methods).toEqual(['GET', 'GET', mode === 'app' ? 'GET' : 'POST']);

@@ -1,5 +1,5 @@
 import type { Scope } from 'effect';
-import { Clock, Duration, Effect, Exit, Predicate, Schedule, Stream, SynchronizedRef } from 'effect';
+import { Clock, Duration, Effect, Exit, identity, Predicate, Schedule, Semaphore, Stream } from 'effect';
 import type { HttpClientError, HttpClientResponse } from 'effect/http';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 import { scopedFetch } from '../scoped-fetch.ts';
@@ -59,16 +59,37 @@ type Dispatch = {
 	request: Request;
 	cache: Effect.Success<ReturnType<NonNullable<GitHubOptions['etagCache']>>> | undefined;
 };
+type Admit = (deadline?: number) => Effect.Effect<boolean>;
+
+// Release the permit before any new preparation, including hooks and token acquisition.
+function makeAdmission(interval: number): Admit {
+	let nextStart = -Infinity;
+	return Effect.fnUntraced(
+		function* (deadline = Infinity) {
+			let now = yield* Clock.currentTimeMillis;
+			if (nextStart > now) {
+				yield* Effect.sleep(nextStart - now);
+				now = yield* Clock.currentTimeMillis;
+			}
+			if (now >= deadline) return false;
+			if (interval) nextStart = now + interval;
+			return true;
+		},
+		interval ? Semaphore.makeUnsafe(1).withPermits(1) : identity,
+	);
+}
+
 export type Authorize = (
 	request: Request,
-	queue: (request: Request) => Effect.Effect<Dispatch, never, Scope.Scope>,
+	prepareDispatch: (request: Request) => Effect.Effect<Dispatch, never, Scope.Scope>,
+	admit: Admit,
 ) => Effect.Effect<Dispatch, GitHubError, Scope.Scope>;
 
 function createClient(
 	baseUrl: string,
 	options: GitHubOptions,
 	http: HttpClient.HttpClient,
-	waitForTurn: Effect.Effect<void>,
+	admit: Admit,
 	authorize?: Authorize,
 ): GitHubClient {
 	const { beforeRequest, afterResponse, etagCache, decodeErrorBody, retries } = options;
@@ -84,22 +105,22 @@ function createClient(
 			try: () => prepare(baseUrl, options, route, parameters),
 			catch: invalidRequest,
 		});
-		const queue = Effect.fnUntraced(function* (request: Request) {
+		const prepareDispatch = Effect.fnUntraced(function* (request: Request) {
 			const cache =
 				bufferedAttempt && !options.httpClient && etagCache ? yield* etagCache(request, http) : undefined;
-			yield* waitForTurn;
 			return { request, cache };
 		});
 		let dispatch: Dispatch;
 		if (authorize) {
-			dispatch = yield* authorize(prepared, queue);
+			dispatch = yield* authorize(prepared, prepareDispatch, admit);
 		} else {
 			const secret = yield* token;
 			const signed =
 				secret && !prepared.headers.authorization
 					? HttpClientRequest.bearerToken(prepared, secret)
 					: prepared;
-			dispatch = yield* queue(beforeRequest ? yield* beforeRequest(signed) : signed);
+			dispatch = yield* prepareDispatch(beforeRequest ? yield* beforeRequest(signed) : signed);
+			yield* admit();
 		}
 		const { request, cache } = dispatch;
 		const read = request.method === 'GET' || request.method === 'HEAD';
@@ -225,21 +246,9 @@ export const makeClientFactory = Effect.fn('GitHub.make')(function* (options: Gi
 		options.httpClient ?? (yield* HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer)));
 	if (!Number.isFinite(interval) || interval < 0)
 		return yield* new GitHubError({ message: 'Invalid request interval' });
-	const factory =
-		(waitForTurn: Effect.Effect<void>) =>
-		(authorize?: Authorize, overrides?: Pick<GitHubOptions, 'afterResponse'>) =>
-			createClient(baseUrl, { ...options, ...overrides }, http, waitForTurn, authorize);
-	if (!interval) return factory(Effect.void);
-	const nextStart = yield* SynchronizedRef.make(0);
-	const waitForTurn = SynchronizedRef.updateEffect(
-		nextStart,
-		Effect.fnUntraced(function* (earliest: number) {
-			const now = yield* Clock.currentTimeMillis;
-			if (earliest > now) yield* Effect.sleep(earliest - now);
-			return (yield* Clock.currentTimeMillis) + interval;
-		}),
-	);
-	return factory(waitForTurn);
+	const admit = makeAdmission(interval);
+	return (authorize?: Authorize, overrides?: Pick<GitHubOptions, 'afterResponse'>) =>
+		createClient(baseUrl, { ...options, ...overrides }, http, admit, authorize);
 });
 
 export const makeGitHub = (options?: GitHubOptions) =>

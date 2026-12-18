@@ -123,13 +123,19 @@ Treat hooks and custom transports as trusted code. A signed request exposes its 
 
 For strict mints, `afterResponse` runs before decoding, grant validation and caching. It receives a separate response with the HTTP status, the unsigned POST URL and `x-github-request-id` when present. Both bodies are empty. If the transport returns metadata that a Web response cannot represent, such as status zero, the SDK returns a `GitHubError` before calling the hook. The hook can fail with a `GitHubError` to stop the installation operation and prevent caching. This cannot revoke a token GitHub already issued. A cache hit makes no mint request and skips this hook for the mint.
 
-A mint waits for its hooks to finish. Within the same Effect call chain, looking up, using or invalidating the same normalized installation request fails with a `GitHubError`. This also applies to adapters that call back through another App using the same store and key. Independent callers can still share the pending result. Avoid cycles between lookups and never await a recursive request from a detached runtime, which loses the call context.
-
 When upgrading, review any policy that reads the mint body or other headers. Fail closed if required metadata is unavailable. The hook cannot inspect the grant. Use strict scope verification for repository and permission checks.
 
 Ordinary operations and permissive mints still expose raw responses to that hook before decoding. Avoid logging those responses.
 
-`minRequestInterval` spaces attempts on one client. Both mint paths and `app.client` share one queue. Each call to `app.installation` creates a separate queue for that client’s operations. Reuse a client to pace its traffic together. A read retry takes another turn. Redirects followed within a single attempt use that attempt’s turn.
+`minRequestInterval` spaces request starts on one client. If a bearer expires while a request waits, the queue leaves the turn available. Preparation runs again outside the queue lock. The replacement can start immediately unless another request has taken that turn. Both mint paths and `app.client` share one queue. Each call to `app.installation` creates a separate queue for that client’s operations. Reuse a client to pace its traffic together. A read retry takes another turn. Redirects followed within a single attempt use that attempt’s turn.
+
+### Avoid circular waits in hooks and storage adapters
+
+Suppose installations A and B start minting independently. A’s response hook requests B’s token. B’s hook requests A’s token. Each mint needs its hook to finish before it can return a token.
+
+The SDK tracks which installation operations are waiting for each other. A lookup or invalidation that would close a cycle fails with a `GitHubError`. This includes direct recursion and calls through another App using the same store and normalized key. Independent callers can still join the same lookup.
+
+Bound waits in hooks and adapters, including any external I/O. Use the same Effect runtime for nested calls. A detached runtime loses the caller context, and the SDK cannot see waits through other processes or arbitrary promises. A storage driver must finish cancellation before reporting a timed-out write or deletion.
 
 ## Share tokens between Workers
 
@@ -164,7 +170,7 @@ The client hashes the API base URL, App ID, installation ID and normalized reque
 
 Only share a store between trusted clients. Records contain a plaintext bearer token and an `expiresAt` timestamp in Unix milliseconds. Restrict access, keep records out of logs and expire them at that timestamp. For Workers KV, serialize each record as JSON and return the decoded object on lookup. Return `null` or `undefined` for a miss.
 
-Each lookup consults the store. Concurrent calls on one App share the pending lookup. The limit of 1,000 local tokens applies only to completed lookups. A storage failure produces a `GitHubError`. Invalidation deletes the shared record. Create the factory once per storage owner. Apps using the same store object in one runtime serialize reads, minting, writes and invalidation per installation and normalized request. Different adapters and isolates have separate queues. Route all operations for each key through one Durable Object instance when multiple Workers share tokens. Storage consistency alone cannot order a pending write against deletion.
+Each lookup consults the store. Concurrent calls on one App share the pending lookup. The limit of 1,000 local tokens applies only to completed lookups. A storage failure produces a `GitHubError`. For a store-enabled App, invalidation detaches the old lookup before deleting the shared record. Calls arriving during deletion wait behind it and share the next lookup on that App, even when its token is too short-lived to store. Create the factory once per storage owner. Apps using the same store object in one runtime serialize reads, minting, writes and invalidation per installation and normalized request. Different adapters and isolates have separate queues. Route all operations for each key through one Durable Object instance when multiple Workers share tokens. Storage consistency alone cannot order a pending write against deletion.
 
 If you supply a custom `jwt` Effect, also supply its stable `appId` to enable shared storage. An injected `httpClient`, a `beforeRequest` or `afterResponse` hook, or an explicit authorization header makes both strict and permissive tokens local to the App. These Apps never read, write or invalidate shared records. A hook can reject a mint, so a token accepted by another App cannot substitute for one minted under this App’s policy. A custom `fetch` can still use shared storage. If it replaces credentials, provide a separate store for each identity.
 
