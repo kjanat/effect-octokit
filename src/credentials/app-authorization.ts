@@ -15,6 +15,7 @@ export function appAuthorization(
 	hook: GitHubOptions['beforeRequest'],
 ): Authorize {
 	const strict = use === 'strict-mint' || use === 'strict-installation';
+	const jwt = use === 'app' || use === 'strict-mint';
 	return Effect.fnUntraced(function* (request, prepareDispatch, admit) {
 		if (strict && request.headers.authorization !== undefined)
 			return yield* new InstallationTokenGrantError('AuthorizationOverride');
@@ -32,13 +33,14 @@ export function appAuthorization(
 			const earliest = yield* admit(sdkBearer ? expiresAt : undefined);
 			if (earliest === undefined) return ready;
 			if (attempt === 0 && expiresAt !== undefined) {
-				// Wait outside admission until the provider must rotate. For long
-				// intervals, prepare in the last minute before the projected turn.
-				const delay = Math.max(expiresAt, earliest - 60_000) - (yield* Clock.currentTimeMillis);
+				// SDK JWTs last nine minutes. GitHub grants have no minimum
+				// lifetime, so request those at the projected turn itself.
+				const refresh = jwt ? Math.max(expiresAt, earliest - 60_000) : earliest;
+				const delay = refresh - (yield* Clock.currentTimeMillis);
 				if (delay > 0) yield* Effect.sleep(delay);
 			}
 		}
-		const kind = use === 'app' || use === 'strict-mint' ? 'App JWT' : 'installation token';
+		const kind = jwt ? 'App JWT' : 'installation token';
 		return yield* new GitHubError({ message: `GitHub ${kind} expired before dispatch` });
 	});
 }

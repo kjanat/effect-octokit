@@ -432,3 +432,81 @@ test.each(['alone', 'contended', 'cancelled', 'long interval'] as const)(
 	},
 	2500,
 );
+
+test('a short-lived installation replacement gets its full lifetime at admission', async () => {
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const clock = yield* Clock.Clock;
+			const mints: number[] = [];
+			const starts: number[] = [];
+			const app = yield* makeApp({
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					minRequestInterval: 300_000,
+					fetch: async (url, init) => {
+						const now = clock.currentTimeMillisUnsafe();
+						if (url.endsWith('/access_tokens')) {
+							mints.push(now);
+							const lifetime = mints.length === 1 ? 420_000 : 30_000;
+							return Response.json({
+								...exact,
+								token: `grant-${mints.length}`,
+								expires_at: new Date(now + lifetime).toISOString(),
+							});
+						}
+						starts.push(now);
+						return Response.json({ authorization: new Headers(init.headers).get('authorization') });
+					},
+				},
+			});
+			yield* app.installationToken(1, byId);
+			yield* TestClock.adjust(300_000);
+			const client = yield* app.installation(1, byId);
+			const call = client.raw<{ authorization: string }>('GET /installation/repositories');
+			yield* call;
+			const next = yield* Effect.forkChild(call, { startImmediately: true });
+			yield* TestClock.adjust(300_000);
+			expect((yield* Fiber.join(next)).data.authorization).toBe('Bearer grant-2');
+			expect(mints).toEqual([0, 600_000]);
+			expect(starts).toEqual([300_000, 600_000]);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+}, 2000);
+
+test('the last caller still waits on an interrupted worker until its hook exits', async () => {
+	const { fetch } = fixture([exact, exact]);
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const entered = yield* Latch.make();
+			const reverse = yield* Latch.make();
+			let failure: string | undefined;
+			const app: GitHubApp = yield* makeApp({
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					fetch,
+					afterResponse: ({ request }) =>
+						Effect.gen(function* () {
+							if (request.url.endsWith('/1/access_tokens')) {
+								const child = yield* Effect.forkChild(app.installationToken(2, byId));
+								yield* entered.await;
+								const shutdown = yield* Effect.forkChild(Fiber.interrupt(child), { startImmediately: true });
+								yield* reverse.open;
+								yield* Fiber.join(shutdown);
+							} else {
+								yield* Effect.uninterruptible(
+									Effect.gen(function* () {
+										yield* entered.open;
+										yield* reverse.await;
+										const nested = yield* Effect.result(app.installationToken(1, byId));
+										if (nested._tag === 'Failure') failure = nested.failure.message;
+									}),
+								);
+							}
+						}),
+				},
+			});
+			yield* app.installationToken(1, byId);
+			expect(failure).toContain('Recursive');
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+}, 2000);

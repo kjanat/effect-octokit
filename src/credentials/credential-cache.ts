@@ -79,12 +79,12 @@ export const credentialCache = <Key>(
 						Effect.suspend(() => {
 							if (!('entry' in lease)) return Effect.void;
 							const { entry, release } = lease;
-							release?.();
-							if (--entry.users === 0 && entry.worker && !entry.worker.pollUnsafe()) {
-								retire(key, entry);
-								return Fiber.interrupt(entry.worker);
-							}
-							return Effect.void;
+							const unlink = Effect.sync(() => release?.());
+							if (--entry.users > 0 || !entry.worker || entry.worker.pollUnsafe()) return unlink;
+							// New callers need a new generation immediately, but the
+							// cancelling caller still waits for this worker to exit.
+							retire(key, entry);
+							return Fiber.interrupt(entry.worker).pipe(Effect.ensuring(unlink));
 						}),
 				),
 			invalidate: (key: Key) =>
