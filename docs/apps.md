@@ -127,7 +127,9 @@ When upgrading, review any policy that reads the mint body or other headers. Fai
 
 Ordinary operations and permissive mints still expose raw responses to that hook before decoding. Avoid logging those responses.
 
-`minRequestInterval` spaces request starts on one client. If the bearer will expire by the next available start, the request releases the queue immediately. The SDK can start signing a fresh App JWT up to a minute before the projected start, once the previous JWT expires. Installation tokens can have very short lifetimes, so the SDK requests a replacement at the projected start itself. This gives another ready request a chance to go first. The replacement must pass the same admission check. Both mint paths and `app.client` share one queue. Each call to `app.installation` creates a separate queue for that client’s operations. Reuse a client to pace its traffic together. A read retry takes another turn. Redirects followed within a single attempt use that attempt’s turn.
+`minRequestInterval` spaces request starts on one client. A request first waits for the queue permit. Once it holds the permit, it checks the next available start. If the bearer will expire by then, the request releases the permit before sleeping or refreshing. The SDK can start signing a fresh App JWT up to a minute before the projected start, once the previous JWT expires. Installation tokens can have very short lifetimes, so the SDK requests a replacement at the projected start itself. This gives another ready request a chance to go first. The replacement must pass the same admission check. Both mint paths and `app.client` share one queue. Each call to `app.installation` creates a separate queue for that client’s operations. Reuse a client to pace its traffic together. A read retry takes another turn. Redirects followed within a single attempt use that attempt’s turn.
+
+A new credential lookup inherits the Effect context supplied when you constructed the App. Values supplied by the caller starting the lookup take precedence. Other callers joining that lookup share its result.
 
 ### Avoid circular waits in hooks and storage adapters
 
@@ -135,7 +137,7 @@ Suppose installations A and B start minting independently. A’s response hook r
 
 The SDK tracks which installation operations are waiting for each other. A lookup or invalidation that would close a cycle fails with a `GitHubError`. This includes direct recursion and calls through another App using the same store and normalized key. Independent callers can still join the same lookup.
 
-Local invalidation detaches a pending lookup immediately. In the example above, B can invalidate A while A waits for B. A hook still cannot invalidate its own key. Shared invalidation waits for the store lock, so it participates in cycle detection.
+Local invalidation detaches a pending lookup immediately. In the example above, B can invalidate A while A waits for B. A hook still cannot invalidate its own key. Cycle checks also apply during automatic cleanup of child tasks started by a hook or storage adapter. Shared invalidation waits for the store lock, so it participates in cycle detection.
 
 When the last caller cancels, a new caller can start a fresh lookup even if the old hook is still winding down. Existing waiters on an explicitly invalidated lookup can receive its result, but that result cannot overwrite a newer entry.
 

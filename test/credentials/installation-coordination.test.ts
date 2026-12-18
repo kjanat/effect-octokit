@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { generateKeyPairSync } from 'node:crypto';
-import { Clock, Effect, Fiber, Latch, Redacted } from 'effect';
+import { Clock, Context, Effect, Fiber, Latch, Redacted } from 'effect';
 import { TestClock } from 'effect/testing';
 import type { GitHubApp } from '../../src/app.ts';
 import { InstallationTokenStore, makeApp } from '../../src/app.ts';
@@ -356,7 +356,7 @@ test.each(['cancel', 'invalidate'] as const)(
 	2000,
 );
 
-test.each(['alone', 'contended', 'cancelled', 'long interval'] as const)(
+test.each(['alone', 'contended', 'cancelled', 'long interval', 'permit held'] as const)(
 	'JWT refresh runs outside admission before the next start (%s)',
 	async (scenario) => {
 		const interval = scenario === 'long interval' ? 1_200_000 : 300_000;
@@ -399,10 +399,26 @@ test.each(['alone', 'contended', 'cancelled', 'long interval'] as const)(
 					yield* TestClock.adjust(interval);
 					yield* app.client.raw('GET /app');
 				}
+				// A caller-supplied bearer can hold the minute-ten turn even
+				// though the queued SDK bearer expires at minute nine.
+				const holder =
+					scenario === 'permit held'
+						? yield* Effect.forkChild(
+								app.client.raw('GET /holder', { headers: { authorization: 'Bearer supplied' } }),
+								{ startImmediately: true },
+							)
+						: undefined;
 				const pending = yield* Effect.forkChild(app.client.raw('GET /pending'), { startImmediately: true });
+				if (holder) {
+					yield* TestClock.adjust(interval);
+					yield* Fiber.join(holder);
+					expect(starts.shift()).toEqual(['/holder', turn]);
+					expect(hooks).toEqual([turn - interval]);
+				}
+				const projected = holder ? turn + interval : turn;
 				yield* TestClock.adjust(interval - 60_000);
 				yield* refreshing.await;
-				expect(hooks).toEqual([turn - interval, turn - 60_000]);
+				expect(hooks).toEqual([turn - interval, projected - 60_000]);
 				const other = contended
 					? yield* Effect.forkChild(app.client.raw('GET /other'), { startImmediately: true })
 					: undefined;
@@ -423,7 +439,7 @@ test.each(['alone', 'contended', 'cancelled', 'long interval'] as const)(
 									['/other', turn],
 									['/pending', turn + interval],
 								]
-							: [['/pending', turn]],
+							: [['/pending', projected]],
 					);
 				}
 				expect(hooks).toHaveLength(2);
@@ -510,3 +526,71 @@ test('the last caller still waits on an interrupted worker until its hook exits'
 		}).pipe(Effect.provide(TestClock.layer())),
 	);
 }, 2000);
+
+test.each(['local lookup', 'local invalidation', 'store lookup'] as const)(
+	'child cleanup cannot reenter the pending owner during %s',
+	async (mode) => {
+		const grant = { ...exact, expires_at: '2099-01-01T00:00:00Z' };
+		const { fetch, methods, store } = fixture([grant, grant]);
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				let failure: string | undefined;
+				const startChild = Effect.fnUntraced(function* () {
+					const cleanup = Effect.gen(function* () {
+						const nested =
+							mode === 'local invalidation'
+								? app.invalidateInstallationToken(1, byId)
+								: Effect.asVoid(app.installationToken(1, byId));
+						const result = yield* Effect.result(nested);
+						if (result._tag === 'Failure') failure = result.failure.message;
+					});
+					// Return with a live child. The worker must interrupt and drain
+					// this child before the lookup can complete.
+					yield* Effect.forkChild(Effect.never.pipe(Effect.onInterrupt(() => cleanup)), {
+						startImmediately: true,
+					});
+				});
+				const app: GitHubApp = yield* mode === 'store lookup'
+					? makeApp({ appId: 5, jwt: Effect.succeed('app-jwt'), clientOptions: { fetch } }).pipe(
+							Effect.provideService(InstallationTokenStore, {
+								...store,
+								get: (key) => startChild().pipe(Effect.andThen(store.get(key))),
+							}),
+						)
+					: makeApp({
+							jwt: Effect.succeed('app-jwt'),
+							clientOptions: { fetch, afterResponse: () => startChild() },
+						});
+				const lookup = app.installationToken(1, byId);
+				yield* lookup;
+				expect(failure).toContain('Recursive');
+				yield* lookup;
+				expect(methods).toEqual(['POST']);
+			}),
+		);
+	},
+	2000,
+);
+
+test('credential lookups inherit App context with caller overrides taking precedence', async () => {
+	const signingProfile = Context.Reference<string>('test/credential-signing-profile', {
+		defaultValue: () => 'default',
+	});
+	const { fetch, requests } = fixture([exact, exact, exact]);
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const app = yield* makeApp({
+				jwt: signingProfile,
+				clientOptions: { fetch },
+			}).pipe(Effect.provideService(signingProfile, 'construction'));
+			yield* app.installationToken(1, byId);
+			yield* app.installationToken(2, byId).pipe(Effect.provideService(signingProfile, 'caller'));
+			yield* app.installationToken(3, byId);
+			expect(requests.map(({ authorization }) => authorization)).toEqual([
+				'Bearer construction',
+				'Bearer caller',
+				'Bearer construction',
+			]);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+});

@@ -1,5 +1,5 @@
 import type { Redacted } from 'effect';
-import { Clock, Deferred, Effect, Exit, Fiber, MutableHashMap, Option } from 'effect';
+import { Clock, Context, Deferred, Effect, Exit, Fiber, MutableHashMap, Option } from 'effect';
 import { GitHubError } from '../http/model.ts';
 import { beginWait, currentOwner, detachLocal, own } from './installation-dependencies.ts';
 
@@ -21,7 +21,7 @@ export const credentialCache = <Key>(
 	lookup: (key: Key) => Effect.Effect<ExpiringCredential, GitHubError>,
 	capacity: number,
 ) =>
-	Effect.sync(() => {
+	Effect.contextWith((construction: Context.Context<never>) => {
 		const completed = MutableHashMap.empty<Key, ExpiringCredential>();
 		const pending = MutableHashMap.empty<Key, Pending>();
 		const retire = (key: Key, entry: Pending) => {
@@ -49,7 +49,12 @@ export const credentialCache = <Key>(
 			MutableHashMap.set(pending, key, entry);
 			const work = own(
 				{ resource: entry, cache: pending, key },
-				Effect.suspend(() => lookup(key)),
+				// Match Effect Cache lookup precedence. A caller can override
+				// services inherited from the App, including its signing policy.
+				Effect.updateContext(
+					Effect.suspend(() => lookup(key)),
+					(caller: Context.Context<never>) => Context.merge(construction, caller),
+				),
 			);
 			entry.worker = yield* Effect.forkDetach(work, { startImmediately: true });
 			entry.worker.addObserver((exit) => {
@@ -70,7 +75,7 @@ export const credentialCache = <Key>(
 			return { entry, release };
 		});
 
-		return {
+		return Effect.succeed({
 			get: (key: Key) =>
 				Effect.acquireUseRelease(
 					acquire(key),
@@ -92,5 +97,5 @@ export const credentialCache = <Key>(
 					MutableHashMap.remove(pending, key);
 					MutableHashMap.remove(completed, key);
 				}),
-		};
+		});
 	});

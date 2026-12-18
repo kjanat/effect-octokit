@@ -1,4 +1,4 @@
-import { Context, Effect, Equal } from 'effect';
+import { Context, Effect, Equal, Fiber } from 'effect';
 import { GitHubError } from '../http/model.ts';
 
 // Resources are actual pending lookups and store semaphores. Each holder
@@ -46,7 +46,13 @@ export const own = <A>(resource: Resource, work: Effect.Effect<A, GitHubError>) 
 			owners.set(owner.resource, owner);
 			return owner;
 		}),
-		(owner) => Effect.provideService(work, currentOwner, owner),
+		// The owner must outlive automatic interruption of children started by hooks or adapters.
+		(owner) =>
+			Effect.acquireUseRelease(
+				Effect.forkChild(Effect.provideService(work, currentOwner, owner), { startImmediately: true }),
+				Fiber.join,
+				Fiber.interrupt,
+			),
 		(owner) =>
 			Effect.sync(() => {
 				owners.delete(owner.resource);
