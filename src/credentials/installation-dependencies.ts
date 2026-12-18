@@ -1,83 +1,80 @@
 import { Context, Effect } from 'effect';
 import { GitHubError } from '../http/model.ts';
 
-interface Target {
-	readonly owner: object;
-	readonly key: string;
+// A local lookup generation or a shared store lock. Edges point to the exact
+// node joined by a caller, even after invalidation replaces the current node.
+interface Node {
+	users: number;
+	readonly waits: Set<Operation>;
 }
 
-interface Operation extends Target {
+interface Operation {
+	readonly node: Node;
 	active: boolean;
 }
 
 const current = Context.Reference<Operation | undefined>('@kjanat/effect-octokit/InstallationOperation', {
 	defaultValue: () => undefined,
 });
+const shared = new WeakMap<object, Map<string, Node>>();
 
-// Local keys belong to one App. Shared keys belong to the same owner as the store lock.
-const waits = new WeakMap<object, Map<string, Set<Target>>>();
-
-function reaches(start: Target, source: Target) {
-	const pending = new Set([start]);
-	const visited = new Set<Set<Target>>();
-	for (const target of pending) {
-		if (target.owner === source.owner && target.key === source.key) return true;
-		const edges = waits.get(target.owner)?.get(target.key);
-		if (!edges || visited.has(edges)) continue;
-		visited.add(edges);
-		for (const edge of edges) pending.add(edge);
+function reaches(target: Node, source: Node) {
+	const pending = new Set([target]);
+	for (const node of pending) {
+		if (node === source) return true;
+		for (const wait of node.waits) pending.add(wait.node);
 	}
 	return false;
 }
 
-// The lookup fiber owns this context even when its first caller is interrupted.
-export const runInstallationOperation = Effect.fnUntraced(function* <A>(
-	target: Target,
-	work: Effect.Effect<A, GitHubError>,
-) {
-	const operation = { ...target, active: true };
+// Only the lookup fiber or store lock holder owns the outgoing waits. A caller
+// can leave while other callers still need the same pending result.
+export const runInstallationOperation = Effect.fnUntraced(function* <A>(work: Effect.Effect<A, GitHubError>) {
+	const owner = yield* current;
+	if (!owner) return yield* work;
 	return yield* work.pipe(
-		Effect.provideService(current, operation),
 		Effect.ensuring(
 			Effect.sync(() => {
-				operation.active = false;
+				owner.active = false;
+				owner.node.waits.clear();
 			}),
 		),
 	);
 });
 
-export const awaitInstallation = Effect.fnUntraced(function* <A>(
-	target: Target,
-	work: Effect.Effect<A, GitHubError>,
-) {
-	const source = yield* current;
-	if (!source?.active) return yield* work;
-	return yield* Effect.acquireUseRelease(
-		Effect.suspend(() => {
-			if (reaches(target, source))
-				return Effect.fail(
-					new GitHubError({ message: 'Recursive installation token lookup or invalidation' }),
-				);
-			let keys = waits.get(source.owner);
-			if (!keys) {
-				keys = new Map();
-				waits.set(source.owner, keys);
-			}
-			let edges = keys.get(source.key);
-			if (!edges) {
-				edges = new Set();
-				keys.set(source.key, edges);
-			}
-			// Each wait has its own identity, even for concurrent joins of the same key.
-			const edge = { ...target };
-			edges.add(edge);
-			return Effect.succeed({ keys, edges, edge });
-		}),
-		() => work,
-		({ keys, edges, edge }) =>
-			Effect.sync(() => {
-				edges.delete(edge);
-				if (!edges.size) keys.delete(source.key);
+export function installationDependencies(store?: object) {
+	const nodes = (store && shared.get(store)) ?? new Map<string, Node>();
+	if (store) shared.set(store, nodes);
+
+	return Effect.fnUntraced(function* <A>(
+		key: string,
+		work: Effect.Effect<A, GitHubError>,
+		invalidate = false,
+	) {
+		const source = yield* current;
+		return yield* Effect.acquireUseRelease(
+			Effect.suspend(() => {
+				const node = nodes.get(key) ?? { users: 0, waits: new Set<Operation>() };
+				if (source?.active && reaches(node, source.node))
+					return Effect.fail(
+						new GitHubError({ message: 'Recursive installation token lookup or invalidation' }),
+					);
+				// Local invalidation retires this generation. Shared operations
+				// serialize on one lock across lookups, deletions and Apps.
+				if (!store && invalidate) nodes.delete(key);
+				else nodes.set(key, node);
+				node.users++;
+				const operation = { node, active: true };
+				if (source?.active) source.node.waits.add(operation);
+				return Effect.succeed(operation);
 			}),
-	);
-});
+			(operation) => Effect.provideService(work, current, operation),
+			(operation) =>
+				Effect.sync(() => {
+					source?.node.waits.delete(operation);
+					const { node } = operation;
+					if (--node.users === 0 && nodes.get(key) === node) nodes.delete(key);
+				}),
+		);
+	});
+}

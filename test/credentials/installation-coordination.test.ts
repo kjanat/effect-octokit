@@ -209,3 +209,101 @@ test('shared adapter callbacks through two Apps cannot deadlock the store locks'
 		}),
 	);
 }, 2000);
+
+test.each(['replacement', 'detached child'] as const)(
+	'a completed token is independent of waits from a %s',
+	async (mode) => {
+		const { fetch, methods } = fixture([exact, exact, exact]);
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				const bStarted = yield* Latch.make();
+				const aWaiting = yield* Latch.make();
+				const allowReverse = yield* Latch.make();
+				let firstA = true;
+				const app: GitHubApp = yield* makeApp({
+					jwt: Effect.succeed('app-jwt'),
+					clientOptions: {
+						fetch,
+						afterResponse: ({ request }) =>
+							Effect.gen(function* () {
+								if (request.url.endsWith('/2/access_tokens')) {
+									yield* bStarted.open;
+									yield* allowReverse.await;
+									yield* app.installationToken(1, byId);
+								} else if (firstA) {
+									firstA = false;
+									const child = yield* Effect.forkDetach(app.installationToken(2, byId), {
+										startImmediately: true,
+									});
+									yield* aWaiting.open;
+									if (mode === 'replacement') yield* Fiber.join(child);
+								}
+							}),
+					},
+				});
+				const a = app.installationToken(1, byId);
+				const b = yield* Effect.forkChild(app.installationToken(2, byId));
+				yield* bStarted.await;
+				const pending = yield* Effect.forkChild(a);
+				yield* aWaiting.await;
+				if (mode === 'replacement') yield* app.invalidateInstallationToken(1, byId);
+				else yield* Fiber.join(pending);
+				const current = yield* a;
+				yield* allowReverse.open;
+				yield* Fiber.join(b);
+				yield* Fiber.join(pending);
+				expect(yield* a).toBe(current);
+				expect(methods.length).toBe(mode === 'replacement' ? 3 : 2);
+			}).pipe(Effect.provide(TestClock.layer())),
+		);
+	},
+	2000,
+);
+
+test('existing waiters still detect a cycle through a retired lookup', async () => {
+	const { fetch } = fixture([exact, exact, exact, exact]);
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const bStarted = yield* Latch.make();
+			const aJoinedB = yield* Latch.make();
+			const cJoinedA = yield* Latch.make();
+			const finishCycle = yield* Latch.make();
+			let replacement = false;
+			const app: GitHubApp = yield* makeApp({
+				jwt: Effect.succeed('app-jwt'),
+				clientOptions: {
+					fetch,
+					afterResponse: ({ request }) =>
+						Effect.gen(function* () {
+							const id = Number(request.url.split('/').at(-2));
+							if (id === 2) {
+								yield* bStarted.open;
+								yield* finishCycle.await;
+								yield* app.installationToken(3, byId);
+								return;
+							}
+							if (replacement) return;
+							const pending = yield* Effect.forkChild(app.installationToken(id === 1 ? 2 : 1, byId), {
+								startImmediately: true,
+							});
+							yield* (id === 1 ? aJoinedB : cJoinedA).open;
+							yield* Fiber.join(pending);
+						}),
+				},
+			});
+			const start = (id: number) => Effect.forkChild(Effect.flip(app.installationToken(id, byId)));
+			const b = yield* start(2);
+			yield* bStarted.await;
+			const a = yield* start(1);
+			yield* aJoinedB.await;
+			const c = yield* start(3);
+			yield* cJoinedA.await;
+			yield* app.invalidateInstallationToken(1, byId);
+			replacement = true;
+			const fresh = yield* app.installationToken(1, byId);
+			yield* finishCycle.open;
+			for (const op of [a, b, c]) expect((yield* Fiber.join(op)).message).toContain('Recursive');
+			expect(yield* app.installationToken(1, byId)).toBe(fresh);
+		}).pipe(Effect.provide(TestClock.layer())),
+	);
+}, 2000);

@@ -3,7 +3,7 @@ import type { GitHubOptions } from '../http/model.ts';
 import { GitHubError } from '../http/model.ts';
 import type { ExpiringCredential } from './credential-cache.ts';
 import { credentialCache, refreshAt } from './credential-cache.ts';
-import { awaitInstallation, runInstallationOperation } from './installation-dependencies.ts';
+import { installationDependencies, runInstallationOperation } from './installation-dependencies.ts';
 import type { PreparedInstallationRequest } from './installation-token-request.ts';
 import { installationTokenStorage } from './installation-token-store.ts';
 
@@ -22,14 +22,12 @@ export const installationTokenCache = Effect.fnUntraced(function* (
 		options.afterResponse ||
 		Object.keys(options.headers ?? {}).some((name) => name.toLowerCase() === 'authorization');
 	const storage = localOnly ? undefined : yield* installationTokenStorage(baseUrl, appId);
-	const owner = storage?.owner ?? {};
-	const target = (request: PreparedInstallationRequest) => ({
-		owner,
-		key: storage ? storage.identity(request.key) : request.key,
-	});
+	const join = installationDependencies(storage?.owner);
+	const identity = (request: PreparedInstallationRequest) =>
+		storage ? storage.identity(request.key) : request.key;
 
 	const owned = <A>(request: PreparedInstallationRequest, work: Effect.Effect<A, GitHubError>) => {
-		const run = runInstallationOperation(target(request), work);
+		const run = runInstallationOperation(work);
 		return storage ? storage.exclusive(request.key, run) : run;
 	};
 
@@ -64,8 +62,11 @@ export const installationTokenCache = Effect.fnUntraced(function* (
 		);
 	};
 	return {
-		get: (request: PreparedInstallationRequest) => awaitInstallation(target(request), entries.get(request)),
-		invalidate: (request: PreparedInstallationRequest) =>
-			awaitInstallation(target(request), invalidate(request)),
+		get: (request: PreparedInstallationRequest) => join(identity(request), entries.get(request)),
+		invalidate: (request: PreparedInstallationRequest) => {
+			const action = join(identity(request), invalidate(request), true);
+			// Retire the local dependency node and cache entry together.
+			return storage ? action : Effect.uninterruptible(action);
+		},
 	};
 });
