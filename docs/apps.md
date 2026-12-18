@@ -33,7 +33,7 @@ After receiving a [verified webhook](webhooks.md), pass the event to `app.client
 
 Create the App once per process and reuse it across requests. Clients from the same App share a token for the same installation and scope. To restrict access, pass a scope such as `{ repositories: ['docs'], permissions: { contents: 'read' } }` as the second argument to `app.installation`.
 
-The cache stops reusing tokens one minute before GitHub’s expiry time. The App checks the absolute expiry again after a shared write. If the token expires while the store is writing, everyone waiting for that mint receives a `GitHubError`. A later call can mint a fresh token.
+The cache stops reusing tokens one minute before GitHub’s expiry time. Each caller checks the token deadline after the lookup finishes, including shared writes and cleanup of child tasks. If the deadline passes during that work, all waiting callers receive a `GitHubError`. A later call can mint a fresh token.
 
 `installationToken`, `installation`, `installationLayer` and `invalidateInstallationToken` each take a snapshot of the request when called. Mutating a repository list or permissions object afterward cannot redirect a pending lookup or invalidation. Cache and network operations run when you execute the Effect. After revocation, run `app.invalidateInstallationToken(id, scope)` with the original scope so the next request fetches a fresh token.
 
@@ -129,7 +129,7 @@ Ordinary operations and permissive mints still expose raw responses to that hook
 
 `minRequestInterval` spaces request starts on one client. A request first waits for the queue permit. Once it holds the permit, it checks the next available start. If the bearer will expire by then, the request releases the permit before sleeping or refreshing. The SDK can start signing a fresh App JWT up to a minute before the projected start, once the previous JWT expires. Installation tokens can have very short lifetimes, so the SDK requests a replacement at the projected start itself. This gives another ready request a chance to go first. The replacement must pass the same admission check. Both mint paths and `app.client` share one queue. Each call to `app.installation` creates a separate queue for that client’s operations. Reuse a client to pace its traffic together. A read retry takes another turn. Redirects followed within a single attempt use that attempt’s turn.
 
-A new credential lookup inherits the Effect context supplied when you constructed the App. Values supplied by the caller starting the lookup take precedence. Other callers joining that lookup share its result.
+App authorization, installation token lookups and invalidation inherit the Effect context supplied when you constructed the App. Caller overrides take precedence. Concurrent callers joining a lookup share the first caller’s result. If your store selects a namespace from the context, use the same namespace for lookup and invalidation.
 
 ### Avoid circular waits in hooks and storage adapters
 
