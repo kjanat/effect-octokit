@@ -1,6 +1,7 @@
 import type { Redacted } from 'effect';
-import { Cache, Clock, Effect, Exit, MutableHashMap, Option } from 'effect';
-import type { GitHubError } from '../http/model.ts';
+import { Clock, Deferred, Effect, Exit, Fiber, MutableHashMap, Option } from 'effect';
+import { GitHubError } from '../http/model.ts';
+import { beginWait, currentOwner, detachLocal, own } from './installation-dependencies.ts';
 
 export interface ExpiringCredential {
 	readonly token: Redacted.Redacted<string>;
@@ -10,62 +11,86 @@ export interface ExpiringCredential {
 // Cache reuse stops before the credential's actual dispatch deadline.
 export const refreshAt = (credential: ExpiringCredential) => credential.expiresAt - 60_000;
 
-export const credentialCache = Effect.fnUntraced(function* <Key>(
+interface Pending {
+	readonly result: Deferred.Deferred<ExpiringCredential, GitHubError>;
+	users: number;
+	worker?: Fiber.Fiber<ExpiringCredential, GitHubError>;
+}
+
+export const credentialCache = <Key>(
 	lookup: (key: Key) => Effect.Effect<ExpiringCredential, GitHubError>,
 	capacity: number,
-) {
-	const completed = MutableHashMap.empty<Key, ExpiringCredential>();
-	const owners = MutableHashMap.empty<Key, object>();
+) =>
+	Effect.sync(() => {
+		const completed = MutableHashMap.empty<Key, ExpiringCredential>();
+		const pending = MutableHashMap.empty<Key, Pending>();
+		const retire = (key: Key, entry: Pending) => {
+			if (Option.getOrUndefined(MutableHashMap.get(pending, key)) !== entry) return false;
+			MutableHashMap.remove(pending, key);
+			return true;
+		};
 
-	const settle = Effect.fnUntraced(function* (
-		key: Key,
-		owner: object,
-		exit: Exit.Exit<ExpiringCredential, GitHubError>,
-	) {
-		const now = yield* Clock.currentTimeMillis;
-		// Invalidation can detach an old mint while its waiters finish.
-		if (Option.getOrUndefined(MutableHashMap.get(owners, key)) !== owner) return;
-		MutableHashMap.remove(owners, key);
-		if (Exit.isFailure(exit) || now >= refreshAt(exit.value)) return;
-		if (MutableHashMap.size(completed) >= capacity) {
-			const oldest = MutableHashMap.keys(completed)[Symbol.iterator]().next();
-			if (!oldest.done) MutableHashMap.remove(completed, oldest.value);
-		}
-		MutableHashMap.set(completed, key, exit.value);
-	});
-
-	// Only settled credentials compete for capacity. Effect manages pending
-	// lookups until they settle or the last waiter leaves.
-	const pending = yield* Cache.make<Key, ExpiringCredential, GitHubError>({
-		capacity: Number.POSITIVE_INFINITY,
-		timeToLive: 0,
-		lookup: (key) => {
-			if (capacity === 0) return lookup(key);
-			return Effect.acquireUseRelease(
-				Effect.sync(() => {
-					const owner = {};
-					MutableHashMap.set(owners, key, owner);
-					return owner;
-				}),
-				() => lookup(key),
-				(owner, exit) => settle(key, owner, exit),
-			);
-		},
-	});
-	return {
-		get: Effect.fnUntraced(function* (key: Key) {
-			const now = yield* Clock.currentTimeMillis;
-			const cached = MutableHashMap.get(completed, key);
-			if (Option.isSome(cached)) {
-				if (now < refreshAt(cached.value)) return cached.value;
+		const acquire = Effect.fnUntraced(function* (key: Key) {
+			const clock = yield* Clock.Clock;
+			const source = yield* currentOwner;
+			const cached = Option.getOrUndefined(MutableHashMap.get(completed, key));
+			if (cached) {
+				if (clock.currentTimeMillisUnsafe() < refreshAt(cached)) return cached;
 				MutableHashMap.remove(completed, key);
 			}
-			return yield* Cache.get(pending, key);
-		}),
-		invalidate: Effect.fnUntraced(function* (key: Key) {
-			MutableHashMap.remove(owners, key);
-			MutableHashMap.remove(completed, key);
-			yield* Cache.invalidate(pending, key);
-		}),
-	};
-});
+			const existing = Option.getOrUndefined(MutableHashMap.get(pending, key));
+			const entry: Pending = existing ?? { result: Deferred.makeUnsafe(), users: 0 };
+			const release = beginWait(source, entry);
+			if (release instanceof GitHubError) return yield* release;
+			entry.users++;
+			if (existing) return { entry, release };
+			// Publish before the worker can invoke a hook. The last waiter owns
+			// cancellation even when the caller that started the lookup leaves.
+			MutableHashMap.set(pending, key, entry);
+			const work = own(
+				{ resource: entry, cache: pending, key },
+				Effect.suspend(() => lookup(key)),
+			);
+			entry.worker = yield* Effect.forkDetach(work, { startImmediately: true });
+			entry.worker.addObserver((exit) => {
+				if (
+					retire(key, entry) &&
+					capacity &&
+					Exit.isSuccess(exit) &&
+					clock.currentTimeMillisUnsafe() < refreshAt(exit.value)
+				) {
+					if (MutableHashMap.size(completed) >= capacity) {
+						const oldest = MutableHashMap.keys(completed)[Symbol.iterator]().next();
+						if (!oldest.done) MutableHashMap.remove(completed, oldest.value);
+					}
+					MutableHashMap.set(completed, key, exit.value);
+				}
+				Deferred.doneUnsafe(entry.result, exit);
+			});
+			return { entry, release };
+		});
+
+		return {
+			get: (key: Key) =>
+				Effect.acquireUseRelease(
+					acquire(key),
+					(lease) => ('entry' in lease ? Deferred.await(lease.entry.result) : Effect.succeed(lease)),
+					(lease) =>
+						Effect.suspend(() => {
+							if (!('entry' in lease)) return Effect.void;
+							const { entry, release } = lease;
+							release?.();
+							if (--entry.users === 0 && entry.worker && !entry.worker.pollUnsafe()) {
+								retire(key, entry);
+								return Fiber.interrupt(entry.worker);
+							}
+							return Effect.void;
+						}),
+				),
+			invalidate: (key: Key) =>
+				detachLocal(pending, key, () => {
+					MutableHashMap.remove(pending, key);
+					MutableHashMap.remove(completed, key);
+				}),
+		};
+	});

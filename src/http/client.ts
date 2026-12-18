@@ -59,21 +59,22 @@ type Dispatch = {
 	request: Request;
 	cache: Effect.Success<ReturnType<NonNullable<GitHubOptions['etagCache']>>> | undefined;
 };
-type Admit = (deadline?: number) => Effect.Effect<boolean>;
+// A missed deadline returns the earliest possible start without reserving it.
+type Admit = (deadline?: number) => Effect.Effect<number | undefined>;
 
 // Release the permit before any new preparation, including hooks and token acquisition.
 function makeAdmission(interval: number): Admit {
 	let nextStart = -Infinity;
 	return Effect.fnUntraced(
 		function* (deadline = Infinity) {
+			if (nextStart >= deadline) return nextStart;
 			let now = yield* Clock.currentTimeMillis;
 			if (nextStart > now) {
 				yield* Effect.sleep(nextStart - now);
 				now = yield* Clock.currentTimeMillis;
 			}
-			if (now >= deadline) return false;
+			if (now >= deadline) return now;
 			if (interval) nextStart = now + interval;
-			return true;
 		},
 		interval ? Semaphore.makeUnsafe(1).withPermits(1) : identity,
 	);
@@ -92,9 +93,19 @@ function createClient(
 	admit: Admit,
 	authorize?: Authorize,
 ): GitHubClient {
-	const { beforeRequest, afterResponse, etagCache, decodeErrorBody, retries } = options;
+	const {
+		beforeRequest,
+		afterResponse,
+		etagCache,
+		decodeErrorBody,
+		retries,
+		fetch: customFetch,
+		httpClient,
+		auth,
+		token: provider,
+	} = options;
 	const scopedClient = HttpClient.withScope(http);
-	const token = options.token ?? Effect.succeed(options.auth);
+	const token = provider ?? Effect.succeed(auth);
 	const execute = Effect.fnUntraced(function* (
 		route: string,
 		parameters: Record<string, unknown>,
@@ -106,8 +117,7 @@ function createClient(
 			catch: invalidRequest,
 		});
 		const prepareDispatch = Effect.fnUntraced(function* (request: Request) {
-			const cache =
-				bufferedAttempt && !options.httpClient && etagCache ? yield* etagCache(request, http) : undefined;
+			const cache = bufferedAttempt && !httpClient && etagCache ? yield* etagCache(request, http) : undefined;
 			return { request, cache };
 		});
 		let dispatch: Dispatch;
@@ -128,7 +138,7 @@ function createClient(
 		const follow = read && (policy?.followRedirects ?? options.followRedirects ?? true);
 		const client = cache?.client ?? scopedClient;
 		const transportClient = follow ? HttpClient.followRedirects(client, 5) : client;
-		const fetch = options.fetch && (yield* scopedFetch(options.fetch));
+		const fetch = customFetch && (yield* scopedFetch(customFetch));
 		const transport =
 			fetch &&
 			Object.assign((input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -212,9 +222,9 @@ function createClient(
 	return {
 		baseUrl,
 		credentialMode:
-			authorize || options.token || options.headers || options.httpClient || beforeRequest
+			authorize || provider || options.headers || httpClient || beforeRequest
 				? 'dynamic'
-				: options.auth
+				: auth
 					? 'token'
 					: 'anonymous',
 		raw,
