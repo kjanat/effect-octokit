@@ -47,7 +47,6 @@ export function decodeOidcClaims<Claims>(schema: Schema.Decoder<Claims>) {
 const validHeader = Schema.is(
 	Schema.Struct({
 		kid: Schema.NonEmptyString,
-		crit: Schema.optional(Schema.Never),
 		b64: Schema.optional(Schema.Never),
 	}),
 );
