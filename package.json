@@ -123,7 +123,7 @@
 		"tsdown": "^0.23.7",
 		"tsrs": "7.1.0-rc.4",
 		"graphql": "^17.0.0",
-		"micro509": "^0.21.0"
+		"micro509": "^0.23.0"
 	},
 	"catalogs": {
 		"research": {
