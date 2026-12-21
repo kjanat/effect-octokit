@@ -8,6 +8,12 @@
 	"gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
 	"packageRules": [
 		{
+			"description": "Upgrade Effect tsgo and Oxlint together after checking the published binding compatibility.",
+			"matchPackageNames": ["@effect/tsgo", "oxlint"],
+			"matchJsonata": ["$not(isVulnerabilityAlert = true)"],
+			"enabled": false
+		},
+		{
 			"matchPackageNames": ["@effect/tsgo", "oxlint", "tsrs"],
 			"groupName": "Effect and Oxc toolchain"
 		},
