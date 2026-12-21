@@ -118,10 +118,10 @@
 		"@vercel/speed-insights": "^2.1.0",
 		"astro": "^7.4.13",
 		"effect": "^4.1.5",
-		"oxlint": "1.97.0",
+		"oxlint": "1.98.0",
 		"parse5": "8.1.1",
 		"tsdown": "^0.23.7",
-		"tsrs": "7.1.0-rc.4",
+		"tsrs": "7.1.0",
 		"graphql": "^17.0.0",
 		"micro509": "^0.23.0"
 	},
