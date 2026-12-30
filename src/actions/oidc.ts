@@ -112,9 +112,7 @@ function repositoryVerificationFailure(error: OidcVerificationError) {
 	}
 }
 
-const actionsOidcVerification = /* @__PURE__ */ Effect.fnUntraced(function* (
-	options: ActionsOidcIdentityVerifierOptions,
-) {
+const actionsOidcVerification = Effect.fnUntraced(function* (options: ActionsOidcIdentityVerifierOptions) {
 	if (!options.audience.trim()) return yield* new OidcVerificationError({ reason: 'InvalidConfiguration' });
 	const clock = yield* Clock.Clock;
 	// Both Actions helpers use the signed validity times and zero clock tolerance.
@@ -125,9 +123,9 @@ const actionsOidcVerification = /* @__PURE__ */ Effect.fnUntraced(function* (
 });
 
 /** Verifies the pinned Actions issuer and audience. Apply the caller's trust policy to the result. */
-export const makeActionsOidcIdentityVerifier = /* @__PURE__ */ Effect.fn(
-	'GitHub.makeActionsOidcIdentityVerifier',
-)(function* (options: ActionsOidcIdentityVerifierOptions) {
+export const makeActionsOidcIdentityVerifier = Effect.fn('GitHub.makeActionsOidcIdentityVerifier')(function* (
+	options: ActionsOidcIdentityVerifierOptions,
+) {
 	const verify = yield* actionsOidcVerification(options);
 	return Effect.fn('GitHub.verifyActionsOidcIdentity')(function* (
 		token: Secret,
@@ -138,7 +136,7 @@ export const makeActionsOidcIdentityVerifier = /* @__PURE__ */ Effect.fn(
 	});
 });
 
-export const makeActionsOidcVerifier = /* @__PURE__ */ Effect.fn('GitHub.makeActionsOidcVerifier')(function* (
+export const makeActionsOidcVerifier = Effect.fn('GitHub.makeActionsOidcVerifier')(function* (
 	options: ActionsOidcVerifierOptions,
 ) {
 	if (!options.repository.trim()) return yield* invalidConfiguration();
