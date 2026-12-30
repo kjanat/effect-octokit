@@ -1,5 +1,7 @@
 import { Data, Effect, Redacted } from 'effect';
-import type { GitHubClient, Secret } from './index.ts';
+import { createTransport, parseRefname, pushWithOptions, WORKER_LIMITS } from 'ply';
+import { gitAccess } from './http/client.ts';
+import { GitHub } from './index.ts';
 
 export interface RefUpdate {
 	readonly ref: string;
@@ -25,60 +27,25 @@ interface Command {
 	oldOid: string;
 	newOid: string;
 }
-interface Failure {
-	code: string;
-	hookOutput?: string;
-	report?: { refs: readonly { ref: string; ok: boolean; reason: string }[] } | null;
-}
-type Result<T> = { ok: true; value: T } | { ok: false; error: Failure };
-
-// Accept the caller's Ply module without requiring Git transport in REST-only Workers.
-export interface PushDriver<T, L> {
-	WORKER_LIMITS: L;
-	parseRefname: (ref: string) => { ok: boolean };
-	createTransport: (
-		url: string,
-		options: {
-			auth: { token: string };
-			signal: AbortSignal;
-			limits: L;
-			fetchImpl: (url: string | URL, init: RequestInit) => Promise<Response>;
-		},
-	) => Result<T>;
-	pushWithOptions: (
-		transport: T,
-		options: {
-			commands: [Command, ...Command[]];
-			objects: never[];
-			atomic: true;
-		},
-	) => Promise<Result<unknown>>;
-}
 
 export interface PushOptions {
 	readonly owner: string;
 	readonly repo: string;
-	readonly token: Secret;
 	readonly updates: readonly RefUpdate[];
-	readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
 /** One receive-pack transaction. Never retry a write on a lost response. */
-export function pushRefs<T, L>(driver: PushDriver<T, L>, options: PushOptions) {
+export function pushRefs(options: PushOptions) {
 	return Effect.gen(function* () {
 		const { owner, repo, updates } = options;
-		const token = typeof options.token === 'string' ? options.token : Redacted.value(options.token);
-		if (
-			!token.trim() ||
-			![owner, repo].every((part) => /^[\w.-]+$/.test(part) && part !== '.' && part !== '..')
-		)
+		if (![owner, repo].every((part) => /^[\w.-]+$/.test(part) && part !== '.' && part !== '..'))
 			return yield* invalid();
 		const seen = new Set<string>();
 		const commands: Command[] = [];
 		for (const { ref, oid, expected } of updates) {
 			if (
 				!/^refs\/(heads|tags)\//.test(ref) ||
-				!driver.parseRefname(ref).ok ||
+				!parseRefname(ref).ok ||
 				seen.has(ref) ||
 				!validOid(oid) ||
 				(expected !== null && !validOid(expected))
@@ -89,6 +56,12 @@ export function pushRefs<T, L>(driver: PushDriver<T, L>, options: PushOptions) {
 		}
 		const [first, ...rest] = commands;
 		if (!first) return;
+		const access = gitAccess.get(yield* GitHub);
+		if (!access?.token) return yield* invalid();
+		const secret = yield* access.token;
+		const token = typeof secret === 'string' ? secret : secret && Redacted.value(secret);
+		if (!token?.trim())
+			return yield* new GitWriteError({ reason: 'InvalidInput', message: 'Git pushes require a token' });
 		const base = `https://github.com/${owner}/${repo}.git`;
 		let sent = false;
 		const failure = (code?: string) =>
@@ -99,10 +72,10 @@ export function pushRefs<T, L>(driver: PushDriver<T, L>, options: PushOptions) {
 			});
 		const result = yield* Effect.tryPromise({
 			try: async (signal) => {
-				const transport = driver.createTransport(base, {
+				const transport = createTransport(base, {
 					auth: { token },
 					signal,
-					limits: driver.WORKER_LIMITS,
+					limits: WORKER_LIMITS,
 					fetchImpl: async (url, init) => {
 						const request = String(url);
 						if (request === `${base}/git-receive-pack` && init.method === 'POST' && !sent) sent = true;
@@ -113,11 +86,11 @@ export function pushRefs<T, L>(driver: PushDriver<T, L>, options: PushOptions) {
 						)
 							throw new Error('Unexpected Git request');
 						const params = { ...init, credentials: 'omit', redirect: 'error' } as const;
-						return options.fetch ? options.fetch(request, params) : fetch(request, params);
+						return access.fetch ? access.fetch(request, params) : fetch(request, params);
 					},
 				});
 				if (!transport.ok) return transport;
-				return driver.pushWithOptions(transport.value, {
+				return pushWithOptions(transport.value, {
 					commands: [first, ...rest],
 					objects: [],
 					atomic: true,
@@ -126,7 +99,10 @@ export function pushRefs<T, L>(driver: PushDriver<T, L>, options: PushOptions) {
 			catch: () => failure(),
 		});
 		if (result.ok) return;
-		const { code, report, hookOutput } = result.error;
+		const { error } = result;
+		const { code } = error;
+		const report = 'report' in error ? error.report : undefined;
+		const hookOutput = 'hookOutput' in error ? error.hookOutput : undefined;
 		const refused = report?.refs.filter((r) => !r.ok && r.reason !== 'atomic push failure');
 		if (!refused?.length) return yield* failure(code);
 		const reasons = refused.map((r) => `${r.ref} refused (${r.reason})`).join(', ');
@@ -161,7 +137,6 @@ export interface SignedTag {
 
 /** Create and verify a signed tag object without creating a ref. The signer returns detached ASCII armor. */
 export const createSignedTag = Effect.fn('GitHub.createSignedTag')(function* <E, R>(
-	client: GitHubClient,
 	input: SignedTag,
 	sign: (payload: string) => Effect.Effect<string, E, R>,
 ) {
@@ -205,6 +180,7 @@ export const createSignedTag = Effect.fn('GitHub.createSignedTag')(function* <E,
 		catch: () => new GitWriteError({ reason: 'ObjectMismatch', message: 'Cannot compute Git tag object ID' }),
 	});
 	const oid = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+	const client = yield* GitHub;
 	const { data } = yield* client.request('POST /repos/{owner}/{repo}/git/tags', {
 		owner,
 		repo,

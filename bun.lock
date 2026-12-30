@@ -52,9 +52,6 @@
       },
     },
   },
-  "patchedDependencies": {
-    "ply@https://codeload.github.com/ivarvong/ply/tar.gz/19912563f540228593df0c489082e5e2508e21e4": "patches/ply.patch",
-  },
   "catalog": {
     "@astrojs/markdown-remark": "^7.3.10",
     "@astrojs/starlight": "^0.43.1",

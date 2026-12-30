@@ -10,7 +10,6 @@ export default defineConfig({
 		enterprise: 'src/enterprise.ts',
 		etag: 'src/etag.ts',
 		files: 'src/files.ts',
-		git: 'src/git.ts',
 		graphql: 'src/graphql.ts',
 		'middleware/lambda': 'src/middleware/lambda.ts',
 		'middleware/node': 'src/middleware/node.ts',
@@ -32,6 +31,7 @@ export default defineConfig({
 	tsconfig: 'tsconfig.build.json',
 	format: 'esm',
 	platform: 'neutral',
+	deps: { alwaysBundle: ['ply'] },
 	plugins: [
 		{
 			name: 'pure-effect-functions',
@@ -89,7 +89,14 @@ export default defineConfig({
 			},
 		},
 	],
-	outputOptions: { codeSplitting: { groups: [{ name: 'diagnostic', test: /http\/diagnostic\.ts$/ }] } },
+	outputOptions: {
+		codeSplitting: {
+			groups: [
+				{ name: 'git-transport', test: /node_modules\/ply\// },
+				{ name: 'diagnostic', test: /http\/diagnostic\.ts$/ },
+			],
+		},
+	},
 	target: 'es2022',
 	dts: { generator: 'tsrs' },
 	exports: true,

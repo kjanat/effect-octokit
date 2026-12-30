@@ -4,6 +4,7 @@ import { makeGitHub } from './http/client.ts';
 import type { GitHubClient, GitHubOptions, Secret } from './http/model.ts';
 
 export type { Endpoints } from './generated/endpoints.ts';
+export * from './git.ts';
 export * from './http/model.ts';
 export { makeGitHub };
 

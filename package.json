@@ -31,7 +31,6 @@
 		"./enterprise": "./dist/enterprise.mjs",
 		"./etag": "./dist/etag.mjs",
 		"./files": "./dist/files.mjs",
-		"./git": "./dist/git.mjs",
 		"./graphql": "./dist/graphql.mjs",
 		"./middleware/lambda": "./dist/middleware/lambda.mjs",
 		"./middleware/node": "./dist/middleware/node.mjs",
@@ -76,7 +75,8 @@
 		"research:update": "bun tools/generate-rest.ts",
 		"research:update:enterprise": "bun tools/generate-enterprise-endpoints.ts",
 		"test": "bun test test",
-		"typecheck": "tsrs --project tsconfig.json"
+		"typecheck": "tsrs --project tsconfig.json",
+		"prepare": "tsrs --project node_modules/ply/tsconfig.json"
 	},
 	"dependencies": {
 		"git-remote-refs": "^0.9.0",
@@ -132,7 +132,7 @@
 			"effect": "4.2.3"
 		}
 	},
-	"patchedDependencies": {
-		"ply@https://codeload.github.com/ivarvong/ply/tar.gz/19912563f540228593df0c489082e5e2508e21e4": "patches/ply.patch"
+	"inlinedDependencies": {
+		"ply": "0.2.0"
 	}
 }

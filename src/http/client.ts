@@ -86,12 +86,23 @@ export type Authorize = (
 	admit: Admit,
 ) => Effect.Effect<Dispatch, GitHubError, Scope.Scope>;
 
+// Keep credentials private to the client. A Git push uses the installation token,
+// never the App JWT or a token intended for a different API origin.
+export const gitAccess = new WeakMap<
+	GitHubClient,
+	{
+		token: GitHubOptions['token'];
+		fetch: GitHubOptions['fetch'];
+	}
+>();
+
 function createClient(
 	baseUrl: string,
 	options: GitHubOptions,
 	http: HttpClient.HttpClient,
 	admit: Admit,
 	authorize?: Authorize,
+	installationToken?: GitHubOptions['token'],
 ): GitHubClient {
 	const {
 		beforeRequest,
@@ -219,7 +230,7 @@ function createClient(
 				: operation;
 		}).pipe(redactedSpan('GitHub.request'));
 	}
-	return {
+	const client: GitHubClient = {
 		baseUrl,
 		credentialMode:
 			authorize || provider || options.headers || httpClient || beforeRequest
@@ -237,6 +248,9 @@ function createClient(
 			),
 		...pagination(raw),
 	};
+	if (baseUrl === 'https://api.github.com' && !httpClient && (!authorize || installationToken))
+		gitAccess.set(client, { token: installationToken ?? token, fetch: customFetch });
+	return client;
 }
 
 // Authentication variants of one client share the transport and request queue.
@@ -257,8 +271,8 @@ export const makeClientFactory = Effect.fn('GitHub.make')(function* (options: Gi
 	if (!Number.isFinite(interval) || interval < 0)
 		return yield* new GitHubError({ message: 'Invalid request interval' });
 	const admit = makeAdmission(interval);
-	return (authorize?: Authorize, overrides?: Pick<GitHubOptions, 'afterResponse'>) =>
-		createClient(baseUrl, { ...options, ...overrides }, http, admit, authorize);
+	return (authorize?: Authorize, overrides?: Pick<GitHubOptions, 'afterResponse' | 'token'>) =>
+		createClient(baseUrl, { ...options, ...overrides }, http, admit, authorize, overrides?.token);
 });
 
 export const makeGitHub = (options?: GitHubOptions) =>

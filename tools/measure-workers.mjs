@@ -14,13 +14,7 @@ entries.push(
 	['raw-file', [['./files', 'publicFileAtCommit']]],
 	['raw-via-refs', [['./refs', 'publicFileAtCommit']]],
 	['git', [['./refs', 'listRefs']]],
-	[
-		'atomic-push',
-		[
-			['./git', 'pushRefs'],
-			['ply', 'createTransport, parseRefname, pushWithOptions, WORKER_LIMITS'],
-		],
-	],
+	['atomic-push', [['.', 'GitHub, pushRefs']]],
 	[
 		'beepboop',
 		[
@@ -45,7 +39,7 @@ for (const [label, imports] of entries) {
 	try {
 		const source = imports.map(
 			([path, names]) =>
-				`import ${names === '*' ? '* as api' : `{${names}}`} from '${path === 'ply' ? path : manifest.name + path.slice(1)}';`,
+				`import ${names === '*' ? '* as api' : `{${names}}`} from '${manifest.name + path.slice(1)}';`,
 		);
 		// Keep every selected binding observable, even under minification.
 		const bindings = imports.map(([, names]) => (names === '*' ? 'api' : names));

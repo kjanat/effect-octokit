@@ -4,9 +4,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect, Result } from 'effect';
-import * as ply from 'ply';
-import { classifyRefUpdates, createSignedTag, GitWriteError, pushRefs } from '../../src/git.ts';
-import { makeGitHub } from '../../src/index.ts';
+import { makeApp } from '../../src/app.ts';
+import {
+	classifyRefUpdates,
+	createSignedTag,
+	GitHub,
+	GitWriteError,
+	makeGitHub,
+	pushRefs,
+} from '../../src/index.ts';
 
 const repo = { owner: 'example', repo: 'project', token: 'installation-secret' };
 const branch = 'refs/heads/dist',
@@ -45,30 +51,34 @@ for (const mode of ['success', 'stale', 'rules', 'lost', 'unsupported', 'exists'
 			let posts = 0;
 			const result = await Effect.runPromise(
 				Effect.result(
-					pushRefs(ply, {
-						...repo,
-						updates,
-						fetch: async (url, init) => {
-							const req = new Request(url, init);
-							expect(req.headers.get('authorization')).toBe(`Basic ${btoa(`x-access-token:${repo.token}`)}`);
-							expect(req.redirect).toBe('error');
-							const ad = req.method === 'GET';
-							if (!ad) posts++;
-							const data = git(
-								['receive-pack', '--stateless-rpc', ...(ad ? ['--advertise-refs'] : []), '.'],
-								new Uint8Array(await req.arrayBuffer()),
-							);
-							if (!ad && mode === 'lost') throw new Error(repo.token);
-							return new Response(
-								ad ? Buffer.concat([Buffer.from('001f# service=git-receive-pack\n0000'), data]) : data,
-								{
-									headers: {
-										'content-type': `application/x-git-receive-pack-${ad ? 'advertisement' : 'result'}`,
-									},
+					pushRefs({ ...repo, updates }).pipe(
+						Effect.provide(
+							GitHub.layerToken(repo.token, {
+								fetch: async (url, init) => {
+									const req = new Request(url, init);
+									expect(req.headers.get('authorization')).toBe(
+										`Basic ${btoa(`x-access-token:${repo.token}`)}`,
+									);
+									expect(req.redirect).toBe('error');
+									const ad = req.method === 'GET';
+									if (!ad) posts++;
+									const data = git(
+										['receive-pack', '--stateless-rpc', ...(ad ? ['--advertise-refs'] : []), '.'],
+										new Uint8Array(await req.arrayBuffer()),
+									);
+									if (!ad && mode === 'lost') throw new Error(repo.token);
+									return new Response(
+										ad ? Buffer.concat([Buffer.from('001f# service=git-receive-pack\n0000'), data]) : data,
+										{
+											headers: {
+												'content-type': `application/x-git-receive-pack-${ad ? 'advertisement' : 'result'}`,
+											},
+										},
+									);
 								},
-							);
-						},
-					}),
+							}),
+						),
+					),
 				),
 			);
 			expect(posts).toBe(mode === 'unsupported' ? 0 : 1);
@@ -84,6 +94,7 @@ for (const mode of ['success', 'stale', 'rules', 'lost', 'unsupported', 'exists'
 			if (mode === 'success') expect(Result.isSuccess(result)).toBe(true);
 			else {
 				if (Result.isSuccess(result)) throw new Error('Expected failure');
+				if (!(result.failure instanceof GitWriteError)) throw result.failure;
 				expect(result.failure.message).not.toContain(repo.token);
 				if (mode === 'lost') expect(result.failure.reason).toBe('UnknownOutcome');
 				if (mode === 'rules') expect(result.failure.message).toContain('GH013');
@@ -107,17 +118,19 @@ test('invalid updates never contact GitHub', async () => {
 	]) {
 		const error = await Effect.runPromise(
 			Effect.flip(
-				pushRefs(ply, {
-					...repo,
-					updates,
-					fetch: async () => {
-						requests++;
-						return new Response();
-					},
-				}),
+				pushRefs({ ...repo, updates }).pipe(
+					Effect.provide(
+						GitHub.layerToken(repo.token, {
+							fetch: async () => {
+								requests++;
+								return new Response();
+							},
+						}),
+					),
+				),
 			),
 		);
-		expect(error.reason).toBe('InvalidInput');
+		expect(error).toMatchObject({ reason: 'InvalidInput' });
 	}
 	expect(requests).toBe(0);
 	expect(classifyRefUpdates([update], new Map())).toBe('unknown');
@@ -167,10 +180,10 @@ test('Git computes the same signed UTF-8 tag ID and REST must verify the exact o
 		);
 		const result = await Effect.runPromise(
 			Effect.result(
-				createSignedTag(client, input, (bytes) => {
+				createSignedTag(input, (bytes) => {
 					expect(bytes).toBe(payload);
 					return Effect.succeed(signature);
-				}),
+				}).pipe(Effect.provideService(GitHub, client)),
 			),
 		);
 		if (scenario === 'verified') expect(Result.getOrThrow(result)).toEqual({ oid, tag: 'v2', commit });
@@ -179,4 +192,49 @@ test('Git computes the same signed UTF-8 tag ID and REST must verify the exact o
 				Result.isFailure(result) && result.failure instanceof GitWriteError && result.failure.reason,
 			).toBe(scenario === 'unverified' ? 'Unverified' : 'ObjectMismatch');
 	}
+});
+
+test('pushes use the installation layer and never the App JWT', async () => {
+	const requests: string[] = [];
+	const app = await Effect.runPromise(
+		makeApp({
+			appId: 1,
+			jwt: Effect.succeed('app-secret'),
+			clientOptions: {
+				fetch: async (url, init) => {
+					requests.push(new Headers(init.headers).get('authorization') ?? '');
+					if (url.endsWith('/access_tokens'))
+						return Response.json({
+							token: 'installation',
+							expires_at: new Date(Date.now() + 3600000).toISOString(),
+						});
+					return new Response(null, { status: 403 });
+				},
+			},
+		}),
+	);
+	const push = pushRefs({
+		owner: 'example',
+		repo: 'project',
+		updates: [{ ref: alias, expected: null, oid: 'b'.repeat(40) }],
+	});
+	await Effect.runPromise(Effect.flip(push.pipe(Effect.provideService(GitHub, app.client))));
+	await Effect.runPromise(
+		Effect.flip(
+			push.pipe(
+				Effect.provide(
+					GitHub.layerToken('private', {
+						baseUrl: 'https://other.example',
+						fetch: async () => {
+							requests.push('unexpected');
+							return new Response();
+						},
+					}),
+				),
+			),
+		),
+	);
+	expect(requests).toEqual([]);
+	await Effect.runPromise(Effect.flip(push.pipe(Effect.provide(app.installationLayer(1)))));
+	expect(requests).toEqual(['Bearer app-secret', `Basic ${btoa('x-access-token:installation')}`]);
 });
