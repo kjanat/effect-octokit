@@ -11,15 +11,14 @@ export interface RefUpdate {
 const zero = '0'.repeat(40);
 const validOid = (oid: string) => /^[0-9a-f]{40}$/.test(oid) && oid !== zero;
 
-export class PublicationError extends Data.TaggedError('PublicationError')<{
+export class GitWriteError extends Data.TaggedError('GitWriteError')<{
 	readonly reason:
 		'InvalidInput' | 'Rejected' | 'Transport' | 'UnknownOutcome' | 'ObjectMismatch' | 'Unverified';
 	readonly code?: string;
 	readonly message: string;
 }> {}
 
-const invalid = () =>
-	new PublicationError({ reason: 'InvalidInput', message: 'Invalid Git publication parameters' });
+const invalid = () => new GitWriteError({ reason: 'InvalidInput', message: 'Invalid Git write parameters' });
 
 interface Command {
 	ref: string;
@@ -93,7 +92,7 @@ export function pushRefs<T, L>(driver: PushDriver<T, L>, options: PushOptions) {
 		const base = `https://github.com/${owner}/${repo}.git`;
 		let sent = false;
 		const failure = (code?: string) =>
-			new PublicationError({
+			new GitWriteError({
 				reason: sent ? 'UnknownOutcome' : 'Transport',
 				code,
 				message: sent ? 'Check raw ref IDs before retrying the push' : 'Git push could not start',
@@ -132,7 +131,7 @@ export function pushRefs<T, L>(driver: PushDriver<T, L>, options: PushOptions) {
 		if (!refused?.length) return yield* failure(code);
 		const reasons = refused.map((r) => `${r.ref} refused (${r.reason})`).join(', ');
 		const detail = [reasons, hookOutput?.trim()].filter(Boolean).join(': ');
-		return yield* new PublicationError({
+		return yield* new GitWriteError({
 			reason: 'Rejected',
 			code,
 			message: detail.replaceAll(token, '[REDACTED]').slice(0, 4096),
@@ -160,7 +159,7 @@ export interface SignedTag {
 	readonly tagger: { readonly name: string; readonly email: string; readonly seconds: number };
 }
 
-/** Create and verify a signed tag object without publishing a ref. The signer returns detached ASCII armor. */
+/** Create and verify a signed tag object without creating a ref. The signer returns detached ASCII armor. */
 export const createSignedTag = Effect.fn('GitHub.createSignedTag')(function* <E, R>(
 	client: GitHubClient,
 	input: SignedTag,
@@ -203,8 +202,7 @@ export const createSignedTag = Effect.fn('GitHub.createSignedTag')(function* <E,
 	const bytes = encoder.encode(`tag ${encoder.encode(body).length}\0${body}`);
 	const digest = yield* Effect.tryPromise({
 		try: () => crypto.subtle.digest('SHA-1', bytes),
-		catch: () =>
-			new PublicationError({ reason: 'ObjectMismatch', message: 'Cannot compute Git tag object ID' }),
+		catch: () => new GitWriteError({ reason: 'ObjectMismatch', message: 'Cannot compute Git tag object ID' }),
 	});
 	const oid = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 	const { data } = yield* client.request('POST /repos/{owner}/{repo}/git/tags', {
@@ -217,12 +215,12 @@ export const createSignedTag = Effect.fn('GitHub.createSignedTag')(function* <E,
 		tagger: { name, email, date: new Date(seconds * 1000).toISOString().replace('.000Z', 'Z') },
 	});
 	if (data?.sha !== oid || data.tag !== tag || data.object?.type !== 'commit' || data.object.sha !== commit)
-		return yield* new PublicationError({
+		return yield* new GitWriteError({
 			reason: 'ObjectMismatch',
 			message: 'GitHub returned a different tag object or target',
 		});
 	if (data.verification?.verified !== true)
-		return yield* new PublicationError({
+		return yield* new GitWriteError({
 			reason: 'Unverified',
 			message: 'GitHub did not verify the tag signature',
 		});

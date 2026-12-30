@@ -66,18 +66,18 @@ for (let attempt = 1; attempt <= 3; attempt++) {
 
 [Cloudflare Workflows](https://developers.cloudflare.com/workflows/build/sleeping-and-retrying/) stops retrying a step that throws `NonRetryableError`. Call [`step.sleep`](https://developers.cloudflare.com/workflows/build/workers-api/) outside the step callback with the delay in milliseconds. Use this pattern for reads. If a write loses its response, [check the remote state](failures.md) before sending it again.
 
-## Publish GitHub tags and branches together
+## Push tags and branches atomically
 
-Use `@kjanat/effect-octokit/git-publish` for GitHub.com repositories with SHA-1 object IDs. GitHub has rejected annotated tag object IDs in GraphQL `updateRefs` with “Invalid object type tag, expected commit” ([issue #110](https://github.com/kjanat/effect-octokit/issues/110)). A tag's commit ID cannot preserve the annotation.
+Use `@kjanat/effect-octokit/git` for GitHub.com repositories with SHA-1 object IDs. GitHub has rejected annotated tag object IDs in GraphQL `updateRefs` with “Invalid object type tag, expected commit” ([issue #110](https://github.com/kjanat/effect-octokit/issues/110)). A tag's commit ID cannot preserve the annotation.
 
 1. Call `createSignedTag(client, input, sign)` with a GitHub client, repository and tag fields, and an Effect callback that signs the exact UTF-8 payload and returns an ASCII-armored detached OpenPGP signature. The input takes `owner`, `repo`, `tag`, `commit`, `message` and `tagger: { name, email, seconds }`. Use whole Unix seconds. The helper creates the object through REST and checks its ID, tag name, direct commit target and GitHub verification.
 2. Persist the returned `oid` and the complete update list before pushing. Use raw object IDs for all expectations. A null expectation requires an absent ref. The application decides which refs may move and whether the branch update is a fast-forward.
 3. Pass your Ply module to `pushRefs`. The library uses the Worker's limits, an empty pack and one atomic transaction. All objects must already exist on GitHub. Give the installation token contents write permission. Historical changes to workflow files can also require workflows write permission.
 
 ```ts
-import { pushRefs, type PushDriver } from '@kjanat/effect-octokit/git-publish';
+import { pushRefs, type PushDriver } from '@kjanat/effect-octokit/git';
 
-export function publish<T, L>(
+export function pushReleaseRefs<T, L>(
   ply: PushDriver<T, L>,
   token: string,
   tagOid: string,

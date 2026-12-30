@@ -17,7 +17,7 @@ entries.push(
 	[
 		'atomic-push',
 		[
-			['./git-publish', 'pushRefs'],
+			['./git', 'pushRefs'],
 			['ply', 'createTransport, parseRefname, pushWithOptions, WORKER_LIMITS'],
 		],
 	],

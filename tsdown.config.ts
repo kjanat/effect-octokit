@@ -10,7 +10,7 @@ export default defineConfig({
 		enterprise: 'src/enterprise.ts',
 		etag: 'src/etag.ts',
 		files: 'src/files.ts',
-		'git-publish': 'src/git-publish.ts',
+		git: 'src/git.ts',
 		graphql: 'src/graphql.ts',
 		'middleware/lambda': 'src/middleware/lambda.ts',
 		'middleware/node': 'src/middleware/node.ts',

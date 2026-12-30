@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect, Result } from 'effect';
 import * as ply from 'ply';
-import { classifyRefUpdates, createSignedTag, PublicationError, pushRefs } from '../../src/git-publish.ts';
+import { classifyRefUpdates, createSignedTag, GitWriteError, pushRefs } from '../../src/git.ts';
 import { makeGitHub } from '../../src/index.ts';
 
 const repo = { owner: 'example', repo: 'project', token: 'installation-secret' };
@@ -13,8 +13,8 @@ const branch = 'refs/heads/dist',
 	alias = 'refs/tags/v1',
 	version = 'refs/tags/v1.1';
 for (const mode of ['success', 'stale', 'rules', 'lost', 'unsupported', 'exists']) {
-	test(`atomic publication with Git receive-pack ${mode}`, async () => {
-		const cwd = mkdtempSync(join(tmpdir(), 'octokit-publish-'));
+	test(`atomic push with Git receive-pack ${mode}`, async () => {
+		const cwd = mkdtempSync(join(tmpdir(), 'octokit-push-'));
 		try {
 			const git = (args: string[], input?: string | Uint8Array) =>
 				execFileSync('git', ['-c', 'user.name=CI', '-c', 'user.email=ci@example.com', ...args], {
@@ -176,7 +176,7 @@ test('Git computes the same signed UTF-8 tag ID and REST must verify the exact o
 		if (scenario === 'verified') expect(Result.getOrThrow(result)).toEqual({ oid, tag: 'v2', commit });
 		else
 			expect(
-				Result.isFailure(result) && result.failure instanceof PublicationError && result.failure.reason,
+				Result.isFailure(result) && result.failure instanceof GitWriteError && result.failure.reason,
 			).toBe(scenario === 'unverified' ? 'Unverified' : 'ObjectMismatch');
 	}
 });

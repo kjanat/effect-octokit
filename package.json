@@ -31,7 +31,7 @@
 		"./enterprise": "./dist/enterprise.mjs",
 		"./etag": "./dist/etag.mjs",
 		"./files": "./dist/files.mjs",
-		"./git-publish": "./dist/git-publish.mjs",
+		"./git": "./dist/git.mjs",
 		"./graphql": "./dist/graphql.mjs",
 		"./middleware/lambda": "./dist/middleware/lambda.mjs",
 		"./middleware/node": "./dist/middleware/node.mjs",
