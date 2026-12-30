@@ -95,7 +95,7 @@ for (const [label, imports] of entries) {
 			Boolean(crypto) !== needsCrypto ||
 			(label !== 'raw-via-refs' && (Boolean(git) !== needsGit || Boolean(wasm) !== needsGit))
 		) {
-			console.error(`Unexpected dependency footprint for ${label}`);
+			console.error(`Unexpected dependency footprint for ${String(label)}`);
 			process.exitCode = 1;
 		}
 	} finally {

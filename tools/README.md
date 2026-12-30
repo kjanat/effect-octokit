@@ -26,7 +26,7 @@ Build first, then run Wrangler locally with Node 24. No Cloudflare account or de
 
 ```sh
 bun run build
-npx --yes --package=wrangler@4.177.0 -- node tools/measure-workers.mjs
+npx --yes --package=wrangler -- node tools/measure-workers.mjs
 ```
 
 Append fixture names to measure a subset, for example `runner request-token raw-file git ./rest/repos`.
