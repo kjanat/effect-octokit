@@ -31,6 +31,7 @@
 		"./enterprise": "./dist/enterprise.mjs",
 		"./etag": "./dist/etag.mjs",
 		"./files": "./dist/files.mjs",
+		"./git-publish": "./dist/git-publish.mjs",
 		"./graphql": "./dist/graphql.mjs",
 		"./middleware/lambda": "./dist/middleware/lambda.mjs",
 		"./middleware/node": "./dist/middleware/node.mjs",
@@ -89,6 +90,7 @@
 		"@types/node": "catalog:",
 		"graphql": "catalog:",
 		"oxlint": "catalog:",
+		"ply": "https://codeload.github.com/ivarvong/ply/tar.gz/19912563f540228593df0c489082e5e2508e21e4",
 		"tsdown": "catalog:",
 		"tsrs": "catalog:"
 	},
@@ -129,5 +131,8 @@
 		"research": {
 			"effect": "4.2.3"
 		}
+	},
+	"patchedDependencies": {
+		"ply@https://codeload.github.com/ivarvong/ply/tar.gz/19912563f540228593df0c489082e5e2508e21e4": "patches/ply.patch"
 	}
 }
