@@ -1,5 +1,5 @@
 import { Data, Effect, Redacted } from 'effect';
-import { createTransport, pushWithOptions, WORKER_LIMITS } from 'ply';
+import { createPushWithOptions, createTransport, WORKER_LIMITS } from 'ply';
 import type { Command } from 'ply/push';
 import { parseCommands } from 'ply/push';
 import { gitAccess } from './http/client.ts';
@@ -12,6 +12,8 @@ export interface RefUpdate {
 	readonly oid: string;
 }
 
+// Reconcile ambiguous writes against raw ref IDs, including annotated tags.
+const pushWithoutRecovery = /* @__PURE__ */ createPushWithOptions(null);
 const zero = '0'.repeat(40);
 const validOid = (oid: string) => /^[0-9a-f]{40}$/.test(oid) && oid !== zero;
 
@@ -87,7 +89,7 @@ export function pushRefs(options: PushOptions) {
 					},
 				});
 				if (!transport.ok) return transport;
-				return pushWithOptions(transport.value, {
+				return pushWithoutRecovery(transport.value, {
 					commands: parsed.value,
 					objects: [],
 					atomic: true,
