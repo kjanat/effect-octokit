@@ -32,6 +32,7 @@ export default defineConfig({
 	format: 'esm',
 	platform: 'neutral',
 	deps: { alwaysBundle: ['ply'] },
+	inputOptions: { resolve: { conditionNames: ['bun', 'import', 'default'] } },
 	plugins: [
 		{
 			name: 'pure-effect-functions',
