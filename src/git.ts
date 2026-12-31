@@ -1,5 +1,20 @@
 import { Data, Effect, Redacted } from 'effect';
-import { createTransport, parseRefname, pushWithOptions, WORKER_LIMITS } from 'ply';
+import type { Transport } from 'ply';
+import { buildPack, createTransport, fail, receiveCaps, WORKER_LIMITS } from 'ply';
+import { checkPushCaps } from 'ply/client';
+import type { Command, ParsedCommands } from 'ply/push';
+import {
+	classifyReport,
+	decideOutcome,
+	outcomeResult,
+	parseCommands,
+	pushBody,
+	requestCaps,
+	streamFinish,
+	streamInit,
+	streamStep,
+} from 'ply/push';
+import { clientSpan, frames, spanned } from 'ply/transport';
 import { gitAccess } from './http/client.ts';
 import { GitHub } from './index.ts';
 
@@ -22,10 +37,54 @@ export class GitWriteError extends Data.TaggedError('GitWriteError')<{
 
 const invalid = () => new GitWriteError({ reason: 'InvalidInput', message: 'Invalid Git write parameters' });
 
-interface Command {
-	ref: string;
-	oldOid: string;
-	newOid: string;
+// These objects are already on GitHub. Keep the exchange receive-only: an ambiguous
+// report must be reconciled against the caller's raw ref IDs, never commit ancestry.
+async function pushExistingObjects(transport: Transport, commands: ParsedCommands) {
+	const advertised = await receiveCaps(transport);
+	if (!advertised.ok) return advertised;
+	const checked = checkPushCaps(advertised.value, { atomic: true });
+	if (!checked.ok) return checked;
+	if (!advertised.value.has('report-status'))
+		return fail('unsupported', 'Git server does not advertise report-status', {
+			caps: [...advertised.value],
+		});
+	const sideband = advertised.value.has('side-band-64k');
+	const caps = requestCaps(commands, { sideband }, checked.value);
+	const body = pushBody({ commands, caps }, (await buildPack([])).pack);
+	if (!body.ok) return body;
+	return spanned(transport, 'git.push', clientSpan(transport), async (span) => {
+		let state = streamInit(sideband);
+		let bytes = 0;
+		let progress = 0;
+		for await (const frame of frames(transport, 'git-receive-pack', body.value, span)) {
+			if (frame.kind === 'data') {
+				bytes += frame.payload.byteLength;
+				if (sideband && frame.payload[0] === 2) {
+					progress += frame.payload.byteLength;
+					if (progress > WORKER_LIMITS.maxReportProgressBytes) throw new Error('Git progress too large');
+				}
+			}
+			if (bytes > WORKER_LIMITS.maxPackBytes) throw new Error('Git response too large');
+			const step = streamStep(state, frame);
+			if (!step.ok) return step;
+			if (step.value.tag !== 'reading' || step.value.lines.length > commands.length + 1)
+				throw new Error('Invalid Git report');
+			state = step.value;
+		}
+		const stream = streamFinish(state);
+		const shape = stream.tag === 'broken' ? stream : classifyReport(stream.lines, commands);
+		const outcome = decideOutcome(shape, { atomic: true });
+		return outcomeResult(
+			outcome,
+			{
+				report: shape.tag === 'statuses' || shape.tag === 'unpackFailed' ? shape : null,
+				hookOutput: state.band2,
+				remote: null,
+				commands,
+			},
+			transport.scrub,
+		);
+	});
 }
 
 export interface PushOptions {
@@ -40,12 +99,12 @@ export function pushRefs(options: PushOptions) {
 		const { owner, repo, updates } = options;
 		if (![owner, repo].every((part) => /^[\w.-]+$/.test(part) && part !== '.' && part !== '..'))
 			return yield* invalid();
+		if (updates.length > WORKER_LIMITS.maxRefs) return yield* invalid();
 		const seen = new Set<string>();
 		const commands: Command[] = [];
 		for (const { ref, oid, expected } of updates) {
 			if (
 				!/^refs\/(heads|tags)\//.test(ref) ||
-				!parseRefname(ref).ok ||
 				seen.has(ref) ||
 				!validOid(oid) ||
 				(expected !== null && !validOid(expected))
@@ -54,8 +113,9 @@ export function pushRefs(options: PushOptions) {
 			seen.add(ref);
 			commands.push({ ref, oldOid: expected ?? zero, newOid: oid });
 		}
-		const [first, ...rest] = commands;
-		if (!first) return;
+		if (!commands.length) return;
+		const parsed = parseCommands(commands);
+		if (!parsed.ok) return yield* invalid();
 		const access = gitAccess.get(yield* GitHub);
 		if (!access?.token) return yield* invalid();
 		const secret = yield* access.token;
@@ -90,17 +150,14 @@ export function pushRefs(options: PushOptions) {
 					},
 				});
 				if (!transport.ok) return transport;
-				return pushWithOptions(transport.value, {
-					commands: [first, ...rest],
-					objects: [],
-					atomic: true,
-				});
+				return pushExistingObjects(transport.value, parsed.value);
 			},
 			catch: () => failure(),
 		});
 		if (result.ok) return;
 		const { error } = result;
 		const { code } = error;
+		if (code === 'ambiguous') return yield* failure(code);
 		const report = 'report' in error ? error.report : undefined;
 		const hookOutput = 'hookOutput' in error ? error.hookOutput : undefined;
 		const refused = report?.refs.filter((r) => !r.ok && r.reason !== 'atomic push failure');
