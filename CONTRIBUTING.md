@@ -15,7 +15,7 @@ Complete the first successful publish within two days of creating the trusted pu
 ### Recovery checklist
 
 1. Use a stable, signed annotated version tag. Protect release tags against replacement and deletion.
-2. Retry a failed npm publication on the original tag run. A manual observation dispatch cannot publish to npm.
+2. Retry a failed npm publication in Beepboop. The retry runs on the release tag and publishes to npm once the release checks pass.
 3. If npm succeeded, retry only the GitHub operation in Beepboop. Beepboop downloads the package named in `releaseAssets`, checks its SHA-512 against the recorded npm publication, and verifies the uploaded asset before publishing the draft. Investigate any mismatch before retrying.
 4. Check the npm and GitHub publications under their respective operations.
 
@@ -33,7 +33,7 @@ bun tools/check-publication.ts /tmp/effect-octokit.tgz
 
 The v0.1.1 package was published from a recovery dispatch. Its statement names the default-branch workflow commit `57434a7`. The [package job](https://github.com/kjanat/effect-octokit/actions/runs/48884117990/job/150333210000) checked out tag commit `d8efe47`. The v0.1.0 bootstrap predates trusted publishing. Only [run 48711403744](https://github.com/kjanat/effect-octokit/actions/runs/48711403744) matches its signed tag. Leave both tags and npm versions intact.
 
-A GitHub rerun uses the original event, commit and workflow revision. A recovery dispatch on master runs the current workflow and checks out the source bound to the execution. For v0.1.1, compare the existing asset to the registry before attempting recovery. For v0.1.0, match the tag to the source of the bootstrap run and verify the npm tarball against that run’s artifact. If GitHub alone is missing, use only a GitHub publication operation bound to that verified source and digest. Stop if no such binding exists. A manual observation alone cannot repair a missing historical binding.
+A GitHub rerun uses the original event, commit and workflow revision. A recovery dispatch on master runs the current workflow and checks out the source bound to the execution. For v0.1.1, compare the existing asset to the registry before attempting recovery. For v0.1.0, match the tag to the source of the bootstrap run and verify the npm tarball against that run’s artifact. If GitHub alone is missing, use only a GitHub publication operation bound to that verified source and digest. Stop if no such binding exists.
 
 ### Release identity and permissions
 
