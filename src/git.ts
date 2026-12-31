@@ -1,20 +1,7 @@
 import { Data, Effect, Redacted } from 'effect';
-import type { Transport } from 'ply';
-import { buildPack, createTransport, fail, receiveCaps, WORKER_LIMITS } from 'ply';
-import { checkPushCaps } from 'ply/client';
-import type { Command, ParsedCommands } from 'ply/push';
-import {
-	classifyReport,
-	decideOutcome,
-	outcomeResult,
-	parseCommands,
-	pushBody,
-	requestCaps,
-	streamFinish,
-	streamInit,
-	streamStep,
-} from 'ply/push';
-import { clientSpan, frames, spanned } from 'ply/transport';
+import { createTransport, WORKER_LIMITS } from 'ply';
+import type { Command } from 'ply/push';
+import { parseCommands, pushWithOptions } from 'ply/push';
 import { gitAccess } from './http/client.ts';
 import { GitHub } from './index.ts';
 
@@ -36,56 +23,6 @@ export class GitWriteError extends Data.TaggedError('GitWriteError')<{
 }> {}
 
 const invalid = () => new GitWriteError({ reason: 'InvalidInput', message: 'Invalid Git write parameters' });
-
-// These objects are already on GitHub. Keep the exchange receive-only: an ambiguous
-// report must be reconciled against the caller's raw ref IDs, never commit ancestry.
-async function pushExistingObjects(transport: Transport, commands: ParsedCommands) {
-	const advertised = await receiveCaps(transport);
-	if (!advertised.ok) return advertised;
-	const checked = checkPushCaps(advertised.value, { atomic: true });
-	if (!checked.ok) return checked;
-	if (!advertised.value.has('report-status'))
-		return fail('unsupported', 'Git server does not advertise report-status', {
-			caps: [...advertised.value],
-		});
-	const sideband = advertised.value.has('side-band-64k');
-	const caps = requestCaps(commands, { sideband }, checked.value);
-	const body = pushBody({ commands, caps }, (await buildPack([])).pack);
-	if (!body.ok) return body;
-	return spanned(transport, 'git.push', clientSpan(transport), async (span) => {
-		let state = streamInit(sideband);
-		let bytes = 0;
-		let progress = 0;
-		for await (const frame of frames(transport, 'git-receive-pack', body.value, span)) {
-			if (frame.kind === 'data') {
-				bytes += frame.payload.byteLength;
-				if (sideband && frame.payload[0] === 2) {
-					progress += frame.payload.byteLength;
-					if (progress > WORKER_LIMITS.maxReportProgressBytes) throw new Error('Git progress too large');
-				}
-			}
-			if (bytes > WORKER_LIMITS.maxPackBytes) throw new Error('Git response too large');
-			const step = streamStep(state, frame);
-			if (!step.ok) return step;
-			if (step.value.tag !== 'reading' || step.value.lines.length > commands.length + 1)
-				throw new Error('Invalid Git report');
-			state = step.value;
-		}
-		const stream = streamFinish(state);
-		const shape = stream.tag === 'broken' ? stream : classifyReport(stream.lines, commands);
-		const outcome = decideOutcome(shape, { atomic: true });
-		return outcomeResult(
-			outcome,
-			{
-				report: shape.tag === 'statuses' || shape.tag === 'unpackFailed' ? shape : null,
-				hookOutput: state.band2,
-				remote: null,
-				commands,
-			},
-			transport.scrub,
-		);
-	});
-}
 
 export interface PushOptions {
 	readonly owner: string;
@@ -150,7 +87,7 @@ export function pushRefs(options: PushOptions) {
 					},
 				});
 				if (!transport.ok) return transport;
-				return pushExistingObjects(transport.value, parsed.value);
+				return pushWithOptions(transport.value, { commands: parsed.value, objects: [], atomic: true });
 			},
 			catch: () => failure(),
 		});

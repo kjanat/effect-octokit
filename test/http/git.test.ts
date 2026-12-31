@@ -239,42 +239,43 @@ test('pushes use the installation layer and never the App JWT', async () => {
 	expect(requests).toEqual(['Bearer app-secret', `Basic ${btoa('x-access-token:installation')}`]);
 });
 
-test('require report-status and leave uncertain atomic pushes to the caller', async () => {
-	const packet = (line: string) => (line.length + 4).toString(16).padStart(4, '0') + line;
-	const unpack = packet('unpack ok\n');
-	const ok = packet('ok refs/tags/v1\n');
-	const denied = packet('ng refs/heads/dist stale info\n');
-	const update = { ref: alias, expected: null, oid: 'a'.repeat(40) };
-	for (const [caps, response, reason] of [
-		['atomic', '', 'Transport'],
-		['atomic report-status side-band-64k', `${packet('\x03')}0000`, 'UnknownOutcome'],
-		['atomic report-status', unpack + ok, 'UnknownOutcome'],
-		['atomic report-status', `${unpack + ok + denied}0000`, 'UnknownOutcome'],
-		['atomic report-status', `${unpack + ok}0000`, 'success'],
-	] as const) {
-		const methods: string[] = [];
-		const layer = GitHub.layerToken(repo.token, {
-			fetch: async (url, init) => {
-				const method = new Request(url, init).method;
-				methods.push(method);
-				const advertise = method === 'GET';
-				const line = `${'0'.repeat(40)} capabilities^{}\0${caps}\n`;
-				return new Response(
-					advertise ? `001f# service=git-receive-pack\n0000${packet(line)}0000` : response,
-					{
-						headers: {
-							'content-type': `application/x-git-receive-pack-${advertise ? 'advertisement' : 'result'}`,
-						},
-					},
-				);
-			},
-		});
-		const updates = response.includes(denied) ? [update, { ...update, ref: branch }] : [update];
-		const result = await Effect.runPromise(
-			pushRefs({ ...repo, updates }).pipe(Effect.provide(layer), Effect.result),
-		);
-		expect(methods).toEqual(response ? ['GET', 'POST'] : ['GET']);
-		if (reason === 'success') expect(Result.isSuccess(result)).toBe(true);
-		else expect(Result.isFailure(result) && result.failure).toMatchObject({ reason });
-	}
+const packet = (line: string) => (line.length + 4).toString(16).padStart(4, '0') + line;
+const unpack = packet('unpack ok\n');
+const ok = packet('ok refs/tags/v1\n');
+const denied = packet('ng refs/heads/dist stale info\n');
+const update = { ref: alias, expected: null, oid: 'a'.repeat(40) };
+
+test.each([
+	['missing report-status', 'atomic', '', [update], 'Transport'],
+	['empty band 3', 'atomic report-status side-band-64k', `${packet('\x03')}0000`, [update], 'UnknownOutcome'],
+	['truncated report', 'atomic report-status', unpack + ok, [update], 'UnknownOutcome'],
+	[
+		'mixed atomic report',
+		'atomic report-status',
+		`${unpack + ok + denied}0000`,
+		[update, { ...update, ref: branch }],
+		'UnknownOutcome',
+	],
+	['complete report', 'atomic report-status', `${unpack + ok}0000`, [update], 'success'],
+] as const)('pushRefs with %s', async (_, caps, response, updates, reason) => {
+	const methods: string[] = [];
+	const layer = GitHub.layerToken(repo.token, {
+		fetch: async (url, init) => {
+			const method = new Request(url, init).method;
+			methods.push(method);
+			const advertise = method === 'GET';
+			const line = `${'0'.repeat(40)} capabilities^{}\0${caps}\n`;
+			return new Response(advertise ? `001f# service=git-receive-pack\n0000${packet(line)}0000` : response, {
+				headers: {
+					'content-type': `application/x-git-receive-pack-${advertise ? 'advertisement' : 'result'}`,
+				},
+			});
+		},
+	});
+	const result = await Effect.runPromise(
+		pushRefs({ ...repo, updates }).pipe(Effect.provide(layer), Effect.result),
+	);
+	expect(methods).toEqual(response ? ['GET', 'POST'] : ['GET']);
+	if (reason === 'success') expect(Result.isSuccess(result)).toBe(true);
+	else expect(Result.isFailure(result) && result.failure).toMatchObject({ reason });
 });
