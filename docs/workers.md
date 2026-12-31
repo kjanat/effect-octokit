@@ -9,6 +9,7 @@ Pass the token from your Worker’s secret binding to `GitHub.layerToken(env.GIT
 - For [signed webhook deliveries](webhooks.md), use `/webhooks` and `/middleware/web`. Import `webhookSchema` from `/rest/webhooks` to validate payloads.
 - Use `/actions` to [verify Actions OIDC tokens](oidc.md) and `/app` to [sign GitHub App JWTs](apps.md). Bundling only the package root leaves `micro509` out of your Worker.
 - [GraphQL requests](graphql.md) and [batched repository reads](reads.md) use the standard installation. Only `read.query` needs the optional `graphql` parser.
+- For a public file at a known commit, import `publicFileAtCommit` from `@kjanat/effect-octokit/files`. The same function is available from `/refs`, but Wrangler can include the Git WebAssembly module through that entry point. Use `/refs` when you also need Git operations such as `listRefs`.
 
 ## Reuse credentials and responses
 

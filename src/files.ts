@@ -2,6 +2,9 @@ import { Effect, Schema } from 'effect';
 import { Base64 } from 'effect/encoding';
 import { GitHub, GitHubError } from './index.ts';
 
+export type { GitRepository } from './public-file.ts';
+export { publicFileAtCommit } from './public-file.ts';
+
 export interface TextFileState {
 	readonly content: string | null;
 	readonly sha: string | null;
