@@ -2,14 +2,15 @@ import { expect, test } from 'bun:test';
 import { Schema } from 'effect';
 import config from '../.github/beepboop.json';
 
-test('Beepboop dispatches the GitHub release after the observed npm publication', async () => {
+test('Beepboop starts the npm publication on the release tag, then the GitHub release', async () => {
 	const main = config.streams.main;
-	const observer = main.workflows['observe-release'];
-	expect(observer.needs).toEqual(['release']);
-	expect(observer.publications).toEqual(main.mustPublish);
+	const publish = main.workflows['publish-release'];
+	expect(publish.ref).toBe('refs/tags/v*');
+	expect(publish.needs).toEqual(['release']);
+	expect(publish.publications).toEqual(main.mustPublish);
 	const release = main.workflows['github-release'];
-	expect(release.releaseAssets).toEqual(observer.publications);
-	expect(release.needs).toEqual(['observe-release']);
+	expect(release.releaseAssets).toEqual(publish.publications);
+	expect(release.needs).toEqual(['publish-release']);
 	expect(release.publications).toEqual(['pkg:github/kjanat/effect-octokit']);
 	const producer = main.release.workflow;
 	const workflow = async (file: string) => Bun.YAML.parse(await Bun.file(`.github/workflows/${file}`).text());
@@ -22,20 +23,17 @@ test('Beepboop dispatches the GitHub release after the observed npm publication'
 			},
 		},
 	});
-	const observed = await workflow(observer.file);
-	const begin = expect.objectContaining({ with: expect.objectContaining({ operation: 'observe-release' }) });
-	expect(observed).toMatchObject({
-		on: { push: { tags: ['v*'] }, workflow_dispatch: expect.anything() },
+	const publishing = await workflow(publish.file);
+	const begin = expect.objectContaining({ with: expect.objectContaining({ operation: 'publish-release' }) });
+	expect(publishing).not.toHaveProperty('on.push');
+	expect(publishing).toMatchObject({
 		jobs: {
 			package: { steps: expect.arrayContaining([begin]) },
 			publish: {
 				environment: { name: 'npm' },
 				steps: expect.arrayContaining([
 					begin,
-					expect.objectContaining({
-						uses: 'kjanat/beepboop/actions/publish@v1',
-						if: "github.event_name == 'push'",
-					}),
+					expect.objectContaining({ uses: 'kjanat/beepboop/actions/publish@v1' }),
 				]),
 			},
 		},
