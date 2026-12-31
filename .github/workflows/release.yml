@@ -1,7 +1,5 @@
 name: Release
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       beepboop_execution_id:
@@ -9,8 +7,7 @@ on:
         required: true
         type: string
       beepboop_release_tag:
-        description: Existing release tag
-        required: true
+        description: Release tag when the run is not on that tag
         type: string
       beepboop_title:
         description: Beepboop run title
@@ -32,8 +29,7 @@ jobs:
         id: beepboop
         with:
           stream: main
-          operation: observe-release
-          version: ${{ env.BEEPBOOP_RELEASE_TAG }}
+          operation: publish-release
           execution-id: ${{ inputs.beepboop_execution_id }}
       - uses: actions/checkout@v7
         with:
@@ -84,7 +80,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: npm-package, path: *balls }
       - name: Verify the packaged tag before publishing
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_TAG: ${{ needs.package.outputs.tag-object }}
@@ -95,7 +90,6 @@ jobs:
             exit 1
           fi
       - uses: kjanat/beepboop/actions/publish@v1
-        if: github.event_name == 'push'
         with: { npm-tarballs: *balls }
 run-name: ${{ inputs.beepboop_title }}
 env:
