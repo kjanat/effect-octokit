@@ -1,7 +1,7 @@
 import { Data, Effect, Redacted } from 'effect';
-import { createTransport, WORKER_LIMITS } from 'ply';
+import { createTransport, pushWithOptions, WORKER_LIMITS } from 'ply';
 import type { Command } from 'ply/push';
-import { parseCommands, pushWithOptions } from 'ply/push';
+import { parseCommands } from 'ply/push';
 import { gitAccess } from './http/client.ts';
 import { GitHub } from './index.ts';
 
@@ -87,7 +87,12 @@ export function pushRefs(options: PushOptions) {
 					},
 				});
 				if (!transport.ok) return transport;
-				return pushWithOptions(transport.value, { commands: parsed.value, objects: [], atomic: true });
+				return pushWithOptions(transport.value, {
+					commands: parsed.value,
+					objects: [],
+					atomic: true,
+					requireReport: true,
+				});
 			},
 			catch: () => failure(),
 		});
