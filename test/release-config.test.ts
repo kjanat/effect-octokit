@@ -27,7 +27,9 @@ test('Beepboop starts the npm publication on the release tag, then the GitHub re
 	const begin = expect.objectContaining({ with: expect.objectContaining({ operation: 'publish-release' }) });
 	expect(publishing).not.toHaveProperty('on.push');
 	expect(publishing).not.toMatchObject({
-		jobs: { publish: { steps: expect.arrayContaining([expect.objectContaining({ if: expect.anything() })]) } },
+		jobs: {
+			publish: { steps: expect.arrayContaining([expect.objectContaining({ if: expect.anything() })]) },
+		},
 	});
 	expect(publishing).toMatchObject({
 		jobs: {
