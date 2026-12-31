@@ -89,7 +89,7 @@
 		"@types/node": "catalog:",
 		"graphql": "catalog:",
 		"oxlint": "catalog:",
-		"ply": "kjanat/ply#37943850c456b7618db982709f4dd4cd4f9fe782",
+		"ply": "kjanat/ply#cab0be38f70c52f00b1e2cb8d8d1c173dbea03a7",
 		"tsdown": "catalog:",
 		"tsrs": "catalog:"
 	},
