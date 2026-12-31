@@ -31,6 +31,8 @@ export default defineConfig({
 	tsconfig: 'tsconfig.build.json',
 	format: 'esm',
 	platform: 'neutral',
+	deps: { alwaysBundle: ['ply'] },
+	inputOptions: { resolve: { conditionNames: ['bun', 'import', 'default'] } },
 	plugins: [
 		{
 			name: 'pure-effect-functions',
@@ -88,7 +90,14 @@ export default defineConfig({
 			},
 		},
 	],
-	outputOptions: { codeSplitting: { groups: [{ name: 'diagnostic', test: /http\/diagnostic\.ts$/ }] } },
+	outputOptions: {
+		codeSplitting: {
+			groups: [
+				{ name: 'git-transport', test: /node_modules\/ply\// },
+				{ name: 'diagnostic', test: /http\/diagnostic\.ts$/ },
+			],
+		},
+	},
 	target: 'es2022',
 	dts: { generator: 'tsrs' },
 	exports: true,

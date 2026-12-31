@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { GitHub } from '@kjanat/effect-octokit';
+import { GitHub, pushRefs } from '@kjanat/effect-octokit';
 import { operation } from '@kjanat/effect-octokit/rest';
 import { Effect, Stream } from 'effect';
 
@@ -34,3 +34,28 @@ assert.equal(requests, 0);
 await Effect.runPromise(program.pipe(Effect.provide(layer)));
 assert.equal(requests, 2);
 assert.equal(operation('repos/get').route, 'GET /repos/{owner}/{repo}');
+
+// Exercise the bundled transport from a clean installation without a separate Git driver.
+const discovery: string[] = [];
+const failure = await Effect.runPromise(
+	Effect.flip(
+		pushRefs({
+			...repository,
+			updates: [{ ref: 'refs/tags/v1', expected: null, oid: 'a'.repeat(40) }],
+		}).pipe(
+			Effect.provide(
+				GitHub.layerToken('test-token', {
+					fetch: async (url, init) => {
+						discovery.push(`${new Request(url, init).method} ${url}`);
+						return new Response(null, { status: 403 });
+					},
+				}),
+			),
+		),
+	),
+);
+assert.deepEqual(discovery, [
+	'GET https://github.com/example/project.git/info/refs?service=git-receive-pack',
+]);
+assert.equal(failure._tag, 'GitWriteError');
+assert.equal(failure.reason, 'Transport');

@@ -65,3 +65,36 @@ for (let attempt = 1; attempt <= 3; attempt++) {
 ```
 
 [Cloudflare Workflows](https://developers.cloudflare.com/workflows/build/sleeping-and-retrying/) stops retrying a step that throws `NonRetryableError`. Call [`step.sleep`](https://developers.cloudflare.com/workflows/build/workers-api/) outside the step callback with the delay in milliseconds. Use this pattern for reads. If a write loses its response, [check the remote state](failures.md) before sending it again.
+
+## Push tags and branches atomically
+
+Use the same `GitHub` service for REST and atomic pushes to GitHub.com repositories with SHA-1 object IDs. Provide `GitHub.layerToken(token)` or `app.installationLayer(id)` once. Git smart HTTP uses the client's `fetch` option directly and bypasses REST hooks. Custom API origins and injected Effect HTTP clients are unsupported for pushes. GitHub has rejected annotated tag object IDs in GraphQL `updateRefs` with “Invalid object type tag, expected commit” ([issue #110](https://github.com/kjanat/effect-octokit/issues/110)). A tag's commit ID cannot preserve the annotation.
+
+1. Call `createSignedTag(input, sign)` with repository and tag fields, and an Effect callback that signs the exact UTF-8 payload and returns an ASCII-armored detached OpenPGP signature. The input takes `owner`, `repo`, `tag`, `commit`, `message` and `tagger: { name, email, seconds }`. Use whole Unix seconds. The helper creates the object through REST and checks its ID, tag name, direct commit target and GitHub verification.
+2. Persist the returned `oid` and the complete update list before pushing. Use raw object IDs for all expectations. A null expectation requires an absent ref. The application decides which refs may move and whether the branch update is a fast-forward.
+3. Call `pushRefs` with the saved updates. It sends one atomic transaction with an empty pack over Git smart HTTP. All objects must already exist on GitHub. Give the installation token contents write permission. Historical changes to workflow files can also require workflows write permission.
+
+```ts
+import { GitHub, pushRefs } from '@kjanat/effect-octokit';
+import { Effect } from 'effect';
+
+export function pushReleaseRefs(
+  token: string,
+  tagOid: string,
+  commit: string,
+  previousAlias: string,
+  previousBranch: string,
+) {
+  return pushRefs({
+    owner: 'example',
+    repo: 'widget',
+    updates: [
+      { ref: 'refs/tags/v1.2.3', expected: null, oid: tagOid },
+      { ref: 'refs/tags/v1', expected: previousAlias, oid: commit },
+      { ref: 'refs/heads/dist', expected: previousBranch, oid: commit },
+    ],
+  }).pipe(Effect.provide(GitHub.layerToken(token)));
+}
+```
+
+After a timeout, interruption or `UnknownOutcome`, read the raw refs again before retrying. Pass the original updates and a map of full ref names to raw IDs into `classifyRefUpdates`. Use null only for confirmed absence. An omitted observation returns `unknown`. Treat `applied` as success, recheck policy before retrying `unchanged`, and stop on `conflict`. A snapshot describes the current state and cannot prove which writer produced it. Treat hook output in rejection messages as untrusted text.

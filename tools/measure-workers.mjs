@@ -14,6 +14,7 @@ entries.push(
 	['raw-file', [['./files', 'publicFileAtCommit']]],
 	['raw-via-refs', [['./refs', 'publicFileAtCommit']]],
 	['git', [['./refs', 'listRefs']]],
+	['atomic-push', [['.', 'GitHub, pushRefs']]],
 	[
 		'beepboop',
 		[

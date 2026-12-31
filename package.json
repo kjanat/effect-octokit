@@ -89,6 +89,7 @@
 		"@types/node": "catalog:",
 		"graphql": "catalog:",
 		"oxlint": "catalog:",
+		"ply": "kjanat/ply#cab0be38f70c52f00b1e2cb8d8d1c173dbea03a7",
 		"tsdown": "catalog:",
 		"tsrs": "catalog:"
 	},
@@ -129,5 +130,8 @@
 		"research": {
 			"effect": "4.2.3"
 		}
+	},
+	"inlinedDependencies": {
+		"ply": "0.2.0"
 	}
 }

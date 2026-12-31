@@ -64,6 +64,8 @@ runMain(
 			packed.optionalDependencies?.micro509
 		)
 			return yield* new ToolValidationError({ message: 'Expected micro509 as a runtime dependency' });
+		if (packed.dependencies.ply || packed.peerDependencies.ply || packed.optionalDependencies?.ply)
+			return yield* new ToolValidationError({ message: 'The Git push transport must be bundled' });
 		const optionalPeers = Object.keys(packed.peerDependenciesMeta);
 		for (const name of optionalPeers) {
 			if (!packed.peerDependencies[name] || packed.dependencies[name] || packed.optionalDependencies?.[name])
@@ -85,7 +87,8 @@ runMain(
 		yield* link('@types/node');
 		for (const [name, exports, budget] of [
 			// Includes scoped cancellation and reader cleanup for injected fetch.
-			['root', '*', 13_500],
+			['client', '{ GitHub, GitHubError, makeGitHub, safeDiagnostic }', 13_800],
+			['root', '*', 90_000],
 			['diagnostic', '{ safeDiagnostic }', 1_000],
 		] as const) {
 			const entry = join(temporary, `${name}.ts`);
@@ -104,6 +107,10 @@ runMain(
 			const bytes = bundle.outputs.reduce((sum, output) => sum + output.size, 0);
 			for (const output of Object.values(bundle.metafile.outputs)) {
 				for (const input of Object.keys(output.inputs)) {
+					if (name !== 'root' && input.includes('git-transport-') && output.inputs[input].bytesInOutput)
+						return yield* new ToolValidationError({
+							message: `Packed ${name} bundle includes the Git transport`,
+						});
 					if (/(?:^|\/)node_modules\/(?:octokit|bottleneck|graphql|micro509|@octokit\/[^/]+)\//.test(input))
 						return yield* new ToolValidationError({ message: `Packed ${name} bundle includes ${input}` });
 				}

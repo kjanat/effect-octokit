@@ -118,6 +118,7 @@ export const makeApp = Effect.fn('GitHub.makeApp')(function* (options: AppOption
 						tokens.get(request),
 						clientOptions.beforeRequest,
 					),
+					{ token: withAppContext(Effect.map(tokens.get(request), (entry) => entry.token)) },
 				),
 			),
 		);
